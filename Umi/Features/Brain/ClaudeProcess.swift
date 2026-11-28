@@ -28,7 +28,7 @@ final class ClaudeProcess {
         let bytes = message.line.count
         let pictures = message.pictureCount
         let earlier = question.earlierExchanges.count
-        logger.notice("Sent Claude \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) screen pictures")
+        logger.notice("Sent Claude \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
         logger.notice("The message carried \(earlier, privacy: .public) earlier exchanges")
         return output.fileHandleForReading.bytes.lines
     }

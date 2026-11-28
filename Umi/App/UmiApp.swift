@@ -267,6 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A running answer stops exactly as Esc stops it, and first, so nothing it writes later finds its question.
     private static func clearChat(turn: Turn, board: Board, conversation: Conversation) {
         turn.escape()
+        turn.forgetFiles()
         board.forget()
         conversation.clear()
     }

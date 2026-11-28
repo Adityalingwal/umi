@@ -15,11 +15,13 @@ final class Turn {
     private let parts: TurnParts
     private lazy var follower = VoiceFollower(board: board) { [cursorStage] in cursorStage.hide() }
     private let failureLines: FailureLines
+    private let files = GivenFiles()
     private lazy var reading = BrainReading(
         brain: brain,
         conversation: conversation,
         board: board,
-        follower: follower
+        follower: follower,
+        files: files
     ) { [weak self] error, voice, question in
         self?.stop(because: error, voice: voice, showingUnder: question.failureShownUnder)
     }
@@ -66,6 +68,11 @@ final class Turn {
         parts.speaking != nil || board.isDrawing
     }
 
+    // Clear chat also forgets the files, so no later question is asked with them.
+    func forgetFiles() {
+        files.forget()
+    }
+
     func escape() {
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
@@ -78,7 +85,8 @@ final class Turn {
             logger.error("No screen is under the pointer")
             return
         }
-        let question = AskedQuestion(id: conversation.addQuestion(text, way: .typed), way: .typed, mark: nil)
+        let (id, files) = conversation.addQuestionWithWaitingFiles(text, way: .typed)
+        let question = AskedQuestion(id: id, way: .typed, mark: nil, files: files)
         logger.notice("A typed question came: \(text.count, privacy: .public) characters")
         let speaking = speaker.typedAnswer(readsAloud: readsAloud)
         parts.speaking = speaking
@@ -155,7 +163,8 @@ final class Turn {
             switch heard {
             case .words(let text):
                 logger.notice("Heard \(text.count, privacy: .public) characters")
-                let question = AskedQuestion(id: conversation.addQuestion(text, way: .spoken), way: .spoken, mark: mark)
+                let (id, files) = conversation.addQuestionWithWaitingFiles(text, way: .spoken)
+                let question = AskedQuestion(id: id, way: .spoken, mark: mark, files: files)
                 defer { conversation.endAnswer(to: question.id) }
                 await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
             case .silence:
