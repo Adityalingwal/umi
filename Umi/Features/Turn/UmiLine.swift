@@ -8,16 +8,16 @@ enum UmiLine {
     // Umi says this itself: #108 found the brains do not say a file had no text.
     static func cannotRead(_ files: [GivenFiles.CannotRead], anyRead: Bool) -> String? {
         guard !files.isEmpty else { return nil }
-        let reasons = files.map { "I can't read \($0.name), \(reason(for: $0.problem))" }.joined(separator: "; ")
+        let reasons = files.map(reason).joined(separator: "; ")
         return anyRead ? "\(reasons)." : "\(reasons), so I'm answering from the screen."
     }
 
-    private static func reason(for problem: GivenFileReading.Problem) -> String {
-        switch problem {
-        case .kind: "Umi can't read that kind of file"
-        case .noText: "it has no text in it"
-        case .tooLong: "it's longer than a hundred pages"
-        case .cannotOpen: "it couldn't be opened"
+    private static func reason(_ file: GivenFiles.CannotRead) -> String {
+        switch file.problem {
+        case .kind: "\(file.name) is a kind of file I can't read"
+        case .noText: "\(file.name) has no text I can read"
+        case .tooLong: "\(file.name) is longer than a hundred pages, too long for me to read"
+        case .cannotOpen: "I couldn't open \(file.name)"
         }
     }
 
