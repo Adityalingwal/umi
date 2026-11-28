@@ -52,12 +52,16 @@ private struct WindowChat: View {
     var body: some View {
         VStack(spacing: 0) {
             ChatView(jumpsToNewest: true)
-            HStack(spacing: 8) {
-                HoldToTalkHint()
-                AskRow(place: .window)
+            VStack(alignment: .leading, spacing: 0) {
+                WaitingFilesRow()
+                HStack(spacing: 8) {
+                    HoldToTalkHint()
+                    AskRow(place: .window)
+                }
             }
             .padding(12)
         }
+        .modifier(FileDropArea(place: .window))
     }
 }
 

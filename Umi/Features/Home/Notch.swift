@@ -20,11 +20,13 @@ final class Notch {
     @ObservationIgnored let questions: AsyncStream<SentQuestion>
     @ObservationIgnored private let questionContinuation: AsyncStream<SentQuestion>.Continuation
     @ObservationIgnored private let pasteboard: NSPasteboard
+    @ObservationIgnored private let workspace: NSWorkspace
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Home")
 
-    init(pasteboard: NSPasteboard, defaults: UserDefaults) {
+    init(pasteboard: NSPasteboard, workspace: NSWorkspace, defaults: UserDefaults) {
         self.pasteboard = pasteboard
+        self.workspace = workspace
         self.defaults = defaults
         readsAloud = defaults.object(forKey: Self.readAloudKey) as? Bool ?? true
         (questions, questionContinuation) = AsyncStream.makeStream(of: SentQuestion.self)
@@ -188,6 +190,55 @@ final class Notch {
     func copy(_ text: String) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+    }
+
+    // A drop holds the panel as typing does, so the file stays in view while the user asks.
+    func dropFiles(_ urls: [URL], into conversation: Conversation, in place: AskPlace) -> Bool {
+        let files = urls.filter(\.isFileURL).map { WaitingFile.Source.file(($0 as NSURL).filePathURL ?? $0) }
+        guard !files.isEmpty else { return false }
+        conversation.addWaitingFiles(files)
+        if place == .panel {
+            hold()
+        }
+        logger.notice("Files were dropped on the chat: \(files.count, privacy: .public)")
+        return true
+    }
+
+    // A file copied in Finder also puts its icon on the clipboard, so files come first; text is pasted as text.
+    func pasteFiles(into conversation: Conversation) -> Bool {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        if let urls, !urls.isEmpty {
+            conversation.addWaitingFiles(urls.map { .file($0) })
+            logger.notice("Files were pasted into the chat: \(urls.count, privacy: .public)")
+            return true
+        }
+        guard pasteboard.string(forType: .string) == nil,
+              let picture = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else { return false }
+        conversation.addWaitingFiles([.pastedPicture(picture)])
+        logger.notice("A picture was pasted into the chat; it is kept in memory only")
+        return true
+    }
+
+    func canFind(_ file: SentFile) -> Bool {
+        guard let place = file.place else { return false }
+        return FileManager.default.fileExists(atPath: place.path)
+    }
+
+    // A sent file opens from where it is, in the app the Mac uses for it.
+    func openFile(_ file: SentFile) async -> Bool {
+        guard let place = file.place, canFind(file) else {
+            logger.notice("A sent file cannot be found where it was")
+            return false
+        }
+        do {
+            try await workspace.open(place, configuration: NSWorkspace.OpenConfiguration())
+            logger.notice("A sent file was opened in the app the Mac uses for it")
+        } catch {
+            let error = error as NSError
+            let code = "\(error.domain) \(error.code)"
+            logger.error("A sent file could not be opened: \(code, privacy: .public)")
+        }
+        return true
     }
 
     // Opening the panel shows the job's end on its card, so the banner and the word go.

@@ -75,13 +75,17 @@ private struct PanelContent: View {
                     JobSection(showReport: showReport)
                     ChatView(jumpsToNewest: false)
                         .clipped()
-                    HStack(spacing: 8) {
-                        AskRow(place: .panel)
-                        OpenWindowButton(open: openWindow)
+                    VStack(alignment: .leading, spacing: 0) {
+                        WaitingFilesRow()
+                        HStack(spacing: 8) {
+                            AskRow(place: .panel)
+                            OpenWindowButton(open: openWindow)
+                        }
                     }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)
                 }
+                .modifier(FileDropArea(place: .panel))
             case .settings:
                 SettingsView()
                     .padding(.bottom, 10)
