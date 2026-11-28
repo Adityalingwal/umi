@@ -7,6 +7,7 @@ final class Conversation {
     private static let exchangesForBrain = 20
 
     private(set) var messages: [ChatMessage] = []
+    private(set) var waitingFiles: [WaitingFile] = []
     @ObservationIgnored private let file: ChatFile
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var hasUnwrittenAnswer = false
@@ -45,8 +46,31 @@ final class Conversation {
         }
     }
 
-    func addQuestion(_ text: String, way: ChatMessage.Way) -> ChatMessage.ID {
-        let question = ChatMessage(id: UUID(), author: .user, text: text, time: .now, way: way, isFailureLine: false)
+    func addWaitingFiles(_ sources: [WaitingFile.Source]) {
+        guard !sources.isEmpty else { return }
+        waitingFiles += sources.map { WaitingFile(id: UUID(), source: $0) }
+        logger.notice("Files wait for the next question: \(self.waitingFiles.count, privacy: .public)")
+    }
+
+    func removeWaitingFile(_ id: WaitingFile.ID) {
+        waitingFiles.removeAll { $0.id == id }
+        logger.notice("A waiting file was taken away: \(self.waitingFiles.count, privacy: .public) left")
+    }
+
+    // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting.
+    func addQuestionWithWaitingFiles(
+        _ text: String,
+        way: ChatMessage.Way
+    ) -> (id: ChatMessage.ID, files: [WaitingFile]) {
+        let files = waitingFiles
+        waitingFiles = []
+        return (addQuestion(text, way: way, files: files.map(\.sent)), files)
+    }
+
+    func addQuestion(_ text: String, way: ChatMessage.Way, files: [SentFile] = []) -> ChatMessage.ID {
+        let question = ChatMessage(
+            id: UUID(), author: .user, text: text, time: .now, way: way, isFailureLine: false, files: files
+        )
         messages.append(question)
         save()
         return question.id
@@ -63,7 +87,7 @@ final class Conversation {
         } else {
             let way = messages[index].way
             let message = ChatMessage(
-                id: UUID(), author: .umi, text: answer, time: .now, way: way, isFailureLine: false
+                id: UUID(), author: .umi, text: answer, time: .now, way: way, isFailureLine: false, files: []
             )
             messages.insert(message, at: answerIndex)
             hasUnwrittenAnswer = true
@@ -76,7 +100,9 @@ final class Conversation {
         if lineIndex < messages.endIndex, messages[lineIndex].author == .umi {
             lineIndex = messages.index(after: lineIndex)
         }
-        let message = ChatMessage(id: UUID(), author: .umi, text: line, time: .now, way: .typed, isFailureLine: true)
+        let message = ChatMessage(
+            id: UUID(), author: .umi, text: line, time: .now, way: .typed, isFailureLine: true, files: []
+        )
         messages.insert(message, at: lineIndex)
         logger.notice("A failure line shows under the typed question, for this run only")
     }
@@ -100,6 +126,7 @@ final class Conversation {
 
     func clear() {
         messages.removeAll()
+        waitingFiles.removeAll()
         hasUnwrittenAnswer = false
         let previous = saving
         saving = Task { [file, logger] in
