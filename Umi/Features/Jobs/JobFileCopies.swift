@@ -57,10 +57,12 @@ nonisolated enum JobFileCopies {
         return copies
     }
 
+    // A Finder lock is taken off the copy, so the job's folder can still be removed if the job does not start.
     private static func copyPlainFile(_ place: URL, to copy: URL) throws {
         let source = place.resolvingSymlinksInPath()
         guard isPlainFile(source) else { throw CocoaError(.fileReadNoSuchFile) }
         try FileManager.default.copyItem(at: source, to: copy)
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: copy.path)
         guard isPlainFile(copy) else { throw CocoaError(.fileWriteUnknown) }
     }
 
