@@ -10,9 +10,23 @@ nonisolated struct BrainQuestion: Sendable {
     let jobBrief: String?
     let userMark: UserMark?
     let givenFiles: [GivenFile]
+    let askedAt = Date()
 
     var screenSizeText: String {
         "The screen picture is \(screenWidth) by \(screenHeight) pixels."
+    }
+
+    var dateText: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "EEEE, d MMMM yyyy, HH:mm"
+        return "Today is \(formatter.string(from: askedAt)) local time (\(TimeZone.current.identifier))."
+    }
+
+    // After the pictures, in this order, on every road.
+    var closingLines: [String] {
+        [screenSizeText, givenPicturesText, userMark?.text, dateText, text].compactMap(\.self)
     }
 
     var givenDocumentTexts: [String] {
