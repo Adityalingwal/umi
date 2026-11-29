@@ -230,19 +230,16 @@ final class Notch {
         return FileManager.default.fileExists(atPath: place.path)
     }
 
-    // A sent file opens from where it is, in the app the Mac uses for it.
-    func openFile(_ file: SentFile) async -> Bool {
+    // A sent file opens from where it is, in the app the Mac uses for it; false when it is no longer there.
+    func openFile(_ file: SentFile) -> Bool {
         guard let place = file.place, canFind(file) else {
             logger.notice("A sent file cannot be found where it was")
             return false
         }
-        do {
-            try await workspace.open(place, configuration: NSWorkspace.OpenConfiguration())
+        if workspace.open(place) {
             logger.notice("A sent file was opened in the app the Mac uses for it")
-        } catch {
-            let error = error as NSError
-            let code = "\(error.domain) \(error.code)"
-            logger.error("A sent file could not be opened: \(code, privacy: .public)")
+        } else {
+            logger.error("A sent file could not be opened")
         }
         return true
     }

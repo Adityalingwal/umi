@@ -7,7 +7,6 @@ struct SentFileChip: View {
     @Environment(Notch.self) private var notch
     @State private var isMissing = false
     @State private var isHovered = false
-    @State private var clicks = 0
 
     var body: some View {
         if file.place == nil {
@@ -16,7 +15,7 @@ struct SentFileChip: View {
                 .accessibilityLabel(file.name)
         } else {
             Button {
-                clicks += 1
+                isMissing = !notch.openFile(file)
             } label: {
                 SentFileLabel(file: file, isMissing: isMissing, isHovered: isHovered)
             }
@@ -25,9 +24,7 @@ struct SentFileChip: View {
             .help(isMissing ? "\(file.name) can't be found where it was" : "Open \(file.name)")
             .accessibilityLabel("Open \(file.name)")
             .accessibilityValue(isMissing ? "Can't be found" : "")
-            .task(id: clicks) {
-                isMissing = clicks == 0 ? !notch.canFind(file) : !(await notch.openFile(file))
-            }
+            .task(id: file.id) { isMissing = !notch.canFind(file) }
         }
     }
 }
