@@ -5,9 +5,11 @@ struct BrainParts {
     private let claudeExecutable: ClaudeExecutable
     private let codexExecutable: CodexExecutable
     private let codexFolders: CodexFolders
+    private let claudeAPI: ClaudeAPI?
 
     init(environment: [String: String], defaults: UserDefaults) {
         self.environment = environment
+        claudeAPI = Self.claudeAPI(defaults: defaults)
         let onlyFolder = Self.executablesFolder(defaults: defaults)
         claudeExecutable = ClaudeExecutable(fileManager: .default, onlyFolder: onlyFolder)
         codexExecutable = CodexExecutable(fileManager: .default, onlyFolder: onlyFolder)
@@ -16,7 +18,10 @@ struct BrainParts {
 
     func makeChosenBrain(defaults: UserDefaults) -> ChosenBrain {
         ChosenBrain(
-            claude: ClaudeSubscription(executable: claudeExecutable, environment: environment),
+            claude: ClaudeBrain(
+                subscription: ClaudeSubscription(executable: claudeExecutable, environment: environment),
+                api: claudeAPI
+            ),
             codex: CodexSubscription(executable: codexExecutable, folders: codexFolders, environment: environment),
             defaults: defaults
         )
@@ -36,6 +41,24 @@ struct BrainParts {
             runner: ClaudeJobRunner(executable: claudeExecutable, environment: environment, jobsFolder: folder),
             opener: JobFileOpener(workspace: workspace),
             records: JobRecords(folder: folder)
+        )
+    }
+
+    // An ephemeral session keeps no cache and no cookies on disk.
+    private static func claudeAPI(defaults: UserDefaults) -> ClaudeAPI? {
+        #if DEBUG
+        guard !defaults.bool(forKey: "UmiNoClaudeKey") else { return nil }
+        let failsOnPurpose = defaults.bool(forKey: "UmiFailClaudeAPI")
+        #else
+        let failsOnPurpose = false
+        #endif
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        return ClaudeAPI(
+            bundleURL: Bundle.main.bundleURL,
+            session: URLSession(configuration: configuration),
+            failsOnPurpose: failsOnPurpose
         )
     }
 
