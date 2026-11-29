@@ -9,7 +9,7 @@ nonisolated struct GivenFileReader: Sendable {
     // #108 measured up to 100 pages as no slower than today; a document without pages gets the characters those held.
     private static let pageLimit = 100
     private static let characterLimit = 200_000
-    // No text file this big can hold 200,000 characters, so it is not read at all.
+    // A size limit of its own, checked before reading, so a huge text file is never read into memory.
     private static let textFileByteLimit = 1_000_000
     private static let pictureLongestSide = 2048
     private static let pictureQuality = 0.8
