@@ -139,7 +139,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    // The answer stops as Quit begins, so no request runs on while the saves are awaited; the text shown so far
+    // is the answer that is saved.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        brain?.stop()
         guard let conversation else { return .terminateNow }
         let jobs = jobs
         Task {
