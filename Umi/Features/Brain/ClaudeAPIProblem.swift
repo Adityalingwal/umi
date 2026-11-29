@@ -1,6 +1,5 @@
 import Foundation
 
-// What went wrong on the API road. Before the answer reaches the user, each one sends the question over the CLI.
 nonisolated enum ClaudeAPIProblem: Error, Equatable {
     enum Kind: String, Sendable {
         case overloaded = "overloaded_error"

@@ -1,4 +1,3 @@
-// The token counts the API reports for one answer. Only numbers, so they may be logged.
 nonisolated struct ClaudeAPIUsage: Sendable {
     var input = 0
     var cacheWrite = 0

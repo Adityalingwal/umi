@@ -1,8 +1,6 @@
 import Foundation
 import OSLog
 
-// Claude as picked in Settings. With a key in the build it answers over the API;
-// without one, or when the API fails before any of its answer reached the user, over the CLI.
 final class ClaudeBrain: Brain {
     private let subscription: ClaudeSubscription
     // Nil only when the Debug launch argument -UmiNoClaudeKey sets the key aside.

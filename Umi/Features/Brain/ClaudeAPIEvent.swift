@@ -1,6 +1,5 @@
 import Foundation
 
-// One server-sent event of the Messages API stream; only its `data:` lines are read.
 nonisolated enum ClaudeAPIEvent {
     case started(ClaudeAPIUsage)
     case text(String)

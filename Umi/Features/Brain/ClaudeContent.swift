@@ -1,6 +1,5 @@
 import Foundation
 
-// The question's content blocks, the same over the CLI and the API.
 nonisolated enum ClaudeContent {
     static func blocks(for question: BrainQuestion) -> [[String: Any]] {
         let context = ([question.earlierExchangesText, question.boardBrief, question.jobBrief].compactMap(\.self)

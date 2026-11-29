@@ -1,7 +1,6 @@
 import Foundation
 import OSLog
 
-// Claude's answer straight from the Messages API, streamed. The host is fixed; no tools until #122.
 final class ClaudeAPI {
     private static let startLimit = Duration.seconds(5)
     private static let longestErrorBody = 65_536

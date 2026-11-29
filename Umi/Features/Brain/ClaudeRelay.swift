@@ -1,7 +1,6 @@
 import Foundation
 import OSLog
 
-// Passes Claude's answer on and logs, once per answer, how long its first text took on the road it came by.
 final class ClaudeRelay {
     enum Road: String {
         case api = "the API"

@@ -1,6 +1,5 @@
 import Foundation
 
-// Read from the built app's Keys.plist, which the build's "Write Keys" step fills from .env. Never logged.
 nonisolated struct ClaudeAPIKey: Sendable {
     let value: String
 

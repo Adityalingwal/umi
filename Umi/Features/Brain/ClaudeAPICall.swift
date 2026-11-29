@@ -1,4 +1,3 @@
-// One API answer while it streams: what is held back, whether the stream started, and the token counts.
 final class ClaudeAPICall {
     private let give: (String) -> Void
     private var opening = ClaudeAPIOpening()
