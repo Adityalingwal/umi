@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated enum ClaudeAPIProblem: Error, Equatable {
+nonisolated enum ClaudeAPIProblem: Error {
     enum Kind: String, Sendable {
         case overloaded = "overloaded_error"
         case rateLimit = "rate_limit_error"
