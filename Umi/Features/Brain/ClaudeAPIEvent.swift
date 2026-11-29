@@ -1,9 +1,20 @@
 import Foundation
 
 nonisolated enum ClaudeAPIEvent {
+    enum StopReason: String {
+        case endTurn = "end_turn"
+        case maxTokens = "max_tokens"
+        case stopSequence = "stop_sequence"
+        case toolUse = "tool_use"
+        case pauseTurn = "pause_turn"
+        case refusal
+        case contextWindowExceeded = "model_context_window_exceeded"
+        case unknown
+    }
+
     case started(ClaudeAPIUsage)
     case text(String)
-    case stopped(reason: String?, usage: ClaudeAPIUsage)
+    case stopped(reason: StopReason, usage: ClaudeAPIUsage)
     case finished
     case failed(ClaudeAPIProblem.Kind)
     case other
@@ -24,7 +35,7 @@ nonisolated enum ClaudeAPIEvent {
         case "message_delta":
             let delta = object["delta"] as? [String: Any]
             self = .stopped(
-                reason: delta?["stop_reason"] as? String,
+                reason: (delta?["stop_reason"] as? String).flatMap(StopReason.init(rawValue:)) ?? .unknown,
                 usage: ClaudeAPIUsage(object["usage"] as? [String: Any])
             )
         case "message_stop":

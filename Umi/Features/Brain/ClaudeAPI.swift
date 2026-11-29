@@ -121,8 +121,8 @@ final class ClaudeAPI {
             call.add(piece)
         case let .stopped(reason, usage):
             call.usage.update(with: usage)
-            logger.notice("Claude's API answer stopped for \(reason ?? "no reason", privacy: .public)")
-            if reason == "refusal" {
+            logger.notice("Claude's API answer stopped for \(reason.rawValue, privacy: .public)")
+            if reason == .refusal {
                 throw ClaudeAPIProblem.refused
             }
         case .finished:
