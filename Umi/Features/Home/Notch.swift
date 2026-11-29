@@ -204,8 +204,14 @@ final class Notch {
         return true
     }
 
-    // A file copied in Finder also puts its icon on the clipboard, so files come first; text is pasted as text.
-    func pasteFiles(into conversation: Conversation) -> Bool {
+    // Only the chat page takes a pasted file. A file copied in Finder also puts its icon on the clipboard,
+    // so files come first; text is pasted as text.
+    func pasteFiles(into conversation: Conversation, in place: AskPlace) -> Bool {
+        let showsChat = switch place {
+        case .panel: isOpen && panelContent == .chat
+        case .window: windowContent == .chat
+        }
+        guard showsChat else { return false }
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         if let urls, !urls.isEmpty {
             conversation.addWaitingFiles(urls.map { .file($0) })
