@@ -49,6 +49,7 @@ struct BrainReading {
             return
         }
         files.use(reading, for: question.id)
+        let givenFiles = files.files(for: question.id, hasAnswer: conversation.hasAnswer)
         let brainQuestion = BrainQuestion(
             text: text,
             screenJPEG: screen.jpegData,
@@ -60,11 +61,11 @@ struct BrainReading {
             userMark: question.mark.flatMap { mark in
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
             },
-            givenFiles: files.files(for: question.id)
+            givenFiles: givenFiles
         )
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
-        files.logSent(for: question.id)
+        files.logSent(givenFiles)
         let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.files.isEmpty ?? true))
         let start = AnswerStart(picture: screen, line: line)
         if let line {

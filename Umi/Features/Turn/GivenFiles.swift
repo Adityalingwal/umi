@@ -1,8 +1,8 @@
 import OSLog
 
 // The files questions are asked with, for this run only. A question that came with files is asked with those; any
-// other question with the files of the newest answered question that came with files. Each question's files are kept
-// apart, so a question that ends late, unanswered, can never hand its files to another question.
+// other question with the files of the newest question the user sees answered that came with files. Each question's
+// files are kept apart, so a question that ends late, unanswered, can never hand its files to another question.
 final class GivenFiles {
     struct CannotRead {
         let name: String
@@ -57,8 +57,14 @@ final class GivenFiles {
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
-    func files(for question: ChatMessage.ID) -> [GivenFile] {
-        unanswered[question]?.files ?? answered.files
+    // A question still ending whose answer the user already sees counts as answered, in the order questions were sent.
+    func files(for question: ChatMessage.ID, hasAnswer: (ChatMessage.ID) -> Bool) -> [GivenFile] {
+        if let own = unanswered[question] {
+            return own.files
+        }
+        let shown = unanswered.filter { $0.key != question && hasAnswer($0.key) }.values.max { $0.order < $1.order }
+        guard let shown, shown.order > answered.order else { return answered.files }
+        return shown.files
     }
 
     // An answered question's files go with the follow-ups, unless a newer answered question came with files.
@@ -73,8 +79,7 @@ final class GivenFiles {
         }
     }
 
-    func logSent(for question: ChatMessage.ID) {
-        let files = files(for: question)
+    func logSent(_ files: [GivenFile]) {
         let kinds = files.map(\.kind.rawValue).joined(separator: ", ")
         let count = files.count
         logger.notice(

@@ -114,6 +114,14 @@ final class Conversation {
         logger.notice("A failure line shows under the typed question, for this run only")
     }
 
+    // An answer the user sees, not a failure line; it is kept when the question ends.
+    func hasAnswer(to questionID: ChatMessage.ID) -> Bool {
+        guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return false }
+        let answerIndex = messages.index(after: index)
+        return answerIndex < messages.endIndex && messages[answerIndex].author == .umi
+            && !messages[answerIndex].isFailureLine
+    }
+
     // True when the question got an answer and is kept; otherwise its files wait again for the next question.
     @discardableResult
     func endAnswer(to questionID: ChatMessage.ID) -> Bool {
