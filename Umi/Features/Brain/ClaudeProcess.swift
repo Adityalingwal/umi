@@ -43,6 +43,7 @@ final class ClaudeProcess {
     @concurrent
     private static func write(_ question: BrainQuestion, to handle: FileHandle) async throws -> ClaudeMessage {
         let message = try ClaudeMessage(for: question)
+        try Task.checkCancellation()
         try handle.write(contentsOf: message.line)
         try handle.close()
         return message
