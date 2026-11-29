@@ -16,4 +16,8 @@ nonisolated struct JobUserFile: Hashable, Sendable {
 
     let name: String
     let source: Source
+
+    var isOwnFile: Bool {
+        if case .file = source { true } else { false }
+    }
 }

@@ -31,12 +31,14 @@ nonisolated enum JobFileCopies {
     }
 
     // Only a plain file is copied, never a link, an alias or a folder. A copy whose name is taken, by the job's own
-    // checklist or report or by an earlier copy, gets a number before its extension.
+    // checklist or report or by an earlier copy, gets a number before its extension. The user's own files are copied
+    // first, so one always keeps its name and only a copy Umi made from its reading can get the number.
     @concurrent
     static func copy(_ files: [JobUserFile], into workFolder: URL) async throws -> [Copy] {
         var taken = Set(reservedNames.map { $0.lowercased() })
         var copies: [Copy] = []
-        for file in files {
+        let ownFilesFirst = files.filter(\.isOwnFile) + files.filter { !$0.isOwnFile }
+        for file in ownFilesFirst {
             let copy: Copy
             switch file.source {
             case .file(let place):
