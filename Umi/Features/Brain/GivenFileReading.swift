@@ -9,11 +9,4 @@ nonisolated enum GivenFileReading: Sendable {
 
     case read(GivenFile)
     case cannotRead(name: String, kind: GivenFileKind, problem: Problem)
-
-    var kind: GivenFileKind {
-        switch self {
-        case .read(let file): file.kind
-        case .cannotRead(_, let kind, _): kind
-        }
-    }
 }

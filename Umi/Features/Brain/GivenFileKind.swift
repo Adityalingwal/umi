@@ -29,13 +29,6 @@ nonisolated enum GivenFileKind: String, Sendable {
         }
     }
 
-    var isPicture: Bool {
-        switch self {
-        case .png, .jpeg, .heic, .pastedPicture: true
-        default: false
-        }
-    }
-
     // How the brain is told what kind of document came.
     var documentName: String {
         switch self {
