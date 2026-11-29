@@ -45,7 +45,9 @@ final class ClaudeBrain: Brain {
     }
 
     private func answer(_ question: BrainQuestion, through relay: ClaudeRelay) async throws {
-        if let (api, key) = await apiWithKey() {
+        let apiWithKey = await apiWithKey()
+        try Task.checkCancellation()
+        if let (api, key) = apiWithKey {
             logger.notice("Claude answers over the API")
             relay.road = .api
             do {
@@ -54,6 +56,7 @@ final class ClaudeBrain: Brain {
             } catch let problem as ClaudeAPIProblem {
                 logger.notice("Claude falls back to the CLI: \(problem.reason, privacy: .public)")
             }
+            try Task.checkCancellation()
         }
         relay.road = .cli
         for try await piece in subscription.answer(question) {

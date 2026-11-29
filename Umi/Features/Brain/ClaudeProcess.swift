@@ -24,6 +24,7 @@ final class ClaudeProcess {
     }
 
     func ask(_ question: BrainQuestion) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
+        try Task.checkCancellation()
         let message = try await Self.write(question, to: input.fileHandleForWriting)
         let bytes = message.line.count
         let pictures = message.pictureCount
