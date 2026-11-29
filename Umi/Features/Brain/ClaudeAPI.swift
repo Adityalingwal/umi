@@ -86,32 +86,55 @@ final class ClaudeAPI {
         guard status == 200 else {
             throw ClaudeAPIProblem.httpError(status: status, kind: await errorKind(in: bytes))
         }
-        for try await line in bytes.lines {
-            switch ClaudeAPIEvent(line: line) {
-            case .started(let usage):
-                call.isStarted = true
-                call.usage = usage
-                let waited = Self.milliseconds(since: sent)
-                logger.notice("Claude's API stream started after \(waited, privacy: .public) ms")
-            case .text(let piece):
-                call.add(piece)
-            case let .stopped(reason, usage):
-                call.usage.update(with: usage)
-                logger.notice("Claude's API answer stopped for \(reason ?? "no reason", privacy: .public)")
-                if reason == "refusal" {
-                    throw ClaudeAPIProblem.refused
-                }
-            case .finished:
-                call.finish()
-                logUsage(call.usage, when: "for the answer")
-                return
-            case .failed(let kind):
-                throw ClaudeAPIProblem.streamError(kind)
-            case .other:
+        // AsyncBytes.lines also breaks at U+2028, U+2029 and U+0085, which JSON may carry raw inside a text.
+        var line = Data()
+        for try await byte in bytes {
+            guard byte == UInt8(ascii: "\n") else {
+                line.append(byte)
                 continue
+            }
+            if line.last == UInt8(ascii: "\r") {
+                line.removeLast()
+            }
+            let event = String(bytes: line, encoding: .utf8).map(ClaudeAPIEvent.init(line:)) ?? .other
+            line.removeAll(keepingCapacity: true)
+            if try handle(event, in: call, sentAt: sent) {
+                return
             }
         }
         throw ClaudeAPIProblem.endedEarly
+    }
+
+    // True once the answer has ended.
+    private func handle(
+        _ event: ClaudeAPIEvent,
+        in call: ClaudeAPICall,
+        sentAt sent: ContinuousClock.Instant
+    ) throws -> Bool {
+        switch event {
+        case .started(let usage):
+            call.isStarted = true
+            call.usage = usage
+            let waited = Self.milliseconds(since: sent)
+            logger.notice("Claude's API stream started after \(waited, privacy: .public) ms")
+        case .text(let piece):
+            call.add(piece)
+        case let .stopped(reason, usage):
+            call.usage.update(with: usage)
+            logger.notice("Claude's API answer stopped for \(reason ?? "no reason", privacy: .public)")
+            if reason == "refusal" {
+                throw ClaudeAPIProblem.refused
+            }
+        case .finished:
+            call.finish()
+            logUsage(call.usage, when: "for the answer")
+            return true
+        case .failed(let kind):
+            throw ClaudeAPIProblem.streamError(kind)
+        case .other:
+            break
+        }
+        return false
     }
 
     // Only the error's type is kept; its body is never logged.
