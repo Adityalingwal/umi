@@ -16,7 +16,8 @@ enum UmiLine {
         switch file.problem {
         case .kind: "\(file.name) is a kind of file I can't read"
         case .noText: "\(file.name) has no text I can read"
-        case .tooLong: "\(file.name) is longer than a hundred pages, too long for me to read"
+        case .tooManyPages: "\(file.name) is longer than a hundred pages, too long for me to read"
+        case .tooMuchText: "\(file.name) has too much text for me to read"
         case .cannotOpen: "I couldn't open \(file.name)"
         }
     }

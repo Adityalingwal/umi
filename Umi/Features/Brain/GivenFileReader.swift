@@ -9,6 +9,8 @@ nonisolated struct GivenFileReader: Sendable {
     // #108 measured up to 100 pages as no slower than today; a document without pages gets the characters those held.
     private static let pageLimit = 100
     private static let characterLimit = 200_000
+    // No text file this big can hold 200,000 characters, so it is not read at all.
+    private static let textFileByteLimit = 1_000_000
     private static let pictureLongestSide = 2048
     private static let pictureQuality = 0.8
 
@@ -46,7 +48,7 @@ nonisolated struct GivenFileReader: Sendable {
             logger.error("A given PDF could not be opened, or it is locked")
             return .failure(.cannotOpen)
         }
-        guard document.pageCount <= Self.pageLimit else { return .failure(.tooLong) }
+        guard document.pageCount <= Self.pageLimit else { return .failure(.tooManyPages) }
         let pages = (0..<document.pageCount).map { index in
             (document.page(at: index)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -55,6 +57,8 @@ nonisolated struct GivenFileReader: Sendable {
 
     private func plainText(at place: URL) -> Result<GivenFile.Content, GivenFileReading.Problem> {
         do {
+            let size = try place.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= Self.textFileByteLimit else { return .failure(.tooMuchText) }
             var encoding = String.Encoding.utf8
             let text = try (try? String(contentsOf: place, encoding: .utf8))
                 ?? String(contentsOf: place, usedEncoding: &encoding)
@@ -81,7 +85,7 @@ nonisolated struct GivenFileReader: Sendable {
     private func checked(_ text: String) -> Result<String, GivenFileReading.Problem> {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(.noText) }
-        guard trimmed.count <= Self.characterLimit else { return .failure(.tooLong) }
+        guard trimmed.count <= Self.characterLimit else { return .failure(.tooMuchText) }
         return .success(trimmed)
     }
 

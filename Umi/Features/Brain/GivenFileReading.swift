@@ -2,7 +2,8 @@ nonisolated enum GivenFileReading: Sendable {
     enum Problem: String, Error {
         case kind
         case noText = "no text"
-        case tooLong = "too long"
+        case tooManyPages = "too many pages"
+        case tooMuchText = "too much text"
         case cannotOpen = "cannot open"
     }
 
