@@ -158,7 +158,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         jobs?.stopAtQuit()
         keyListener?.stop()
         notchPanel?.stop()
-        brain?.stop()
     }
 
     private func startTurns(
