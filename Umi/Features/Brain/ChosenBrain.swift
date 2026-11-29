@@ -4,13 +4,13 @@ import OSLog
 final class ChosenBrain: Brain {
     private static let choiceKey = "brain"
 
-    private let claude: ClaudeSubscription
+    private let claude: ClaudeBrain
     private let codex: CodexSubscription
     private let defaults: UserDefaults
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
     private(set) var choice: BrainKind
 
-    init(claude: ClaudeSubscription, codex: CodexSubscription, defaults: UserDefaults) {
+    init(claude: ClaudeBrain, codex: CodexSubscription, defaults: UserDefaults) {
         self.claude = claude
         self.codex = codex
         self.defaults = defaults

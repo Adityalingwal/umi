@@ -2,8 +2,8 @@ import Foundation
 import OSLog
 
 final class ClaudeSubscription: Brain {
-    static let model = "claude-fable-5-2"
-    private static let effort = "low"
+    nonisolated static let model = "claude-fable-5-2"
+    nonisolated static let effort = "low"
 
     private let executable: ClaudeExecutable
     private let environment: [String: String]

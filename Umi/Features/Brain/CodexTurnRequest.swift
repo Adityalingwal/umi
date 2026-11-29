@@ -9,9 +9,7 @@ nonisolated enum CodexTurnRequest {
         let pictures: [[String: Any]] = ([question.screenJPEG] + question.givenPictures).map { jpeg in
             ["type": "image", "url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())"]
         }
-        let lines = [question.screenSizeText, question.givenPicturesText, question.userMark?.text, question.text]
-            .compactMap(\.self)
-        let input = context + pictures + [["type": "text", "text": lines.joined(separator: "\n")]]
+        let input = context + pictures + [["type": "text", "text": question.closingLines.joined(separator: "\n")]]
         let params: [String: Any] = ["threadId": threadID, "effort": effort, "input": input]
         return try CodexLine.request(id: id, method: "turn/start", params: params)
     }

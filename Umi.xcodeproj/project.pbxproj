@@ -199,7 +199,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "key=\"\"\nif [ -f \"$SRCROOT/.env\" ]; then\n  key=\"$(sed -n 's/^DEEPGRAM_API_KEY=//p' \"$SRCROOT/.env\" | tail -n 1 | tr -d \"\\\"' \\r\")\"\nfi\n{\n  printf '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n<plist version=\"1.0\"><dict><key>DeepgramAPIKey</key><string>'\n  printf '%s' \"$key\"\n  printf '</string></dict></plist>\\n'\n} > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			shellScript = "read_key() {\n  if [ -f \"$SRCROOT/.env\" ]; then\n    sed -n \"s/^$1=//p\" \"$SRCROOT/.env\" | tail -n 1 | tr -d \"\\\"' \\r\"\n  fi\n}\ndeepgram=\"$(read_key DEEPGRAM_API_KEY)\"\nanthropic=\"$(read_key ANTHROPIC_API_KEY)\"\n{\n  printf '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n<plist version=\"1.0\"><dict>'\n  printf '<key>DeepgramAPIKey</key><string>%s</string>' \"$deepgram\"\n  printf '<key>AnthropicAPIKey</key><string>%s</string>' \"$anthropic\"\n  printf '</dict></plist>\\n'\n} > \"$SCRIPT_OUTPUT_FILE_0\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
