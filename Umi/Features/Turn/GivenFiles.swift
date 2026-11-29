@@ -16,7 +16,20 @@ final class GivenFiles {
         let place: URL?
 
         var forJob: JobUserFile {
-            JobUserFile(name: file.name, place: place)
+            JobUserFile(name: file.name, source: jobSource)
+        }
+
+        // A job's Read tool takes PDFs, text, RTF, PNG and JPEG files but refuses Word and HEIC files as binary, so for
+        // those the job gets what Umi read: the text, or the JPEG.
+        private var jobSource: JobUserFile.Source {
+            switch (file.kind, file.content, place) {
+            case (.pastedPicture, _, _): .pastedPicture
+            case (.word, .text(let text), _): .text(text)
+            case (.heic, .pictureJPEG(let jpeg), _): .pictureJPEG(jpeg)
+            case (.pdf, _, let place?), (.plainText, _, let place?), (.markdown, _, let place?), (.csv, _, let place?),
+                 (.rtf, _, let place?), (.png, _, let place?), (.jpeg, _, let place?): .file(place)
+            default: .unusableKind
+            }
         }
     }
 

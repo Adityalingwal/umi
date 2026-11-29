@@ -141,7 +141,7 @@ final class Jobs {
 
     private func launch(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
         let id = UUID()
-        let prepared: (launch: JobLaunch, copies: [String])
+        let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
         switch await runner.prepare(jobID: id, copying: request.fileNames, from: offered) {
         case .success(let folder): prepared = folder
         case .failure(let refusal): return refused(refusal)

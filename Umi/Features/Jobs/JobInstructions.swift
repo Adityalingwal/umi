@@ -5,9 +5,11 @@ nonisolated enum JobInstructions {
     static let text = [working, checklist, report, givenFiles, messages, ending].joined(separator: "\n\n")
 
     // Umi's own line at the end of the task, so the task names the copies whatever the brain wrote.
-    static func taskNaming(_ copies: [String], after task: String) -> String {
+    static func taskNaming(_ copies: [JobFileCopies.Copy], after task: String) -> String {
         guard !copies.isEmpty else { return task }
-        let names = copies.map { "\"\($0)\"" }.joined(separator: ", ")
+        let names = copies.map { copy in
+            copy.readFrom.map { "\"\(copy.name)\" (what Umi read from \"\($0)\")" } ?? "\"\(copy.name)\""
+        }.joined(separator: ", ")
         let line = copies.count == 1
             ? "The user's file for this task is in your work folder: \(names)."
             : "The user's files for this task are in your work folder: \(names)."

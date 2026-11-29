@@ -56,10 +56,10 @@ struct ClaudeJobRunner {
         jobID: UUID,
         copying names: [String],
         from offered: [JobUserFile]
-    ) async -> Result<(launch: JobLaunch, copies: [String]), JobStart.Refusal> {
-        let places: [URL]
+    ) async -> Result<(launch: JobLaunch, copies: [JobFileCopies.Copy]), JobStart.Refusal> {
+        let files: [JobUserFile]
         switch JobFileCopies.chosen(names, from: offered) {
-        case .success(let chosen): places = chosen
+        case .success(let chosen): files = chosen
         case .failure(let refusal): return .failure(refusal)
         }
         let launch: JobLaunch
@@ -70,7 +70,7 @@ struct ClaudeJobRunner {
             return .failure(.couldNotStart)
         }
         do {
-            let copies = try await JobFileCopies.copy(places, into: launch.workFolder)
+            let copies = try await JobFileCopies.copy(files, into: launch.workFolder)
             logger.notice("The job's folder holds copies of \(copies.count, privacy: .public) of the user's files")
             return .success((launch, copies))
         } catch {

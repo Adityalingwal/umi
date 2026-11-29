@@ -3,41 +3,69 @@ import Foundation
 // The copies of the user's files a job works from: only the files its request names, put in its work folder before
 // it starts, so the job never reaches the originals or any other file.
 nonisolated enum JobFileCopies {
+    struct Copy: Equatable, Sendable {
+        let name: String
+        // The given file's name when the copy is Umi's reading of it rather than the file itself.
+        let readFrom: String?
+    }
+
     private static let checkedKeys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]
     private static let reservedNames = [JobInstructions.checklistName, JobInstructions.reportName]
 
     // Each name must be one of the files the question came with; a name two different files share names none.
-    static func chosen(_ names: [String], from offered: [JobUserFile]) -> Result<[URL], JobStart.Refusal> {
-        var places: [URL] = []
+    static func chosen(_ names: [String], from offered: [JobUserFile]) -> Result<[JobUserFile], JobStart.Refusal> {
+        var chosen: [JobUserFile] = []
         for name in names {
-            let matches = offered.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
-            let matchedPlaces = Set(matches.map(\.place))
-            guard matchedPlaces.count == 1, let match = matchedPlaces.first else { return .failure(.fileNotGiven) }
-            guard let place = match else { return .failure(.pastedPicture) }
-            if !places.contains(place) {
-                places.append(place)
+            let matches = Set(offered.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame })
+            guard matches.count == 1, let match = matches.first else { return .failure(.fileNotGiven) }
+            switch match.source {
+            case .pastedPicture: return .failure(.pastedPicture)
+            case .unusableKind: return .failure(.fileKind)
+            case .file, .text, .pictureJPEG: break
+            }
+            if !chosen.contains(match) {
+                chosen.append(match)
             }
         }
-        return .success(places)
+        return .success(chosen)
     }
 
     // Only a plain file is copied, never a link, an alias or a folder. A copy whose name is taken, by the job's own
     // checklist or report or by an earlier copy, gets a number before its extension.
     @concurrent
-    static func copy(_ places: [URL], into workFolder: URL) async throws -> [String] {
+    static func copy(_ files: [JobUserFile], into workFolder: URL) async throws -> [Copy] {
         var taken = Set(reservedNames.map { $0.lowercased() })
-        var names: [String] = []
-        for place in places {
-            let source = place.resolvingSymlinksInPath()
-            guard isPlainFile(source) else { throw CocoaError(.fileReadNoSuchFile) }
-            let name = freeName(for: place.lastPathComponent, taken: taken)
-            let copy = workFolder.appending(path: name)
-            try FileManager.default.copyItem(at: source, to: copy)
-            guard isPlainFile(copy) else { throw CocoaError(.fileWriteUnknown) }
-            taken.insert(name.lowercased())
-            names.append(name)
+        var copies: [Copy] = []
+        for file in files {
+            let copy: Copy
+            switch file.source {
+            case .file(let place):
+                copy = Copy(name: freeName(for: place.lastPathComponent, taken: taken), readFrom: nil)
+                try copyPlainFile(place, to: workFolder.appending(path: copy.name))
+            case .text(let text):
+                copy = Copy(name: freeName(for: renamed(file.name, as: "txt"), taken: taken), readFrom: file.name)
+                try Data(text.utf8).write(to: workFolder.appending(path: copy.name), options: .withoutOverwriting)
+            case .pictureJPEG(let data):
+                copy = Copy(name: freeName(for: renamed(file.name, as: "jpg"), taken: taken), readFrom: file.name)
+                try data.write(to: workFolder.appending(path: copy.name), options: .withoutOverwriting)
+            case .pastedPicture, .unusableKind:
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+            taken.insert(copy.name.lowercased())
+            copies.append(copy)
         }
-        return names
+        return copies
+    }
+
+    private static func copyPlainFile(_ place: URL, to copy: URL) throws {
+        let source = place.resolvingSymlinksInPath()
+        guard isPlainFile(source) else { throw CocoaError(.fileReadNoSuchFile) }
+        try FileManager.default.copyItem(at: source, to: copy)
+        guard isPlainFile(copy) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    private static func renamed(_ name: String, as suffix: String) -> String {
+        ((name as NSString).deletingPathExtension as NSString).appendingPathExtension(suffix) ?? name + "." + suffix
     }
 
     private static func freeName(for name: String, taken: Set<String>) -> String {

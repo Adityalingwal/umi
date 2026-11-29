@@ -6,6 +6,7 @@ nonisolated enum JobStart: Equatable, Sendable {
         case couldNotStart
         case fileNotGiven
         case pastedPicture
+        case fileKind
         case fileNotCopied
     }
 
@@ -30,6 +31,7 @@ nonisolated enum JobStart: Equatable, Sendable {
         case .refused(.pastedPicture):
             "The job didn't start: a pasted picture can't go to a job. "
                 + "Save it as a file, drop it in the chat and ask again."
+        case .refused(.fileKind): "The job didn't start: it can't work from that kind of file."
         case .refused(.fileNotCopied):
             "The job didn't start: I couldn't copy your file into its folder. Please try again."
         case .cancelled: nil
