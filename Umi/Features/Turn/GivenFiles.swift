@@ -1,7 +1,8 @@
 import OSLog
 
-// The files the conversation is asked with: those of the last answered question that came with files, for this run
-// only. A question's new files take over only once it goes to the brain, and give way again if it gets no answer.
+// The files questions are asked with, for this run only. A question that came with files is asked with those; any
+// other question with the files of the newest answered question that came with files. Each question's files are kept
+// apart, so a question that ends late, unanswered, can never hand its files to another question.
 final class GivenFiles {
     struct CannotRead {
         let name: String
@@ -14,15 +15,16 @@ final class GivenFiles {
         fileprivate let kinds: String
     }
 
-    private struct Earlier {
-        let question: ChatMessage.ID
+    private struct Sent {
+        let order: Int
         let files: [GivenFile]
     }
 
     private let reader = GivenFileReader()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
-    private(set) var current: [GivenFile] = []
-    private var earlier: Earlier?
+    private var answered = Sent(order: 0, files: [])
+    private var unanswered: [ChatMessage.ID: Sent] = [:]
+    private var sentCount = 0
 
     // Reads only; nothing changes until the question is sent.
     func read(_ waiting: [WaitingFile]) async -> Reading? {
@@ -47,34 +49,43 @@ final class GivenFiles {
         )
     }
 
-    // New files replace the earlier ones, also when none of them can be read; the log names only their kinds.
+    // New files are this question's own, also when none of them can be read; the log names only their kinds.
     func use(_ reading: Reading?, for question: ChatMessage.ID) {
         guard let reading else { return }
-        earlier = Earlier(question: question, files: current)
-        current = reading.files
+        sentCount += 1
+        unanswered[question] = Sent(order: sentCount, files: reading.files)
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
-    func end(_ question: ChatMessage.ID, isAnswered: Bool) {
-        guard let earlier, earlier.question == question else { return }
-        self.earlier = nil
-        guard !isAnswered else { return }
-        current = earlier.files
-        logger.notice("The question got no answer, so the earlier files are asked with again")
+    func files(for question: ChatMessage.ID) -> [GivenFile] {
+        unanswered[question]?.files ?? answered.files
     }
 
-    func logSent() {
-        let kinds = current.map(\.kind.rawValue).joined(separator: ", ")
-        let count = current.count
+    // An answered question's files go with the follow-ups, unless a newer answered question came with files.
+    func end(_ question: ChatMessage.ID, isAnswered: Bool) {
+        guard let sent = unanswered.removeValue(forKey: question) else { return }
+        guard isAnswered else {
+            logger.notice("The question got no answer, so the follow-ups keep the files they had")
+            return
+        }
+        if sent.order > answered.order {
+            answered = sent
+        }
+    }
+
+    func logSent(for question: ChatMessage.ID) {
+        let files = files(for: question)
+        let kinds = files.map(\.kind.rawValue).joined(separator: ", ")
+        let count = files.count
         logger.notice(
             "The question goes to the brain with files: \(count, privacy: .public) (\(kinds, privacy: .public))"
         )
     }
 
     func forget() {
-        earlier = nil
-        guard !current.isEmpty else { return }
-        current = []
+        unanswered = [:]
+        guard !answered.files.isEmpty else { return }
+        answered = Sent(order: sentCount, files: [])
         logger.notice("The files the conversation was asked with are forgotten")
     }
 
