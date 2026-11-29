@@ -1,6 +1,3 @@
-// Holds the API answer's first text until a piece of it would reach the user, so a fallback starts clean.
-// Whitespace and an opening tag still being read reach no one; a word, a whole opening tag
-// (a mark is drawn) or a drawing's first brace (the board opens) do.
 nonisolated struct ClaudeAPIOpening {
     // As long as the longest opening tag the mark reader waits for.
     private static let longestTag = 400
@@ -22,12 +19,21 @@ nonisolated struct ClaudeAPIOpening {
         return held.isEmpty ? nil : held
     }
 
+    // Held text never reaches the reader, so a fallback replays the question into a clean parser.
+    // A mark is drawn at the first letter of its name and a job tag acts only once the answer ends;
+    // a drawing's first brace opens the board at once.
     private static func reachesUser(_ text: String) -> Bool {
         let start = text.drop { $0.isWhitespace }
         switch start.first {
-        case nil: return false
-        case "<": return start.contains(">") || start.count > longestTag
-        default: return true
+        case nil:
+            return false
+        case "<" where start.hasPrefix("<job"):
+            return false
+        case "<":
+            guard let tagEnd = start.firstIndex(of: ">") else { return start.count > longestTag }
+            return start[start.index(after: tagEnd)...].contains { !$0.isWhitespace }
+        default:
+            return true
         }
     }
 }
