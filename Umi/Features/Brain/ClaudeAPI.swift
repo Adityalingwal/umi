@@ -81,7 +81,7 @@ final class ClaudeAPI {
 
     private func read(_ request: URLRequest, in call: ClaudeAPICall) async throws {
         let sent = ContinuousClock.now
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request, delegate: ClaudeAPIRedirects())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             throw ClaudeAPIProblem.httpError(status: status, kind: await errorKind(in: bytes))
