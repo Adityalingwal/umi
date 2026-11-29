@@ -107,9 +107,12 @@ nonisolated struct JobTagReader {
         return tag[tag.startIndex..<end]
     }
 
-    // A job about several files names each in a "file" attribute of its own.
+    // A job about several files names each in a "file" attribute of its own, kept as written: a file's name may
+    // begin or end with a space.
     private static func fileNames(in attributes: Substring) -> [String] {
-        attributes.matches(of: /\bfile\s*=\s*"([^"]*)"/.ignoresCase()).compactMap { value(of: $0.output.1) }
+        attributes.matches(of: /\bfile\s*=\s*"([^"]*)"/.ignoresCase())
+            .map { String($0.output.1) }
+            .filter { !$0.isEmpty }
     }
 
     private static func content(of tag: String, kind: Kind) -> String {
