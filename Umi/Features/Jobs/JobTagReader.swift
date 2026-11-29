@@ -30,8 +30,8 @@ nonisolated struct JobTagReader {
         var passed = ""
         while true {
             if let kind = openKind {
-                guard let end = Self.tagEnd(of: kind, in: buffer) else { return passed }
-                read(String(buffer[..<end]), as: kind)
+                guard let end = Self.tagEnd(of: kind, in: buffer, honoringQuotes: true) else { return passed }
+                read(String(buffer[..<end]), as: kind, honoringQuotes: true)
                 buffer = String(buffer[end...])
                 openKind = nil
             } else if let (start, kind) = Self.tagStart(in: buffer) {
@@ -51,6 +51,14 @@ nonisolated struct JobTagReader {
 
     // A tag the answer never closed does nothing, and nor does one inside other words, such as a quote of one.
     mutating func finish() -> String {
+        var passed = ""
+        // A job opening with an odd quote in it ends at its first ">", as it did before quotes were honoured.
+        if openKind == .start, let end = Self.tagEnd(of: .start, in: buffer, honoringQuotes: false) {
+            read(String(buffer[..<end]), as: .start, honoringQuotes: false)
+            buffer = String(buffer[end...])
+            openKind = nil
+            passed = add("")
+        }
         let wasInsideTag = openKind != nil
         defer {
             buffer = ""
@@ -65,7 +73,7 @@ nonisolated struct JobTagReader {
             ask = nil
             problems.append(.notStandingAlone)
         }
-        return wasInsideTag ? "" : buffer
+        return passed + (wasInsideTag ? "" : buffer)
     }
 
     private mutating func note(_ text: Substring) {
@@ -74,14 +82,15 @@ nonisolated struct JobTagReader {
         }
     }
 
-    private mutating func read(_ tag: String, as kind: Kind) {
+    private mutating func read(_ tag: String, as kind: Kind, honoringQuotes: Bool) {
         guard ask == nil else {
             problems.append(.secondTag)
             return
         }
-        let attributes = Self.attributes(of: tag)
+        let openEnd = Self.openingEnd(in: tag, of: kind, honoringQuotes: honoringQuotes)
+        let attributes = openEnd.map { tag[tag.startIndex..<$0] } ?? ""
         let say = Self.value(of: attributes.firstMatch(of: /\bsay\s*=\s*"([^"]*)"/.ignoresCase())?.output.1)
-        let content = Self.content(of: tag, kind: kind)
+        let content = Self.content(of: tag, kind: kind, after: openEnd)
         switch kind {
         case .start:
             let name = Self.value(of: attributes.firstMatch(of: /\bname\s*=\s*"([^"]*)"/.ignoresCase())?.output.1)
@@ -102,11 +111,6 @@ nonisolated struct JobTagReader {
         }
     }
 
-    private static func attributes(of tag: String) -> Substring {
-        guard let end = openingEnd(in: tag) else { return "" }
-        return tag[tag.startIndex..<end]
-    }
-
     // A job about several files names each in a "file" attribute of its own, kept as written: a file's name may
     // begin or end with a space.
     private static func fileNames(in attributes: Substring) -> [String] {
@@ -115,8 +119,10 @@ nonisolated struct JobTagReader {
             .filter { !$0.isEmpty }
     }
 
-    // A ">" inside an attribute's quotes, such as in a file's name, does not end the opening.
-    private static func openingEnd(in text: String) -> String.Index? {
+    // In a job opening, a ">" inside an attribute's quotes, such as in a file's name, does not end it. A stop or
+    // message opening ends at its first ">", so a quote of one in other words stays as it was read before.
+    private static func openingEnd(in text: String, of kind: Kind, honoringQuotes: Bool) -> String.Index? {
+        guard kind == .start, honoringQuotes else { return text.firstIndex(of: ">") }
         var isQuoted = false
         for index in text.indices {
             if text[index] == "\"" {
@@ -128,8 +134,8 @@ nonisolated struct JobTagReader {
         return nil
     }
 
-    private static func content(of tag: String, kind: Kind) -> String {
-        guard let open = openingEnd(in: tag),
+    private static func content(of tag: String, kind: Kind, after open: String.Index?) -> String {
+        guard let open,
               let close = tag.range(of: kind.closing, options: [.caseInsensitive, .backwards]),
               open < close.lowerBound else { return "" }
         return tag[tag.index(after: open)..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -141,8 +147,8 @@ nonisolated struct JobTagReader {
     }
 
     // An opening that ends in "/>" is the whole tag; otherwise the tag runs to its closing.
-    private static func tagEnd(of kind: Kind, in text: String) -> String.Index? {
-        guard let openEnd = openingEnd(in: text) else { return nil }
+    private static func tagEnd(of kind: Kind, in text: String, honoringQuotes: Bool) -> String.Index? {
+        guard let openEnd = openingEnd(in: text, of: kind, honoringQuotes: honoringQuotes) else { return nil }
         if openEnd > text.startIndex, text[text.index(before: openEnd)] == "/" {
             return text.index(after: openEnd)
         }
