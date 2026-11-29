@@ -103,7 +103,7 @@ nonisolated struct JobTagReader {
     }
 
     private static func attributes(of tag: String) -> Substring {
-        guard let end = tag.firstIndex(of: ">") else { return "" }
+        guard let end = openingEnd(in: tag) else { return "" }
         return tag[tag.startIndex..<end]
     }
 
@@ -115,8 +115,21 @@ nonisolated struct JobTagReader {
             .filter { !$0.isEmpty }
     }
 
+    // A ">" inside an attribute's quotes, such as in a file's name, does not end the opening.
+    private static func openingEnd(in text: String) -> String.Index? {
+        var isQuoted = false
+        for index in text.indices {
+            if text[index] == "\"" {
+                isQuoted.toggle()
+            } else if text[index] == ">", !isQuoted {
+                return index
+            }
+        }
+        return nil
+    }
+
     private static func content(of tag: String, kind: Kind) -> String {
-        guard let open = tag.firstIndex(of: ">"),
+        guard let open = openingEnd(in: tag),
               let close = tag.range(of: kind.closing, options: [.caseInsensitive, .backwards]),
               open < close.lowerBound else { return "" }
         return tag[tag.index(after: open)..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,7 +142,7 @@ nonisolated struct JobTagReader {
 
     // An opening that ends in "/>" is the whole tag; otherwise the tag runs to its closing.
     private static func tagEnd(of kind: Kind, in text: String) -> String.Index? {
-        guard let openEnd = text.firstIndex(of: ">") else { return nil }
+        guard let openEnd = openingEnd(in: text) else { return nil }
         if openEnd > text.startIndex, text[text.index(before: openEnd)] == "/" {
             return text.index(after: openEnd)
         }
