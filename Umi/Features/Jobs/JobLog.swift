@@ -5,6 +5,17 @@ import OSLog
 struct JobLog {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
 
+    // Only lengths and counts: the name, the task and the file names are the user's words.
+    func asked(_ request: JobRequest, offeredCount: Int) {
+        let name = request.name.count
+        let task = request.task.count
+        let named = request.fileNames.count
+        logger.notice("A job was asked for: a name of \(name, privacy: .public) characters")
+        logger.notice("The job's task has \(task, privacy: .public) characters")
+        logger.notice("The job's request names \(named, privacy: .public) files")
+        logger.notice("The question that asked for the job came with \(offeredCount, privacy: .public) files")
+    }
+
     func started(_ launch: JobLaunch, process: JobProcess, jobID: UUID) {
         logger.notice("Started a job on Claude, process \(process.processID, privacy: .public)")
         logger.notice("The job runs in its own process group: \(process.hasOwnProcessGroup, privacy: .public)")

@@ -89,7 +89,8 @@ nonisolated struct JobTagReader {
                 problems.append(.missingNameOrTask)
                 return
             }
-            ask = .start(JobRequest(name: name, task: content, startLine: say))
+            let fileNames = Self.fileNames(in: attributes)
+            ask = .start(JobRequest(name: name, task: content, startLine: say, fileNames: fileNames))
         case .stop:
             ask = .stop(say: say)
         case .message:
@@ -104,6 +105,11 @@ nonisolated struct JobTagReader {
     private static func attributes(of tag: String) -> Substring {
         guard let end = tag.firstIndex(of: ">") else { return "" }
         return tag[tag.startIndex..<end]
+    }
+
+    // A job about several files names each in a "file" attribute of its own.
+    private static func fileNames(in attributes: Substring) -> [String] {
+        attributes.matches(of: /\bfile\s*=\s*"([^"]*)"/.ignoresCase()).compactMap { value(of: $0.output.1) }
     }
 
     private static func content(of tag: String, kind: Kind) -> String {

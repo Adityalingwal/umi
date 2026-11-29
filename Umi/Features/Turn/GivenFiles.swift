@@ -1,3 +1,4 @@
+import Foundation
 import OSLog
 
 // The files questions are asked with, for this run only. A question that came with files is asked with those; any
@@ -9,43 +10,54 @@ final class GivenFiles {
         let problem: GivenFileReading.Problem
     }
 
+    // A file as read for the brain, with the place it was read from, so a job can be given a copy of it.
+    struct Given {
+        let file: GivenFile
+        let place: URL?
+
+        var forJob: JobUserFile {
+            JobUserFile(name: file.name, place: place)
+        }
+    }
+
     struct Reading {
-        let files: [GivenFile]
+        let given: [Given]
         let cannotRead: [CannotRead]
         fileprivate let kinds: String
     }
 
     private struct Sent {
         let order: Int
-        let files: [GivenFile]
+        let given: [Given]
     }
 
     private let reader = GivenFileReader()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
-    private var answered = Sent(order: 0, files: [])
+    private var answered = Sent(order: 0, given: [])
     private var unanswered: [ChatMessage.ID: Sent] = [:]
     private var sentCount = 0
 
     // Reads only; nothing changes until the question is sent.
     func read(_ waiting: [WaitingFile]) async -> Reading? {
         guard !waiting.isEmpty else { return nil }
-        var readings: [GivenFileReading] = []
+        var readings: [(reading: GivenFileReading, place: URL?)] = []
         for file in waiting {
             switch file.source {
-            case .file(let place): readings.append(await reader.read(fileAt: place))
-            case .pastedPicture(let data): readings.append(await reader.read(pastedPicture: data, named: file.name))
+            case .file(let place): readings.append((await reader.read(fileAt: place), place))
+            case .pastedPicture(let data):
+                readings.append((await reader.read(pastedPicture: data, named: file.name), nil))
             }
         }
         return Reading(
-            files: readings.compactMap { reading in
+            given: readings.compactMap { reading, place in
                 guard case .read(let file) = reading else { return nil }
-                return file
+                return Given(file: file, place: place)
             },
-            cannotRead: readings.compactMap { reading in
+            cannotRead: readings.compactMap { reading, _ in
                 guard case let .cannotRead(name, _, problem) = reading else { return nil }
                 return CannotRead(name: name, problem: problem)
             },
-            kinds: Self.describe(readings)
+            kinds: Self.describe(readings.map(\.reading))
         )
     }
 
@@ -53,18 +65,18 @@ final class GivenFiles {
     func use(_ reading: Reading?, for question: ChatMessage.ID) {
         guard let reading else { return }
         sentCount += 1
-        unanswered[question] = Sent(order: sentCount, files: reading.files)
+        unanswered[question] = Sent(order: sentCount, given: reading.given)
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
     // A question still ending whose answer the user already sees counts as answered, in the order questions were sent.
-    func files(for question: ChatMessage.ID, hasAnswer: (ChatMessage.ID) -> Bool) -> [GivenFile] {
+    func files(for question: ChatMessage.ID, hasAnswer: (ChatMessage.ID) -> Bool) -> [Given] {
         if let own = unanswered[question] {
-            return own.files
+            return own.given
         }
         let shown = unanswered.filter { $0.key != question && hasAnswer($0.key) }.values.max { $0.order < $1.order }
-        guard let shown, shown.order > answered.order else { return answered.files }
-        return shown.files
+        guard let shown, shown.order > answered.order else { return answered.given }
+        return shown.given
     }
 
     // An answered question's files go with the follow-ups, unless a newer answered question came with files.
@@ -89,8 +101,8 @@ final class GivenFiles {
 
     func forget() {
         unanswered = [:]
-        guard !answered.files.isEmpty else { return }
-        answered = Sent(order: sentCount, files: [])
+        guard !answered.given.isEmpty else { return }
+        answered = Sent(order: sentCount, given: [])
         logger.notice("The files the conversation was asked with are forgotten")
     }
 
