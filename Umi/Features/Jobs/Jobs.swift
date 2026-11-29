@@ -172,6 +172,7 @@ final class Jobs {
                 self.process = nil
             }
             logger.error("No job started: the task could not be sent (\((error as NSError).code, privacy: .public))")
+            await removeFolder(jobID: id)
             return .refused(.couldNotStart)
         }
         all.insert(Job(id: id, name: request.name, task: task, startedAt: .now), at: 0)
