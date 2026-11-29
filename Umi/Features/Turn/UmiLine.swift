@@ -5,6 +5,23 @@ enum UmiLine {
     private static let somethingWentWrong = "Something went wrong. Please try again."
     private static let noInternet = "Umi can't reach the internet. Check your connection and try again."
 
+    // Umi says this itself: #108 found the brains do not say a file had no text.
+    static func cannotRead(_ files: [GivenFiles.CannotRead], anyRead: Bool) -> String? {
+        guard !files.isEmpty else { return nil }
+        let reasons = files.map(reason).joined(separator: "; ")
+        return anyRead ? "\(reasons)." : "\(reasons), so I'm answering from the screen."
+    }
+
+    private static func reason(_ file: GivenFiles.CannotRead) -> String {
+        switch file.problem {
+        case .kind: "\(file.name) is a kind of file I can't read"
+        case .noText: "\(file.name) has no text I can read"
+        case .tooManyPages: "\(file.name) is longer than a hundred pages, too long for me to read"
+        case .tooMuchText: "\(file.name) has too much text for me to read"
+        case .cannotOpen: "I couldn't open \(file.name)"
+        }
+    }
+
     // The voice needs the same internet and the same Deepgram service, so these failures have no line.
     static func failure(_ error: any Error) -> String? {
         switch error {

@@ -7,7 +7,12 @@ final class NotchWindow: NSPanel {
     // Esc reaches Umi through the key listener, which stops the answer or closes the panel.
     override func cancelOperation(_ sender: Any?) {}
 
+    var pastesFiles: () -> Bool = { false }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if EditingKeys.commandLetter(of: event) == "v", pastesFiles() {
+            return true
+        }
         guard let action = EditingKeys.action(for: event) else {
             return super.performKeyEquivalent(with: event)
         }

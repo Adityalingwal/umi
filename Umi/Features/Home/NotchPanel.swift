@@ -138,6 +138,7 @@ final class NotchPanel {
         window.appearance = NSAppearance(named: .darkAqua)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         window.contentView = hostingView(notchHeight: notchHeight)
+        window.pastesFiles = { [notch, conversation] in notch.pasteFiles(into: conversation, in: .panel) }
         return window
     }
 

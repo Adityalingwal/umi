@@ -1,9 +1,13 @@
 import AppKit
 
 final class ChatWindow: NSWindow {
+    var pastesFiles: () -> Bool = { false }
+
     // Umi has no main menu, so the window takes the standard window keys itself.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         switch EditingKeys.commandLetter(of: event) {
+        case "v" where pastesFiles():
+            return true
         case "w":
             performClose(nil)
             return true

@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.conversation = conversation
         let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared)
         self.jobs = jobs
-        let notch = Notch(pasteboard: .general, defaults: .standard)
+        let notch = Notch(pasteboard: .general, workspace: .shared, defaults: .standard)
         showHome(
             notch: notch,
             conversation: conversation,
@@ -267,6 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A running answer stops exactly as Esc stops it, and first, so nothing it writes later finds its question.
     private static func clearChat(turn: Turn, board: Board, conversation: Conversation) {
         turn.escape()
+        turn.forgetFiles()
         board.forget()
         conversation.clear()
     }

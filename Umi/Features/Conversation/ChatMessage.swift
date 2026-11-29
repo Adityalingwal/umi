@@ -18,4 +18,5 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     let time: Date
     let way: Way
     let isFailureLine: Bool
+    let files: [SentFile]
 }

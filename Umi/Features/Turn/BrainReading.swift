@@ -7,6 +7,7 @@ struct BrainReading {
     private let conversation: Conversation
     private let board: Board
     private let follower: VoiceFollower
+    private let files: GivenFiles
     private let stopped: (any Error, SpokenAnswer, AskedQuestion) -> Void
 
     init(
@@ -14,6 +15,7 @@ struct BrainReading {
         conversation: Conversation,
         board: Board,
         follower: VoiceFollower,
+        files: GivenFiles,
         stopped: @escaping (any Error, SpokenAnswer, AskedQuestion) -> Void
     ) {
         self.brain = brain.brain
@@ -21,6 +23,7 @@ struct BrainReading {
         self.conversation = conversation
         self.board = board
         self.follower = follower
+        self.files = files
         self.stopped = stopped
     }
 
@@ -31,6 +34,7 @@ struct BrainReading {
         voice: SpokenAnswer,
         pointing: Pointing?
     ) async {
+        let reading = await files.read(question.files)
         let screen: ScreenPicture
         do {
             screen = try await picture.value
@@ -44,6 +48,8 @@ struct BrainReading {
             await follower.followToEnd(voice, pointing: nil)
             return
         }
+        files.use(reading, for: question.id)
+        let givenFiles = files.files(for: question.id, hasAnswer: conversation.hasAnswer)
         let brainQuestion = BrainQuestion(
             text: text,
             screenJPEG: screen.jpegData,
@@ -54,17 +60,29 @@ struct BrainReading {
             jobBrief: jobs.brief,
             userMark: question.mark.flatMap { mark in
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
-            }
+            },
+            givenFiles: givenFiles
         )
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
+        files.logSent(givenFiles)
+        let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.files.isEmpty ?? true))
+        let start = AnswerStart(picture: screen, line: line)
+        if let line {
+            voice.speak(line)
+        }
         let answer = brain.answer(brainQuestion)
         await withDiscardingTaskGroup { group in
-            group.addTask { await send(answer, for: question, to: voice, pointing: pointing, on: screen) }
+            group.addTask { await send(answer, for: question, to: voice, pointing: pointing, from: start) }
             group.addTask { await follower.follow(voice, pointing: pointing) }
         }
         guard voice.isSilent, !Task.isCancelled else { return }
         follower.endWithoutVoice(pointing: pointing)
+    }
+
+    // A question that got no answer gives its files back and leaves the follow-up files as they were.
+    func end(_ question: AskedQuestion) {
+        files.end(question.id, isAnswered: conversation.endAnswer(to: question.id))
     }
 
     private func send(
@@ -72,15 +90,15 @@ struct BrainReading {
         for question: AskedQuestion,
         to voice: SpokenAnswer,
         pointing: Pointing?,
-        on picture: ScreenPicture
+        from start: AnswerStart
     ) async {
         let conversation = conversation
         var reader = AnswerReader(
-            voice: voice, pointing: pointing, picture: picture, board: board, jobs: jobs
+            voice: voice, pointing: pointing, picture: start.picture, board: board, jobs: jobs
         ) { text in
-            conversation.writeAnswer(text, to: question.id)
+            conversation.writeAnswer(start.shown(text), to: question.id)
         }
-        defer { conversation.writeAnswer(reader.arrivedText, to: question.id) }
+        defer { conversation.writeAnswer(start.shown(reader.arrivedText), to: question.id) }
         do {
             try await reader.read(answer)
         } catch is CancellationError {
@@ -90,5 +108,16 @@ struct BrainReading {
             pointing?.stop()
             stopped(error, voice, question)
         }
+    }
+}
+
+private struct AnswerStart {
+    let picture: ScreenPicture
+    // Umi's own line about a file it cannot read, said before the brain's answer and kept in front of it.
+    let line: String?
+
+    func shown(_ answer: String) -> String {
+        guard let line else { return answer }
+        return answer.isEmpty ? line : line + " " + answer
     }
 }

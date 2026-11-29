@@ -13,6 +13,14 @@ nonisolated struct ChatFile: Sendable {
         let text: String
         let time: Date
         let way: ChatMessage.Way
+        // Left out when a message has no file, so a chat without files is saved as before.
+        let files: [SavedFile]?
+    }
+
+    // A file's name and place only; a pasted picture has no place.
+    private struct SavedFile: Codable {
+        let name: String
+        let place: String?
     }
 
     private let folder: URL
@@ -38,7 +46,7 @@ nonisolated struct ChatFile: Sendable {
 
     @concurrent
     func write(_ messages: [ChatMessage]) async throws {
-        let saved = messages.map { SavedMessage(author: $0.author, text: $0.text, time: $0.time, way: $0.way) }
+        let saved = messages.map(Self.saved(from:))
         let data = try Self.encoder.encode(saved)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file, options: .atomic)
@@ -65,6 +73,17 @@ nonisolated struct ChatFile: Sendable {
         }
     }
 
+    private static func saved(from message: ChatMessage) -> SavedMessage {
+        let files = message.files.map { SavedFile(name: $0.name, place: $0.place?.path) }
+        return SavedMessage(
+            author: message.author,
+            text: message.text,
+            time: message.time,
+            way: message.way,
+            files: files.isEmpty ? nil : files
+        )
+    }
+
     private static func message(from saved: SavedMessage) -> ChatMessage {
         ChatMessage(
             id: UUID(),
@@ -72,7 +91,10 @@ nonisolated struct ChatFile: Sendable {
             text: saved.text,
             time: saved.time,
             way: saved.way,
-            isFailureLine: false
+            isFailureLine: false,
+            files: (saved.files ?? []).map { file in
+                SentFile(id: UUID(), name: file.name, place: file.place.map { URL(filePath: $0) })
+            }
         )
     }
 

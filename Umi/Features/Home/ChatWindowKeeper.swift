@@ -76,6 +76,7 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = hostingView()
+        window.pastesFiles = { [notch, conversation] in notch.pasteFiles(into: conversation, in: .window) }
         window.delegate = self
         window.center()
         window.setFrameUsingName(Self.frameName)

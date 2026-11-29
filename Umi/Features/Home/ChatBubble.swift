@@ -12,7 +12,11 @@ struct ChatBubble: View {
         case .user:
             HStack {
                 Spacer(minLength: Self.roomBeside)
-                bubble(background: Self.questionColor, text: .black)
+                if message.files.isEmpty {
+                    bubble(background: Self.questionColor, text: .black)
+                } else {
+                    QuestionWithFiles(message: message, background: Self.questionColor)
+                }
             }
         case .umi:
             HStack {
@@ -33,5 +37,26 @@ struct ChatBubble: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+// The files sent with the question sit inside its bubble, above its words.
+private struct QuestionWithFiles: View {
+    let message: ChatMessage
+    let background: Color
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            ForEach(message.files) { file in
+                SentFileChip(file: file)
+            }
+            Text(message.text)
+                .font(.system(size: 13))
+                .foregroundStyle(.black)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+        .padding(8)
+        .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

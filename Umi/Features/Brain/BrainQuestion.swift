@@ -9,9 +9,30 @@ nonisolated struct BrainQuestion: Sendable {
     let boardBrief: String?
     let jobBrief: String?
     let userMark: UserMark?
+    let givenFiles: [GivenFile]
 
     var screenSizeText: String {
         "The screen picture is \(screenWidth) by \(screenHeight) pixels."
+    }
+
+    var givenDocumentTexts: [String] {
+        givenFiles.compactMap(\.documentText)
+    }
+
+    var givenPictures: [Data] {
+        givenFiles.compactMap(\.pictureJPEG)
+    }
+
+    // The given pictures come in this order right after the screen picture.
+    var givenPicturesText: String? {
+        let names = givenFiles.filter { $0.pictureJPEG != nil }.map { "\"\($0.name)\"" }
+        switch names.count {
+        case 0: return nil
+        case 1: return "The second picture is a picture the user gave, \(names[0])."
+        default:
+            return "The pictures after the screen picture are pictures the user gave, in order: "
+                + names.joined(separator: ", ") + "."
+        }
     }
 
     var earlierExchangesText: String? {
