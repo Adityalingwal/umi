@@ -85,7 +85,7 @@ final class Turn {
             logger.error("No screen is under the pointer")
             return
         }
-        let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .typed)
+        let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .typed, takingFiles: screen.isAllowed)
         let question = AskedQuestion(id: id, way: .typed, mark: nil, files: waiting)
         logger.notice("A typed question came: \(text.count, privacy: .public) characters")
         let speaking = speaker.typedAnswer(readsAloud: readsAloud)
@@ -163,9 +163,9 @@ final class Turn {
             switch heard {
             case .words(let text):
                 logger.notice("Heard \(text.count, privacy: .public) characters")
-                let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .spoken)
+                let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true)
                 let question = AskedQuestion(id: id, way: .spoken, mark: mark, files: waiting)
-                defer { conversation.endAnswer(to: question.id) }
+                defer { reading.end(question) }
                 await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
             case .silence:
                 cursorStage.hide()
@@ -196,7 +196,7 @@ final class Turn {
         defer {
             parts.release(voice)
             parts.release(picture)
-            conversation.endAnswer(to: question.id)
+            reading.end(question)
         }
         await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
     }

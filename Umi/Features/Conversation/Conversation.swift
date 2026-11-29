@@ -11,6 +11,8 @@ final class Conversation {
     @ObservationIgnored private let file: ChatFile
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var hasUnwrittenAnswer = false
+    // A question's files until its answer is kept, so a question that gets no answer can give them back.
+    @ObservationIgnored private var unansweredFiles: [ChatMessage.ID: [WaitingFile]] = [:]
     @ObservationIgnored private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "Umi",
         category: "Conversation"
@@ -60,11 +62,16 @@ final class Conversation {
     // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting.
     func addQuestionWithWaitingFiles(
         _ text: String,
-        way: ChatMessage.Way
+        way: ChatMessage.Way,
+        takingFiles: Bool
     ) -> (id: ChatMessage.ID, files: [WaitingFile]) {
-        let files = waitingFiles
-        waitingFiles = []
-        return (addQuestion(text, way: way, files: files.map(\.sent)), files)
+        let files = takingFiles ? waitingFiles : []
+        waitingFiles.removeAll { file in files.contains { $0.id == file.id } }
+        let id = addQuestion(text, way: way, files: files.map(\.sent))
+        if !files.isEmpty {
+            unansweredFiles[id] = files
+        }
+        return (id, files)
     }
 
     func addQuestion(_ text: String, way: ChatMessage.Way, files: [SentFile] = []) -> ChatMessage.ID {
@@ -107,26 +114,41 @@ final class Conversation {
         logger.notice("A failure line shows under the typed question, for this run only")
     }
 
-    func endAnswer(to questionID: ChatMessage.ID) {
-        guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return }
+    // True when the question got an answer and is kept; otherwise its files wait again for the next question.
+    @discardableResult
+    func endAnswer(to questionID: ChatMessage.ID) -> Bool {
+        let files = unansweredFiles.removeValue(forKey: questionID) ?? []
+        guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return false }
         let answerIndex = messages.index(after: index)
         guard answerIndex < messages.endIndex, messages[answerIndex].author == .umi else {
             messages.remove(at: index)
             save()
             logger.notice("No answer text arrived, so the exchange was not kept")
-            return
+            giveBack(files)
+            return false
         }
-        guard !messages[answerIndex].isFailureLine else { return }
+        guard !messages[answerIndex].isFailureLine else {
+            giveBack(files)
+            return false
+        }
         save()
         let characters = messages[answerIndex].text.count
         let kept = messages.count
         logger.notice("Kept an exchange: \(characters, privacy: .public) answer characters")
         logger.notice("The chat holds \(kept, privacy: .public) messages")
+        return true
+    }
+
+    private func giveBack(_ files: [WaitingFile]) {
+        guard !files.isEmpty else { return }
+        waitingFiles = files + waitingFiles
+        logger.notice("The question got no answer, so its files wait again: \(files.count, privacy: .public)")
     }
 
     func clear() {
         messages.removeAll()
         waitingFiles.removeAll()
+        unansweredFiles.removeAll()
         hasUnwrittenAnswer = false
         let previous = saving
         saving = Task { [file, logger] in

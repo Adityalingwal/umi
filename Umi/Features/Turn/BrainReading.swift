@@ -34,7 +34,7 @@ struct BrainReading {
         voice: SpokenAnswer,
         pointing: Pointing?
     ) async {
-        let cannotRead = await files.take(question.files)
+        let reading = await files.read(question.files)
         let screen: ScreenPicture
         do {
             screen = try await picture.value
@@ -48,6 +48,7 @@ struct BrainReading {
             await follower.followToEnd(voice, pointing: nil)
             return
         }
+        files.use(reading, for: question.id)
         let brainQuestion = BrainQuestion(
             text: text,
             screenJPEG: screen.jpegData,
@@ -64,7 +65,7 @@ struct BrainReading {
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
         files.logSent()
-        let line = UmiLine.cannotRead(cannotRead, anyRead: !files.current.isEmpty)
+        let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.files.isEmpty ?? true))
         let start = AnswerStart(picture: screen, line: line)
         if let line {
             voice.speak(line)
@@ -76,6 +77,11 @@ struct BrainReading {
         }
         guard voice.isSilent, !Task.isCancelled else { return }
         follower.endWithoutVoice(pointing: pointing)
+    }
+
+    // A question that got no answer gives its files back and leaves the follow-up files as they were.
+    func end(_ question: AskedQuestion) {
+        files.end(question.id, isAnswered: conversation.endAnswer(to: question.id))
     }
 
     private func send(
