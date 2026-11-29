@@ -102,6 +102,10 @@ final class ClaudeAPI {
                 return
             }
         }
+        if !line.isEmpty, let last = String(bytes: line, encoding: .utf8),
+           try handle(ClaudeAPIEvent(line: last), in: call, sentAt: sent) {
+            return
+        }
         throw ClaudeAPIProblem.endedEarly
     }
 
