@@ -19,17 +19,14 @@ nonisolated struct JobReport: Sendable {
     @concurrent
     static func read(from url: URL) async throws -> JobReport {
         let markdown = try String(contentsOf: url, encoding: .utf8)
-        var options = AttributedString.MarkdownParsingOptions(
+        let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full,
             failurePolicy: .returnPartiallyParsedIfPossible
         )
-        options.appliesSourcePositionAttributes = true
-        let report = try AttributedString(markdown: markdown, options: options)
-        let lines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-        return JobReport(blocks: blocks(in: report, lines: lines))
+        return JobReport(blocks: blocks(in: try AttributedString(markdown: markdown, options: options)))
     }
 
-    private static func blocks(in report: AttributedString, lines: [String]) -> [Block] {
+    private static func blocks(in report: AttributedString) -> [Block] {
         var groups: [(intent: PresentationIntent?, text: AttributedString)] = []
         for run in report.runs {
             let piece = webLinksOnly(AttributedString(report[run.range]))
@@ -40,33 +37,7 @@ nonisolated struct JobReport: Sendable {
             }
         }
         var lastListItem: Int?
-        return groups.indices.map { index in
-            let group = groups[index]
-            guard let columns = tableColumns(in: group.intent) else {
-                return block(for: group.intent, text: group.text, lastListItem: &lastListItem)
-            }
-            let next = groups.indices.contains(index + 1) ? firstLine(of: groups[index + 1].text) : nil
-            return table(group.text, columns: columns, lines: lines, nextBlockLine: next)
-        }
-    }
-
-    // The reader drops the cells of a row beyond its header's, so such a table is shown as its own Markdown instead,
-    // with nothing left out.
-    private static func table(
-        _ text: AttributedString,
-        columns: [PresentationIntent.TableColumn],
-        lines: [String],
-        nextBlockLine: Int?
-    ) -> Block {
-        if let source = JobReportTableSource(table: text, document: lines, nextBlockLine: nextBlockLine),
-           source.hasCells(beyond: columns.count) {
-            return .plain(source.text)
-        }
-        return .table(JobReportTable(text, columns: columns))
-    }
-
-    private static func firstLine(of text: AttributedString) -> Int? {
-        text.runs.lazy.compactMap { $0.markdownSourcePosition?.startLine }.first
+        return groups.map { block(for: $0.intent, text: $0.text, lastListItem: &lastListItem) }
     }
 
     // The cells of a table are one block, so the table is drawn as a whole.
@@ -97,6 +68,9 @@ nonisolated struct JobReport: Sendable {
         lastListItem: inout Int?
     ) -> Block {
         let kinds = intent?.components.map(\.kind) ?? []
+        if let columns = tableColumns(in: intent) {
+            return .table(JobReportTable(text, columns: columns))
+        }
         for kind in kinds {
             switch kind {
             case .codeBlock: return .plain(String(text.characters).trimmingCharacters(in: .newlines))
