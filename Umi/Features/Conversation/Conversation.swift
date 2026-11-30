@@ -183,12 +183,13 @@ final class Conversation {
         saving = Task { [store, database, logger] in
             await previous?.value
             do {
-                try await store.removeLeftovers()
                 guard let database else {
+                    try await store.removeLeftovers()
                     logger.error("The saved chat could not be deleted: the chats store is not open")
                     return
                 }
                 try await database.delete(chat: cleared)
+                try await store.removeLeftovers()
                 logger.notice("The saved chat was deleted, and no set-aside file is left")
             } catch {
                 logger.error("The saved chat could not be deleted: \(ChatStoreLog.code(of: error), privacy: .public)")
