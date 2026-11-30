@@ -8,6 +8,14 @@ struct ChatAnswers {
         case noAnswer
         case failureLine
         case kept(answer: ChatMessage, messageCount: Int)
+
+        // The question stays unanswered, so its files may wait again.
+        var isUnanswered: Bool {
+            switch self {
+            case .noAnswer, .failureLine: true
+            case .questionGone, .kept: false
+            }
+        }
     }
 
     let shelf: ChatShelf

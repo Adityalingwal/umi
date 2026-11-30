@@ -5,7 +5,7 @@ import OSLog
 @Observable
 final class Conversation {
     private(set) var currentChatID = UUID()
-    private(set) var waitingFiles: [WaitingFile] = []
+    private var waiting: WaitingFiles
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
     @ObservationIgnored private let chatOpeningContinuation: AsyncStream<Void>.Continuation
     @ObservationIgnored private let shelf: ChatShelf
@@ -15,8 +15,6 @@ final class Conversation {
     @ObservationIgnored private var gap: ChatGap
     // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
     @ObservationIgnored private var navigations = 0
-    // A question's files until its answer is kept, so a question that gets no answer can give them back.
-    @ObservationIgnored private var unansweredFiles: [ChatMessage.ID: [WaitingFile]] = [:]
     @ObservationIgnored private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "Umi",
         category: "Conversation"
@@ -26,12 +24,17 @@ final class Conversation {
         shelf = ChatShelf(store: store, logger: logger)
         answers = ChatAnswers(shelf: shelf)
         gap = ChatGap(length: gapLength, logger: logger)
+        waiting = WaitingFiles(logger: logger)
         (chatOpenings, chatOpeningContinuation) = AsyncStream.makeStream(of: Void.self)
     }
 
     // The current chat's messages, which the notch and the window show.
     var messages: [ChatMessage] {
         shelf.messages(of: currentChatID) ?? []
+    }
+
+    var waitingFiles: [WaitingFile] {
+        waiting.files
     }
 
     var chats: [ChatSummary] {
@@ -93,13 +96,11 @@ final class Conversation {
 
     func addWaitingFiles(_ sources: [WaitingFile.Source]) {
         guard !sources.isEmpty else { return }
-        waitingFiles += sources.map { WaitingFile(id: UUID(), source: $0) }
-        logger.notice("Files wait for the next question: \(self.waitingFiles.count, privacy: .public)")
+        waiting.add(sources)
     }
 
     func removeWaitingFile(_ id: WaitingFile.ID) {
-        waitingFiles.removeAll { $0.id == id }
-        logger.notice("A waiting file was taken away: \(self.waitingFiles.count, privacy: .public) left")
+        waiting.remove(id)
     }
 
     // The 30-minute rule is judged at key-down, as the chat is; the new chat is made only when the words arrive, so a
@@ -149,13 +150,10 @@ final class Conversation {
         inChat askedChat: UUID? = nil
     ) -> (place: QuestionPlace, files: [WaitingFile]) {
         let chatID = askedChat.flatMap { shelf.messages(of: $0) == nil ? nil : $0 } ?? currentChatID
-        let files = takingFiles && chatID == currentChatID ? waitingFiles : []
-        waitingFiles.removeAll { file in files.contains { $0.id == file.id } }
+        let files = takingFiles && chatID == currentChatID ? waiting.takeAll() : []
         let sent = files.map { SentFile(id: UUID(), name: $0.sent.name, place: $0.sent.place) }
         let place = addQuestion(text, way: way, files: sent, inChat: chatID)
-        if !files.isEmpty {
-            unansweredFiles[place.messageID] = files
-        }
+        waiting.hold(files, for: place.messageID)
         return (place, files)
     }
 
@@ -195,18 +193,17 @@ final class Conversation {
     // True when the question got an answer and is kept; otherwise its files wait again for the next question.
     @discardableResult
     func endAnswer(to question: QuestionPlace) -> Bool {
-        let files = unansweredFiles.removeValue(forKey: question.messageID) ?? []
         let chatID = question.chatID
-        switch answers.end(question) {
+        let ending = answers.end(question)
+        waiting.end(question.messageID, givingBack: ending.isUnanswered, isInOpenChat: chatID == currentChatID)
+        switch ending {
         case .questionGone:
             return false
         case .noAnswer:
             save(chatID)
             logger.notice("No answer text arrived, so the exchange was not kept")
-            giveBack(files, from: chatID)
             return false
         case .failureLine:
-            giveBack(files, from: chatID)
             return false
         case let .kept(answer, messageCount):
             save(chatID)
@@ -246,8 +243,7 @@ final class Conversation {
 
     // Every chat is deleted, and an empty chat is current.
     func clear() {
-        waitingFiles.removeAll()
-        unansweredFiles.removeAll()
+        waiting.clear()
         chatsWithUnwrittenAnswers.removeAll()
         questionChats.cleared()
         gap.clear()
@@ -278,10 +274,7 @@ final class Conversation {
         shelf.putAwayIfEmpty(currentChatID)
         currentChatID = chatID
         gap.noteActivity(in: chatID)
-        if !waitingFiles.isEmpty {
-            waitingFiles.removeAll()
-            logger.notice("The waiting files were left with the chat that was left")
-        }
+        waiting.leave()
         shelf.recordCurrent(chatID)
         chatOpeningContinuation.yield()
     }
@@ -294,17 +287,6 @@ final class Conversation {
         gap.started(chatID, after: previousChat)
         makeCurrent(chatID)
         return chatID
-    }
-
-    // Files go back only to the chat that is open; a chat that was left forgets them.
-    private func giveBack(_ files: [WaitingFile], from chatID: UUID) {
-        guard !files.isEmpty else { return }
-        guard chatID == currentChatID else {
-            logger.notice("The question got no answer in a chat that was left, so its files are forgotten")
-            return
-        }
-        waitingFiles = files + waitingFiles
-        logger.notice("The question got no answer, so its files wait again: \(files.count, privacy: .public)")
     }
 
     private func save(_ chatID: UUID) {
