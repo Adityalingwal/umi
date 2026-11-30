@@ -30,8 +30,8 @@ struct ChatGap {
         return usualLength
     }
 
-    mutating func noteActivity(in chatID: UUID, at time: Date = .now) {
-        activeAt[chatID] = max(activeAt[chatID] ?? time, time)
+    mutating func noteActivity(in chatID: UUID) {
+        activeAt[chatID] = .now
     }
 
     // An empty chat takes the question whatever its age. The chat's saved questions count too, so the chat current at
