@@ -22,6 +22,13 @@ struct QuestionContextTests {
         files.end(asked, isAnswered: conversation.endAnswer(to: asked))
         let job = Job(id: UUID(), name: "Piers", task: "List the piers.", startedAt: .now, chatID: chatA)
 
+        let inA = conversation.addQuestion("And the second pier?", way: .typed)
+        let contextA = QuestionContext(for: inA, conversation: conversation, files: files, jobs: [job])
+
+        #expect(contextA.earlierExchanges.map(\.question) == ["Which pier opens first?"])
+        #expect(contextA.files.map(\.file.name) == ["Harbor notes.txt"])
+        #expect(contextA.job?.id == job.id)
+
         conversation.startNewChat()
         let inB = conversation.addQuestion("How is the job going?", way: .typed)
         let contextB = QuestionContext(for: inB, conversation: conversation, files: files, jobs: [job])
@@ -30,14 +37,6 @@ struct QuestionContextTests {
         #expect(contextB.earlierExchanges.isEmpty)
         #expect(contextB.files.isEmpty)
         #expect(contextB.job == nil)
-
-        await conversation.open(chatA)
-        let inA = conversation.addQuestion("And the second pier?", way: .typed)
-        let contextA = QuestionContext(for: inA, conversation: conversation, files: files, jobs: [job])
-
-        #expect(contextA.earlierExchanges.map(\.question) == ["Which pier opens first?"])
-        #expect(contextA.files.map(\.file.name) == ["Harbor notes.txt"])
-        #expect(contextA.job?.id == job.id)
         await conversation.saved()
         try FileManager.default.removeItem(at: folder)
     }
