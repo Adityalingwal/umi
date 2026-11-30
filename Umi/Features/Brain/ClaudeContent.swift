@@ -2,8 +2,7 @@ import Foundation
 
 nonisolated enum ClaudeContent {
     static func blocks(for question: BrainQuestion) -> [[String: Any]] {
-        let context = ([question.earlierExchangesText, question.boardBrief, question.jobBrief].compactMap(\.self)
-            + question.documentTexts).map(text)
+        let context = question.contextTexts.map(text)
         let pictures = ([question.screenJPEG] + question.givenPictures).map(image)
         return context + pictures + question.closingLines.map(text)
     }

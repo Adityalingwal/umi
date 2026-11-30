@@ -203,6 +203,11 @@ final class Notch {
         hold()
     }
 
+    // The half-typed text belongs to the chat that was left, also when the 30-minute rule left it.
+    func chatWasLeft() {
+        draft = ""
+    }
+
     func send(from place: AskPlace, inChat chatID: UUID) {
         let question = question
         guard !question.isEmpty else { return }

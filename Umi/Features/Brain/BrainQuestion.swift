@@ -6,6 +6,8 @@ nonisolated struct BrainQuestion: Sendable {
     let screenWidth: Int
     let screenHeight: Int
     let earlierExchanges: [Exchange]
+    // Only for a chat the 30-minute rule started: the last exchanges of the chat before it.
+    let previousChatExchanges: [Exchange]
     let boardBrief: String?
     let jobBrief: String?
     let userMark: UserMark?
@@ -47,11 +49,32 @@ nonisolated struct BrainQuestion: Sendable {
         }
     }
 
+    // Before the pictures, in this order, on every road.
+    var contextTexts: [String] {
+        [previousChatExchangesText, earlierExchangesText, boardBrief, jobBrief].compactMap(\.self) + documentTexts
+    }
+
+    private var earlierExchangesText: String? {
+        Self.text(
+            of: earlierExchanges,
+            under: "Earlier in this conversation, oldest first, each with the local day and time it was asked:"
+        )
+    }
+
+    private var previousChatExchangesText: String? {
+        Self.text(
+            of: previousChatExchanges,
+            under: """
+            The last exchanges of the previous chat, before this new chat started, oldest first, each with the local \
+            day and time it was asked:
+            """
+        )
+    }
+
     // Each with its day and time, so talk from days ago is not taken as fresh.
-    var earlierExchangesText: String? {
-        guard !earlierExchanges.isEmpty else { return nil }
-        let turns = earlierExchanges.map { "[\(Self.dayAndTime($0.askedAt))]\nUser: \($0.question)\nUmi: \($0.answer)" }
-        let heading = "Earlier in this conversation, oldest first, each with the local day and time it was asked:"
+    private static func text(of exchanges: [Exchange], under heading: String) -> String? {
+        guard !exchanges.isEmpty else { return nil }
+        let turns = exchanges.map { "[\(dayAndTime($0.askedAt))]\nUser: \($0.question)\nUmi: \($0.answer)" }
         return ([heading] + turns).joined(separator: "\n\n")
     }
 

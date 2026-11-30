@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchPanel: NotchPanel?
     private var chatWindow: ChatWindowKeeper?
     private var conversation: Conversation?
+    private var notch: Notch?
     private var jobs: Jobs?
     private var turns: Task<Void, Never>?
     private var holdTagging: Task<Void, Never>?
@@ -35,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = Self.makeSettings(brain: brain, check: parts.makeCheck(), accessibility: accessibility)
         keyListener.start()
         self.keyListener = keyListener
-        let conversation = Conversation(store: ChatStore(folder: Self.chatFolder(defaults: .standard)))
+        let conversation = Conversation(
+            store: ChatStore(folder: Self.chatFolder(defaults: .standard)),
+            newChatAfter: ChatGap.length(defaults: .standard)
+        )
         self.conversation = conversation
         let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared)
         self.jobs = jobs
@@ -127,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         notchPanel.show(notificationCenter: .default, commandDoublePresses: commandDoublePresses)
         chatWindow.reopenIfItWasOpen()
+        self.notch = notch
         self.notchPanel = notchPanel
         self.chatWindow = chatWindow
     }
@@ -180,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let parts = turnParts
         let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
         holdTagging = tagging
-        turns = Task { [notchPanel = self.notchPanel] in
+        turns = Task { [notchPanel = self.notchPanel, notch = self.notch] in
             await Self.loadSaved(conversation: conversation, jobs: brain.jobs)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)
             let turn = Turn(
@@ -199,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await withDiscardingTaskGroup { group in
                 group.addTask {
                     for await hold in holds {
-                        await turn.handle(hold.event, inChat: hold.chatID)
+                        await turn.handle(hold.event, inChat: hold.chatID, at: hold.time)
                     }
                 }
                 group.addTask {
@@ -213,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board)
+                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board, notch: notch)
                 }
                 group.addTask {
                     await JobEndings.follow(brain.jobs, into: conversation, notchPanel: notchPanel,

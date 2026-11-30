@@ -92,6 +92,7 @@ struct BrainReading {
             screenWidth: screen.width,
             screenHeight: screen.height,
             earlierExchanges: context.earlierExchanges,
+            previousChatExchanges: context.previousChatExchanges,
             boardBrief: board.brief(forChat: question.place.chatID),
             jobBrief: context.jobBrief,
             userMark: question.mark.flatMap { mark in
@@ -120,6 +121,8 @@ struct BrainReading {
             \(context.job != nil, privacy: .public)
             """
         )
+        let previous = context.previousChatExchanges.count
+        logger.notice("From the previous chat the question gets \(previous, privacy: .public) exchanges")
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
         files.logSent(brainQuestion.givenFiles)
