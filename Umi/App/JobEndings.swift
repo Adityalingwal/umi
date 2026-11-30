@@ -31,7 +31,7 @@ enum JobEndings {
     private static func writeJobLines(of jobs: Jobs, into conversation: Conversation) async {
         for await job in jobs.settled {
             guard let line = JobEndLine.written(for: job) else { continue }
-            await conversation.addJobLine(
+            conversation.addJobLine(
                 line, madeFiles: MadeFiles(jobID: job.id, names: job.madeFiles.map(\.name)), toChat: job.chatID
             )
         }

@@ -208,12 +208,12 @@ final class Conversation {
 
     // A job's line goes to the chat the job was started from, after whatever that chat holds then; a question still
     // being answered there gets its answer right under it, above this line.
-    func addJobLine(_ text: String, madeFiles: MadeFiles, toChat chatID: UUID?) async {
+    func addJobLine(_ text: String, madeFiles: MadeFiles, toChat chatID: UUID?) {
         guard let chatID else {
             logger.notice("The job belongs to no chat, so its line lands in none")
             return
         }
-        guard await shelf.read(chatID) else {
+        guard shelf.messages(of: chatID) != nil else {
             logger.notice("The job's chat is no longer kept, so its line lands in none")
             return
         }
