@@ -125,7 +125,7 @@ final class Turn {
             return
         }
         startLooking(at: underPointer)
-        parts.frontDocument = frontWindow.noteDocument(in: .shared)
+        parts.frontDocument = frontWindow.noteDocument(in: .shared, on: underPointer.screen)
         parts.trail = pointer.trail(on: underPointer.screen.frame, from: underPointer.pointer)
         cursorStage.listen()
         hearing.start()

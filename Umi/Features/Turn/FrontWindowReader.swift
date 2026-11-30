@@ -20,37 +20,59 @@ nonisolated struct FrontWindowReader: Sendable {
 
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
 
-    // Noted at key-down, as the picture is taken, so the question is about the window the user was looking at. Umi's
-    // own window in front has no document to note.
+    // Noted at key-down, as the picture is taken, so the question is about the window the user was looking at: the
+    // focused window of the front app, and only when it is on the display that is pictured. Umi's own window in front
+    // has no document to note.
     @MainActor
-    func noteDocument(in workspace: NSWorkspace) -> Task<FrontWindowDocument?, Never> {
+    func noteDocument(in workspace: NSWorkspace, on screen: NSScreen) -> Task<FrontWindowDocument?, Never> {
         let front = workspace.frontmostApplication.flatMap { app in
             app.processIdentifier == ProcessInfo.processInfo.processIdentifier
                 ? nil : FrontApp(processID: app.processIdentifier, bundleID: app.bundleIdentifier)
         }
+        // Accessibility places windows from the top-left corner of the main display, AppKit from its bottom-left.
+        let mainHeight = NSScreen.screens.first?.frame.height ?? screen.frame.maxY
+        let pictured = CGRect(
+            x: screen.frame.minX, y: mainHeight - screen.frame.maxY,
+            width: screen.frame.width, height: screen.frame.height
+        )
         return Task {
             guard let front else { return nil }
-            return await document(in: front)
+            return await document(in: front, on: pictured)
         }
     }
 
     @concurrent
-    private func document(in app: FrontApp) async -> FrontWindowDocument? {
+    private func document(in app: FrontApp, on pictured: CGRect) async -> FrontWindowDocument? {
         guard AXIsProcessTrusted() else {
             logger.notice("The front window was not read: Accessibility is not allowed")
             return nil
         }
         let started = ContinuousClock.now
-        let document = window(of: app).flatMap { document(in: $0, of: app) }
+        let window = focusedWindow(of: app)
+        let isPictured = window.map { isCentred(in: pictured, $0) } ?? false
+        let document = isPictured ? window.flatMap { document(in: $0, of: app) } : nil
         let waited = Int((started.duration(to: .now) / .milliseconds(1)).rounded())
         let kind = document?.kind ?? "none"
         logger.notice("The front window was read in \(waited, privacy: .public) ms: document \(kind, privacy: .public)")
+        if window != nil, !isPictured {
+            logger.notice("The front window is not on the pictured display, so no document is noted")
+        }
         return document
     }
 
-    private func window(of app: FrontApp) -> AXUIElement? {
-        let application = AXUIElementCreateApplication(app.processID)
-        return element(application, kAXFocusedWindowAttribute) ?? element(application, kAXMainWindowAttribute)
+    private func focusedWindow(of app: FrontApp) -> AXUIElement? {
+        element(AXUIElementCreateApplication(app.processID), kAXFocusedWindowAttribute)
+    }
+
+    // A window across two displays belongs to the one that holds its centre.
+    private func isCentred(in pictured: CGRect, _ window: AXUIElement) -> Bool {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = value(window, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
+              let extent = value(window, kAXSizeAttribute), CFGetTypeID(extent) == AXValueGetTypeID(),
+              AXValueGetValue(unsafeDowncast(position, to: AXValue.self), .cgPoint, &origin),
+              AXValueGetValue(unsafeDowncast(extent, to: AXValue.self), .cgSize, &size) else { return false }
+        return pictured.contains(CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2))
     }
 
     private func document(in window: AXUIElement, of app: FrontApp) -> FrontWindowDocument? {
