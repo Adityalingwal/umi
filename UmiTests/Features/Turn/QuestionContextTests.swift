@@ -37,6 +37,27 @@ struct QuestionContextTests {
         #expect(contextB.earlierExchanges.isEmpty)
         #expect(contextB.files.isEmpty)
         #expect(contextB.job == nil)
+
+        #expect(await conversation.open(chatA))
+        conversation.spokenQuestionStarted(inChat: chatA, at: .now.addingTimeInterval(ChatGap.usualLength + 60))
+        let (inC, _) = conversation.addSpokenQuestion("And the other one?")
+        let contextC = QuestionContext(for: inC, conversation: conversation, files: files, jobs: [job])
+
+        #expect(![chatA, inB.chatID].contains(inC.chatID))
+        #expect(conversation.currentChatID == inC.chatID)
+        #expect(contextC.previousChatExchanges.map(\.question) == ["Which pier opens first?"])
+        #expect(contextC.earlierExchanges.isEmpty)
+        #expect(contextC.files.isEmpty)
+        #expect(contextC.job == nil)
+        #expect(conversation.messages.map(\.text) == ["And the other one?"])
+
+        let againInA = conversation.addQuestion("And the third pier?", way: .typed, inChat: chatA)
+        let againInB = conversation.addQuestion("Is it done yet?", way: .typed, inChat: inB.chatID)
+        let contextAgainInA = QuestionContext(for: againInA, conversation: conversation, files: files, jobs: [job])
+        let contextAgainInB = QuestionContext(for: againInB, conversation: conversation, files: files, jobs: [job])
+
+        #expect(contextAgainInA.previousChatExchanges.isEmpty)
+        #expect(contextAgainInB.previousChatExchanges.isEmpty)
         await conversation.saved()
         try FileManager.default.removeItem(at: folder)
     }
