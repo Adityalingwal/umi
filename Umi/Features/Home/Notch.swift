@@ -129,16 +129,25 @@ final class Notch {
         logger.notice("The chat window shows the chat")
     }
 
-    // The chat becomes current, so the notch shows it too.
+    // The chat becomes current, so the notch shows it too. Until each chat keeps its own half-typed text, the field
+    // starts empty in another chat.
     func openChat(_ chatID: UUID, of conversation: Conversation) async {
         windowContent = .chat
         logger.notice("The chat window shows a chat from its list")
+        let before = conversation.currentChatID
         await conversation.open(chatID)
+        if conversation.currentChatID != before {
+            draft = ""
+        }
     }
 
     // "+" and Command+N: the empty chat shows where it was asked for, with its field ready for typing.
     func startNewChat(in conversation: Conversation, from place: AskPlace) {
+        let before = conversation.currentChatID
         conversation.startNewChat()
+        if conversation.currentChatID != before {
+            draft = ""
+        }
         switch place {
         case .panel:
             panelContent = .chat
