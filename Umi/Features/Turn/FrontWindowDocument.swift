@@ -21,36 +21,19 @@ nonisolated enum FrontWindowDocument: Sendable {
 
     private static let textKinds: Set<GivenFileKind> = [.pdf, .plainText, .markdown, .csv, .rtf, .word]
 
-    // An address with a user name or password in it, or of this Mac or a private network, is never offered: the brain
-    // reads only public pages, and such an address could hand it a secret or a local service.
+    // Only an address whose host is a public name is offered: never one with a user name or password, of this Mac
+    // or a local network, or with an IP address in any spelling, since such an address could hand the brain a secret
+    // or a local service. A host's last label must be letters only, which no IP address has.
     private static func isPublic(_ address: URL) -> Bool {
         guard address.user == nil, address.password == nil,
-              let host = address.host()?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[].")),
-              !host.isEmpty else { return false }
-        if host.contains(":") {
-            return isPublicIPv6(host)
+              var host = address.host(percentEncoded: false)?.lowercased() else { return false }
+        if host.hasSuffix(".") {
+            host.removeLast()
         }
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        let numbers = parts.compactMap { UInt8($0) }
-        if numbers.count == 4, parts.count == 4 {
-            return isPublicIPv4(numbers)
-        }
-        return parts.count > 1 && host != "localhost" && !host.hasSuffix(".localhost") && !host.hasSuffix(".local")
-    }
-
-    private static func isPublicIPv4(_ number: [UInt8]) -> Bool {
-        switch (number[0], number[1]) {
-        case (0, _), (10, _), (127, _), (169, 254), (192, 168): false
-        case (172, 16...31), (100, 64...127): false
-        default: true
-        }
-    }
-
-    // Loopback, unspecified, link-local (fe80::/10), unique local (fc00::/7) and IPv4-mapped addresses are not public.
-    private static func isPublicIPv6(_ host: String) -> Bool {
-        let address = host.split(separator: "%").first.map(String.init) ?? host
-        let local = ["fe8", "fe9", "fea", "feb", "fc", "fd", "::ffff:"]
-        return address != "::1" && address != "::" && !local.contains { address.hasPrefix($0) }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count > 1, let last = labels.last, !last.isEmpty,
+              last.allSatisfy({ $0.isASCII && $0.isLetter }) else { return false }
+        return host != "localhost" && !host.hasSuffix(".localhost") && !host.hasSuffix(".local")
     }
 
     var offer: FrontDocument {
