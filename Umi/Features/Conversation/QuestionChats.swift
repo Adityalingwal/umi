@@ -2,24 +2,29 @@ import Foundation
 
 // Which chat a question goes to. A spoken question starts at key-down, so its chat is noted then and its words come
 // later; a new hold replaces it, and first stops the question before it. A typed question is sent with the chat current
-// at Send; one sent before the chats were read, in the empty chat that stood then, goes to the chat current after.
+// at Send. A question asked before the chats were read was asked in the empty chat that stood then; it belongs to the
+// chat that was current at quit, once that chat is read.
 struct QuestionChats {
-    private(set) var spokenQuestionChat: UUID?
-    private var chatBeforeLoad: UUID?
+    private var spokenQuestionStart: UUID?
+    private var chatBeforeLoad: (empty: UUID, restored: UUID)?
 
-    mutating func spokenQuestionStarted(in chatID: UUID) {
-        spokenQuestionChat = chatID
+    var spokenQuestionChat: UUID? {
+        spokenQuestionStart.map(chat(askedIn:))
     }
 
-    mutating func loaded(replacing chatID: UUID) {
-        chatBeforeLoad = chatID
+    mutating func spokenQuestionStarted(in chatID: UUID) {
+        spokenQuestionStart = chatID
+    }
+
+    mutating func loaded(replacing emptyChat: UUID, with restoredChat: UUID) {
+        chatBeforeLoad = (emptyChat, restoredChat)
     }
 
     mutating func cleared() {
-        spokenQuestionChat = nil
+        spokenQuestionStart = nil
     }
 
-    func typedQuestionChat(sentIn chatID: UUID, current: UUID) -> UUID {
-        chatID == chatBeforeLoad ? current : chatID
+    func chat(askedIn chatID: UUID) -> UUID {
+        chatID == chatBeforeLoad?.empty ? chatBeforeLoad?.restored ?? chatID : chatID
     }
 }

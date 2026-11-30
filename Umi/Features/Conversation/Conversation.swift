@@ -46,7 +46,7 @@ final class Conversation {
             shelf.recordCurrent(currentChatID)
             return
         }
-        questionChats.loaded(replacing: currentChatID)
+        questionChats.loaded(replacing: currentChatID, with: current.id)
         currentChatID = current.id
     }
 
@@ -96,7 +96,7 @@ final class Conversation {
 
     // Nil when Clear chat deleted the chat the question was sent in before the turn took it.
     func chatForTypedQuestion(sentIn sentChat: UUID) -> UUID? {
-        let chatID = questionChats.typedQuestionChat(sentIn: sentChat, current: currentChatID)
+        let chatID = questionChats.chat(askedIn: sentChat)
         guard shelf.messages(of: chatID) != nil else {
             logger.notice("A typed question's chat was cleared before it was asked, so it was not asked")
             return nil
