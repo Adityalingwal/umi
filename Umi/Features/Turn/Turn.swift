@@ -127,6 +127,7 @@ final class Turn {
         startLooking(at: underPointer)
         parts.frontDocument = frontWindow.noteDocument(in: .shared, on: underPointer.screen)
         parts.trail = pointer.trail(on: underPointer.screen.frame, from: underPointer.pointer)
+        conversation.spokenQuestionStarted()
         cursorStage.listen()
         hearing.start()
         start(speaking, for: .spoken)
@@ -141,8 +142,7 @@ final class Turn {
         logger.notice("Hold ended")
         let mark = parts.trail?.end()
         logger.notice("The hold had a mark: \(mark != nil, privacy: .public)")
-        let pointing = parts.pointing
-        let looked = Looked(picture: picture, frontDocument: frontDocument, mark: mark, pointing: pointing)
+        let looked = Looked(picture: picture, frontDocument: frontDocument, mark: mark, pointing: parts.pointing)
         parts.answering = Task { [weak self] in
             await self?.answer(heardBy: hearing, looked: looked, voice: speaking)
         }
@@ -162,7 +162,7 @@ final class Turn {
             switch heard {
             case .words(let text):
                 logger.notice("Heard \(text.count, privacy: .public) characters")
-                let (place, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true)
+                let (place, waiting) = conversation.addSpokenQuestion(text)
                 let question = AskedQuestion(
                     place: place, way: .spoken, mark: looked.mark, files: waiting, frontDocument: looked.frontDocument
                 )

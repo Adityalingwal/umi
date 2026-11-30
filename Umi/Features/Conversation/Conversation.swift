@@ -12,6 +12,9 @@ final class Conversation {
     @ObservationIgnored private let chatOpeningContinuation: AsyncStream<Void>.Continuation
     @ObservationIgnored private let shelf: ChatShelf
     @ObservationIgnored private var chatsWithUnwrittenAnswers: Set<UUID> = []
+    // A spoken question starts at key-down, so its chat is fixed then; its words come later. A new hold replaces it,
+    // and a new hold first stops the question before it.
+    @ObservationIgnored private var spokenQuestionChat: UUID?
     // A question's files until its answer is kept, so a question that gets no answer can give them back.
     @ObservationIgnored private var unansweredFiles: [ChatMessage.ID: [WaitingFile]] = [:]
     @ObservationIgnored private let logger = Logger(
@@ -84,29 +87,47 @@ final class Conversation {
         logger.notice("A waiting file was taken away: \(self.waitingFiles.count, privacy: .public) left")
     }
 
+    func spokenQuestionStarted() {
+        spokenQuestionChat = currentChatID
+    }
+
+    func addSpokenQuestion(_ text: String) -> (place: QuestionPlace, files: [WaitingFile]) {
+        addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true, inChat: spokenQuestionChat)
+    }
+
     // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting. Each
     // file a question takes gets an id of its own: a file given back after a failed question may be sent again.
+    // A spoken question goes to the chat current at key-down; when that chat is gone (cleared, or left while still
+    // empty), to the current chat. The waiting files belong to the current chat, so only a question there takes them.
     func addQuestionWithWaitingFiles(
         _ text: String,
         way: ChatMessage.Way,
-        takingFiles: Bool
+        takingFiles: Bool,
+        inChat askedChat: UUID? = nil
     ) -> (place: QuestionPlace, files: [WaitingFile]) {
-        let files = takingFiles ? waitingFiles : []
+        let chatID = askedChat.flatMap { shelf.messages(of: $0) == nil ? nil : $0 } ?? currentChatID
+        let files = takingFiles && chatID == currentChatID ? waitingFiles : []
         waitingFiles.removeAll { file in files.contains { $0.id == file.id } }
         let sent = files.map { SentFile(id: UUID(), name: $0.sent.name, place: $0.sent.place) }
-        let place = addQuestion(text, way: way, files: sent)
+        let place = addQuestion(text, way: way, files: sent, inChat: chatID)
         if !files.isEmpty {
             unansweredFiles[place.messageID] = files
         }
         return (place, files)
     }
 
-    // A question goes to the current chat, which stays its chat whatever is opened while it is answered.
-    func addQuestion(_ text: String, way: ChatMessage.Way, files: [SentFile] = []) -> QuestionPlace {
+    // A question goes to the current chat, or to the chat given, which stays its chat whatever is opened while it is
+    // answered.
+    func addQuestion(
+        _ text: String,
+        way: ChatMessage.Way,
+        files: [SentFile] = [],
+        inChat chatID: UUID? = nil
+    ) -> QuestionPlace {
         let question = ChatMessage(
             id: UUID(), author: .user, text: text, time: .now, way: way, isFailureLine: false, files: files
         )
-        let place = QuestionPlace(chatID: currentChatID, messageID: question.id)
+        let place = QuestionPlace(chatID: chatID ?? currentChatID, messageID: question.id)
         shelf.change(place.chatID) { $0.append(question) }
         save(place.chatID)
         return place
@@ -213,6 +234,7 @@ final class Conversation {
         waitingFiles.removeAll()
         unansweredFiles.removeAll()
         chatsWithUnwrittenAnswers.removeAll()
+        spokenQuestionChat = nil
         let chatID = UUID()
         currentChatID = chatID
         shelf.deleteAll(makingCurrent: chatID)
