@@ -4,37 +4,60 @@ import Foundation
 // pages they name for the chips under the answer.
 nonisolated struct SourceTagReader {
     static let mostSources = 5
-    private static let opening = "<source"
+    // Only the prompt's own form is a source tag, so an HTML <source src=…> or a <source> in words stays text.
+    private static let opening = "<source url="
     private static let closing = "</source>"
+    // A tag with a long address and name is a few hundred characters; one not closed by then was a slip.
+    private static let longestTag = 1_000
     private static let entities = [
         ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")
     ]
 
     private(set) var sources: [AnswerSource] = []
     private(set) var tagCount = 0
+    private(set) var droppedCount = 0
     private var buffer = ""
 
     mutating func add(_ piece: String) -> String {
         buffer += piece
+        return drain(isFinal: false)
+    }
+
+    // A tag still open at the end loses its opening; a partial opening at the very end is left out.
+    mutating func finish() -> String {
+        defer { buffer = "" }
+        return drain(isFinal: true)
+    }
+
+    private mutating func drain(isFinal: Bool) -> String {
         var passed = ""
-        while let start = Self.tagStart(in: buffer) {
+        while let start = buffer.range(of: Self.opening, options: .caseInsensitive)?.lowerBound {
             passed += buffer[..<start]
             buffer = String(buffer[start...])
-            guard let end = Self.tagEnd(in: buffer) else { return passed }
-            read(buffer[..<end])
-            buffer = String(buffer[end...])
+            if let end = buffer.range(of: Self.closing, options: .caseInsensitive)?.upperBound {
+                read(buffer[..<end])
+                buffer = String(buffer[end...])
+            } else if isFinal || buffer.count > Self.longestTag {
+                dropOpening(isFinal: isFinal)
+            } else {
+                return passed
+            }
         }
-        let kept = Self.possibleTagStart(atEndOf: buffer)
+        // At the end a lone "<" is only text; a longer start of an opening is left out.
+        let kept = Self.possibleTagStart(atEndOf: buffer, shortest: isFinal ? 2 : 1)
         passed += buffer[..<kept]
-        buffer = String(buffer[kept...])
+        buffer = isFinal ? "" : String(buffer[kept...])
         return passed
     }
 
-    // A tag the answer never closed is left out: its page may not be whole.
-    mutating func finish() -> String {
-        defer { buffer = "" }
-        guard let start = Self.tagStart(in: buffer) else { return buffer }
-        return String(buffer[..<start])
+    // Only the opening of a tag that was never closed is taken out; the words after it are passed on.
+    private mutating func dropOpening(isFinal: Bool) {
+        droppedCount += 1
+        if let openingEnd = buffer.firstIndex(of: ">") {
+            buffer = String(buffer[buffer.index(after: openingEnd)...])
+        } else {
+            buffer = isFinal ? "" : String(buffer.dropFirst(Self.opening.count))
+        }
     }
 
     private mutating func read(_ tag: Substring) {
@@ -57,29 +80,9 @@ nonisolated struct SourceTagReader {
         entities.reduce(String(text)) { text, entity in text.replacing(entity.0, with: entity.1) }
     }
 
-    private static func tagStart(in text: String) -> String.Index? {
-        var searched = text.startIndex
-        while let found = text.range(of: opening, options: .caseInsensitive, range: searched..<text.endIndex) {
-            if let next = text[found.upperBound...].first, next.isWhitespace || next == ">" || next == "/" {
-                return found.lowerBound
-            }
-            searched = found.upperBound
-        }
-        return nil
-    }
-
-    // An opening that ends in "/>" is the whole tag; otherwise the tag runs to its closing.
-    private static func tagEnd(in text: String) -> String.Index? {
-        guard let openingEnd = text.firstIndex(of: ">") else { return nil }
-        if openingEnd > text.startIndex, text[text.index(before: openingEnd)] == "/" {
-            return text.index(after: openingEnd)
-        }
-        return text.range(of: closing, options: .caseInsensitive, range: openingEnd..<text.endIndex)?.upperBound
-    }
-
     // The end of the text may be the first letters of a tag still arriving.
-    private static func possibleTagStart(atEndOf text: String) -> String.Index {
-        guard let last = text.lastIndex(of: "<") else { return text.endIndex }
+    private static func possibleTagStart(atEndOf text: String, shortest: Int) -> String.Index {
+        guard let last = text.lastIndex(of: "<"), text[last...].count >= shortest else { return text.endIndex }
         return opening.hasPrefix(text[last...].lowercased()) ? last : text.endIndex
     }
 }

@@ -206,7 +206,11 @@ struct AnswerReader {
     private func logSources() {
         let named = sourceTags.tagCount
         let shown = sourceTags.sources.count
-        guard named > 0 else { return }
+        let dropped = sourceTags.droppedCount
+        guard named > 0 || dropped > 0 else { return }
         logger.notice("The answer named \(named, privacy: .public) sources; \(shown, privacy: .public) show as chips")
+        if dropped > 0 {
+            logger.notice("Source tags dropped as never closed: \(dropped, privacy: .public)")
+        }
     }
 }
