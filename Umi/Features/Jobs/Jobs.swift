@@ -167,6 +167,7 @@ final class Jobs {
             await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
+        folderWatch.stop()
         self.process = process
         log.started(launch, process: process, jobID: id)
         let lines: AsyncStream<String>
