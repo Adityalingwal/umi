@@ -8,6 +8,7 @@ struct BrainReading {
     private let board: Board
     private let follower: VoiceFollower
     private let files: GivenFiles
+    private let documentReader = GivenFileReader()
     private let stopped: (any Error, SpokenAnswer, AskedQuestion) -> Void
 
     init(
@@ -35,6 +36,7 @@ struct BrainReading {
         pointing: Pointing?
     ) async {
         let reading = await files.read(question.files)
+        let frontDocument = await question.frontDocument?.value
         let screen: ScreenPicture
         do {
             screen = try await picture.value
@@ -62,19 +64,22 @@ struct BrainReading {
             userMark: question.mark.flatMap { mark in
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
             },
-            givenFiles: givenFiles
+            givenFiles: givenFiles,
+            frontDocument: frontDocument?.offer
         )
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
         files.logSent(givenFiles)
+        let offered = frontDocument?.kind ?? "none"
+        logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
         let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.given.isEmpty ?? true))
         let start = AnswerStart(picture: screen, line: line, filesForJob: given.map(\.forJob))
         if let line {
             voice.speak(line)
         }
-        let answer = brain.answer(brainQuestion)
+        let asking = Asking(question: question, voice: voice, pointing: pointing)
         await withDiscardingTaskGroup { group in
-            group.addTask { await send(answer, for: question, to: voice, pointing: pointing, from: start) }
+            group.addTask { await ask(brainQuestion, asking, from: start, offering: frontDocument) }
             group.addTask { await follower.follow(voice, pointing: pointing) }
         }
         guard voice.isSilent, !Task.isCancelled else { return }
@@ -86,21 +91,67 @@ struct BrainReading {
         files.end(question.id, isAnswered: conversation.endAnswer(to: question.id))
     }
 
+    // #108's route: the brain first gets only the front window's document's name or kind, and gets its text, or a
+    // page's address, in a second ask only when its whole answer was the document-needed tag.
+    private func ask(
+        _ brainQuestion: BrainQuestion,
+        _ asking: Asking,
+        from start: AnswerStart,
+        offering frontDocument: FrontWindowDocument?
+    ) async {
+        let asksForDocument = await send(
+            brain.answer(brainQuestion), asking, from: start, mayAskForDocument: frontDocument != nil
+        )
+        guard asksForDocument, let frontDocument, !Task.isCancelled else { return }
+        var again = brainQuestion
+        let line: String?
+        (again.frontDocument, line) = await forSecondAsk(frontDocument)
+        guard !Task.isCancelled else { return }
+        if let line {
+            asking.voice.speak(line)
+        }
+        logger.notice("The question goes to the brain again with the front window's document")
+        await send(brain.answer(again), asking, from: start.adding(line), mayAskForDocument: false)
+    }
+
+    // A file is read whole as a file the user gave is, with its kinds and limits (#109); one that cannot be read gets
+    // Umi's own line and the question is answered from the screen. A page goes by its address, for the brain's own
+    // page reading (#110).
+    private func forSecondAsk(_ frontDocument: FrontWindowDocument) async -> (FrontDocument?, line: String?) {
+        switch frontDocument {
+        case .page(let address):
+            logger.notice("The front window's web page goes to the brain by its address")
+            return (.page(address), nil)
+        case .file(let place):
+            switch await documentReader.read(fileAt: place) {
+            case .read(let file):
+                logger.notice("The front window's document was read: \(file.kind.rawValue, privacy: .public)")
+                return (.read(file), nil)
+            case let .cannotRead(name, kind, problem):
+                let reason = "\(kind.rawValue) (\(problem.rawValue))"
+                logger.notice("The front window's document was not read: \(reason, privacy: .public)")
+                let file = GivenFiles.CannotRead(name: name, problem: problem)
+                return (nil, UmiLine.cannotRead([file], anyRead: false))
+            }
+        }
+    }
+
+    @discardableResult
     private func send(
         _ answer: AsyncThrowingStream<String, any Error>,
-        for question: AskedQuestion,
-        to voice: SpokenAnswer,
-        pointing: Pointing?,
-        from start: AnswerStart
-    ) async {
-        let conversation = conversation
+        _ asking: Asking,
+        from start: AnswerStart,
+        mayAskForDocument: Bool
+    ) async -> Bool {
+        let (conversation, question, voice, pointing) = (conversation, asking.question, asking.voice, asking.pointing)
         var reader = AnswerReader(
             voice: voice,
             pointing: pointing,
             picture: start.picture,
             board: board,
             jobs: jobs,
-            filesForJob: start.filesForJob
+            filesForJob: start.filesForJob,
+            mayAskForDocument: mayAskForDocument
         ) { text, sources in
             conversation.writeAnswer(start.shown(text), sources: sources, to: question.id)
         }
@@ -109,14 +160,22 @@ struct BrainReading {
         }
         do {
             try await reader.read(answer)
+            return reader.asksForDocument
         } catch is CancellationError {
-            return
+            return false
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return false }
             pointing?.stop()
             stopped(error, voice, question)
+            return false
         }
     }
+}
+
+private struct Asking {
+    let question: AskedQuestion
+    let voice: SpokenAnswer
+    let pointing: Pointing?
 }
 
 private struct AnswerStart {
@@ -129,5 +188,10 @@ private struct AnswerStart {
     func shown(_ answer: String) -> String {
         guard let line else { return answer }
         return answer.isEmpty ? line : line + " " + answer
+    }
+
+    func adding(_ newLine: String?) -> AnswerStart {
+        guard let newLine else { return self }
+        return AnswerStart(picture: picture, line: shown(newLine), filesForJob: filesForJob)
     }
 }

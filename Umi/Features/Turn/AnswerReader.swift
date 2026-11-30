@@ -5,7 +5,10 @@ struct AnswerReader {
         case undecided
         case spoken
         case drawing
+        case documentNeeded
     }
+
+    private static let documentNeededTag = "<document-needed>"
 
     private let voice: SpokenAnswer
     private let pointing: Pointing?
@@ -13,6 +16,8 @@ struct AnswerReader {
     private let board: Board
     private let jobs: Jobs
     private let filesForJob: [JobUserFile]
+    // Only an answer to a question that offered the front window's document may ask for it.
+    private let mayAskForDocument: Bool
     private let written: (String, [AnswerSource]) -> Void
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
@@ -41,6 +46,10 @@ struct AnswerReader {
         sourceTags.sources
     }
 
+    var asksForDocument: Bool {
+        form == .documentNeeded && mayAskForDocument
+    }
+
     init(
         voice: SpokenAnswer,
         pointing: Pointing?,
@@ -48,6 +57,7 @@ struct AnswerReader {
         board: Board,
         jobs: Jobs,
         filesForJob: [JobUserFile],
+        mayAskForDocument: Bool,
         written: @escaping (String, [AnswerSource]) -> Void
     ) {
         self.voice = voice
@@ -56,6 +66,7 @@ struct AnswerReader {
         self.board = board
         self.jobs = jobs
         self.filesForJob = filesForJob
+        self.mayAskForDocument = mayAskForDocument
         self.written = written
     }
 
@@ -77,6 +88,7 @@ struct AnswerReader {
             await actOnJobTag()
             try Task.checkCancellation()
             try finish()
+            guard !asksForDocument else { return }
             board.answerRead()
         } catch {
             board.fail()
@@ -88,10 +100,17 @@ struct AnswerReader {
         switch form {
         case .undecided:
             undecidedText += piece
-            guard let first = undecidedText.first(where: { !$0.isWhitespace }) else { return }
+            let start = undecidedText.drop { $0.isWhitespace }
+            guard let first = start.first else { return }
+            if start.count < Self.documentNeededTag.count, Self.documentNeededTag.hasPrefix(start) {
+                return
+            }
             let text = undecidedText
             undecidedText = ""
-            if first == "{" {
+            if start.hasPrefix(Self.documentNeededTag) {
+                form = .documentNeeded
+                logger.notice("The answer asks for the front window's document")
+            } else if first == "{" {
                 form = .drawing
                 logger.notice("The answer is a drawing")
                 board.expectDrawing()
@@ -104,6 +123,8 @@ struct AnswerReader {
             readSpoken(piece)
         case .drawing:
             try readDrawing(piece)
+        case .documentNeeded:
+            break
         }
     }
 
@@ -122,6 +143,11 @@ struct AnswerReader {
             drawing.end()
             try useReadyLines()
             board.endReading()
+            voice.endText()
+        case .documentNeeded where mayAskForDocument:
+            break
+        case .documentNeeded:
+            logger.notice("A document-needed tag came with no document to send, so it was dropped")
             voice.endText()
         }
     }
