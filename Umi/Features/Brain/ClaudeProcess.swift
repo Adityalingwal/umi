@@ -19,13 +19,24 @@ final class ClaudeProcess {
         process.standardError = FileHandle.nullDevice
     }
 
+    // A cancel can end Claude while the question is still being written, and that write must then throw instead of
+    // killing Umi with SIGPIPE.
     func start() throws {
+        if fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == -1 {
+            logger.error("Writing to a stopped Claude could not be made safe, so Claude is not started")
+            throw BrainError.didNotStart(.claude)
+        }
         try process.run()
     }
 
     func ask(_ question: BrainQuestion) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
         try Task.checkCancellation()
-        let message = try await Self.write(question, to: input.fileHandleForWriting)
+        let message: ClaudeMessage
+        do {
+            message = try await Self.write(question, to: input.fileHandleForWriting)
+        } catch where Task.isCancelled {
+            throw CancellationError()
+        }
         let bytes = message.line.count
         let pictures = message.pictureCount
         let earlier = question.earlierExchanges.count
@@ -37,6 +48,17 @@ final class ClaudeProcess {
     func stop() {
         if process.isRunning {
             process.terminate()
+        }
+    }
+
+    // While Claude looks something up it sends nothing, so a reader waiting for its next line would not see a cancel
+    // until the lookup ends; the process is stopped from the cancel itself instead.
+    func stoppingOnCancel<Result>(_ operation: () async throws -> Result) async throws -> Result {
+        let process = process
+        return try await withTaskCancellationHandler(operation: operation) {
+            if process.isRunning {
+                process.terminate()
+            }
         }
     }
 

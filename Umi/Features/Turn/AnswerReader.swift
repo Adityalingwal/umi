@@ -13,12 +13,14 @@ struct AnswerReader {
     private let board: Board
     private let jobs: Jobs
     private let filesForJob: [JobUserFile]
-    private let written: (String) -> Void
+    private let written: (String, [AnswerSource]) -> Void
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
     private var undecidedText = ""
+    private var sourceTags = SourceTagReader()
     private var jobTags = JobTagReader()
     private var tags = MarkTagParser()
+    private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
     private var readText = ""
@@ -35,6 +37,10 @@ struct AnswerReader {
         }
     }
 
+    var sources: [AnswerSource] {
+        sourceTags.sources
+    }
+
     init(
         voice: SpokenAnswer,
         pointing: Pointing?,
@@ -42,7 +48,7 @@ struct AnswerReader {
         board: Board,
         jobs: Jobs,
         filesForJob: [JobUserFile],
-        written: @escaping (String) -> Void
+        written: @escaping (String, [AnswerSource]) -> Void
     ) {
         self.voice = voice
         self.pointing = pointing
@@ -62,10 +68,12 @@ struct AnswerReader {
                     isFirstPiece = false
                     logger.notice("The brain's first text arrived")
                 }
-                try add(jobTags.add(piece))
+                try add(jobTags.add(sourceTags.add(piece)))
             }
             try Task.checkCancellation()
+            try add(jobTags.add(sourceTags.finish()))
             try add(jobTags.finish())
+            logSources()
             await actOnJobTag()
             try Task.checkCancellation()
             try finish()
@@ -107,6 +115,7 @@ struct AnswerReader {
             for part in tags.finish() {
                 read(part)
             }
+            speak(addresses.finish())
             pointing?.answerTextEnded()
             voice.endText()
         case .drawing:
@@ -126,7 +135,7 @@ struct AnswerReader {
             form = .spoken
             readText += readText.isEmpty ? line : " " + line
             voice.speak(line)
-            written(readText)
+            written(readText, sources)
             return
         }
         logger.notice("A job tag in a drawing answer was dropped")
@@ -163,7 +172,7 @@ struct AnswerReader {
                 try board.add(marks, removing: removedIDs)
                 voice.speak(say)
                 drawingSpokenText += drawingSpokenText.isEmpty ? say : " " + say
-                written(drawingSpokenText)
+                written(drawingSpokenText, sources)
             }
         }
     }
@@ -177,13 +186,35 @@ struct AnswerReader {
     private mutating func read(_ part: MarkTagParser.Part) {
         switch part {
         case .text(let text):
-            readText += text
-            voice.stream(text)
-            written(readText)
+            readSpokenText(text)
         case let .nameStart(location, label):
             pointing?.aim(at: location, label: label, pictureWidth: picture.width, pictureHeight: picture.height)
         case .dropped(let problem):
             logger.notice("Location data was dropped: \(String(describing: problem), privacy: .public)")
+        }
+    }
+
+    // The chat shows the words as the brain wrote them; only the voice leaves web addresses out.
+    private mutating func readSpokenText(_ text: String) {
+        guard !text.isEmpty else { return }
+        readText += text
+        speak(addresses.add(text))
+        written(readText, sources)
+    }
+
+    private func speak(_ text: String) {
+        guard !text.isEmpty else { return }
+        voice.stream(text)
+    }
+
+    private func logSources() {
+        let named = sourceTags.tagCount
+        let shown = sourceTags.sources.count
+        let dropped = sourceTags.droppedCount
+        guard named > 0 || dropped > 0 else { return }
+        logger.notice("The answer named \(named, privacy: .public) sources; \(shown, privacy: .public) show as chips")
+        if dropped > 0 {
+            logger.notice("Source tags dropped as never closed: \(dropped, privacy: .public)")
         }
     }
 }

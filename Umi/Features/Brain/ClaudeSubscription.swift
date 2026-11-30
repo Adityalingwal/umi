@@ -56,7 +56,9 @@ final class ClaudeSubscription: Brain {
                         answeringProcess = nil
                     }
                 }
-                try await relay(answerTo: question, from: process, into: continuation)
+                try await process.stoppingOnCancel {
+                    try await relay(answerTo: question, from: process, into: continuation)
+                }
                 continuation.finish()
             } catch is CancellationError {
                 logger.notice("Claude was stopped before its answer ended")
@@ -78,16 +80,17 @@ final class ClaudeSubscription: Brain {
     ) async throws {
         var failure: BrainError?
         var hasText = false
+        var gap = LookupGap()
         for try await line in try await process.ask(question) {
             try Task.checkCancellation()
-            switch ClaudeStreamEvent(line: line) {
-            case let .started(apiKeySource, model):
-                logger.notice("Claude stream started, model \(model, privacy: .public)")
-                logger.notice("Claude key source: \(apiKeySource, privacy: .public)")
+            let event = ClaudeStreamEvent(line: line)
+            switch event {
+            case .started, .toolStarted:
+                note(event, gap: &gap)
             case .text(let piece):
                 hasText = true
-                continuation.yield(piece)
-            case .blockEnded where hasText:
+                gap.pieces(for: piece).forEach { continuation.yield($0) }
+            case .messageEnded where hasText:
                 logger.notice("Claude's answer text ended")
                 return
             case .apiError(let error):
@@ -103,11 +106,25 @@ final class ClaudeSubscription: Brain {
                 return
             case .failed:
                 throw failure ?? .failed(.claude)
-            case .blockEnded, .other:
+            case .messageEnded, .other:
                 continue
             }
         }
         throw BrainError.answerEndedEarly(.claude)
+    }
+
+    private func note(_ event: ClaudeStreamEvent, gap: inout LookupGap) {
+        switch event {
+        case let .started(apiKeySource, model, tools):
+            logger.notice("Claude stream started, model \(model, privacy: .public)")
+            logger.notice("Claude key source: \(apiKeySource, privacy: .public)")
+            logger.notice("Claude's tools: \(Self.loggedNames(tools), privacy: .public)")
+        case .toolStarted(let name):
+            logger.notice("Claude called \(Self.loggedNames([name]), privacy: .public)")
+            gap.toolStarted()
+        default:
+            break
+        }
     }
 
     // A spare keeps running after Claude Code is uninstalled, so a missing executable stops it.
@@ -141,7 +158,15 @@ final class ClaudeSubscription: Brain {
         return process
     }
 
-    private static let arguments = [
+    // A tool name comes from Claude's process, so only the names Umi gave it are written as they are.
+    private static func loggedNames(_ names: [String]) -> String {
+        names.map { tools.contains($0) ? $0 : "other" }.joined(separator: ", ")
+    }
+
+    // Web search and page reading only: no tool that runs a command or reads or writes a file.
+    static let tools = ["WebSearch", "WebFetch"]
+
+    static let arguments = [
         "-p",
         "--input-format", "stream-json",
         "--output-format", "stream-json",
@@ -149,8 +174,10 @@ final class ClaudeSubscription: Brain {
         "--include-partial-messages",
         "--model", model,
         "--effort", effort,
-        "--system-prompt", UmiPrompt.system,
-        "--tools", "",
+        "--system-prompt", UmiPrompt.withWebLookups,
+        "--tools", tools.joined(separator: ","),
+        "--allowedTools", tools.joined(separator: ","),
+        "--permission-prompts", "none",
         "--setting-sources", "",
         "--strict-mcp-config",
         "--no-session-persistence"

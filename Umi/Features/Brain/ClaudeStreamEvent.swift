@@ -1,9 +1,11 @@
 import Foundation
 
 nonisolated enum ClaudeStreamEvent {
-    case started(apiKeySource: String, model: String)
+    case started(apiKeySource: String, model: String, tools: [String])
     case text(String)
-    case blockEnded
+    case toolStarted(name: String)
+    // A message that ends to call a tool is not the answer's end, so it is not this event.
+    case messageEnded
     case apiError(BrainError)
     case connectionLost
     case finished
@@ -20,7 +22,8 @@ nonisolated enum ClaudeStreamEvent {
         case "system" where object["subtype"] as? String == "init":
             self = .started(
                 apiKeySource: object["apiKeySource"] as? String ?? "unknown",
-                model: object["model"] as? String ?? "unknown"
+                model: object["model"] as? String ?? "unknown",
+                tools: (object["tools"] as? [String] ?? []).sorted()
             )
         case "system" where object["subtype"] as? String == "api_retry" && object["error_status"] is NSNull:
             self = .connectionLost
@@ -47,9 +50,21 @@ nonisolated enum ClaudeStreamEvent {
     private static func streamEvent(_ event: [String: Any]?) -> ClaudeStreamEvent {
         switch event?["type"] as? String {
         case "content_block_delta": text(in: event).map(Self.text) ?? .other
-        case "content_block_stop": .blockEnded
+        case "content_block_start": toolName(in: event).map(Self.toolStarted) ?? .other
+        case "message_delta": stopReason(in: event).map { $0 == "tool_use" ? .other : .messageEnded } ?? .other
         default: .other
         }
+    }
+
+    private static func toolName(in event: [String: Any]?) -> String? {
+        guard let block = event?["content_block"] as? [String: Any], block["type"] as? String == "tool_use" else {
+            return nil
+        }
+        return block["name"] as? String ?? "unknown"
+    }
+
+    private static func stopReason(in event: [String: Any]?) -> String? {
+        (event?["delta"] as? [String: Any])?["stop_reason"] as? String
     }
 
     private static func text(in event: [String: Any]?) -> String? {

@@ -115,7 +115,7 @@ final class CodexSubscription: Brain {
         try await folders.prepare()
         let result = try await connection.request("thread/start", [
             "ephemeral": true,
-            "baseInstructions": UmiPrompt.system,
+            "baseInstructions": UmiPrompt.withWebLookups,
             "sandbox": "read-only",
             "approvalPolicy": "never",
             "model": Self.model,
@@ -168,7 +168,7 @@ final class CodexSubscription: Brain {
             connection.stop()
             throw error
         }
-        logger.notice("Codex is ready with only \(Self.model, privacy: .public) and no tools")
+        logger.notice("Codex is ready with only \(Self.model, privacy: .public) and only web search")
         return (connection, login)
     }
 
