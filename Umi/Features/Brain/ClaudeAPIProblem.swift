@@ -35,6 +35,7 @@ nonisolated enum ClaudeAPIProblem: Error {
     case httpError(status: Int, kind: Kind)
     case streamError(Kind)
     case refused
+    case paused
     case endedEarly
 
     var reason: String {
@@ -45,6 +46,7 @@ nonisolated enum ClaudeAPIProblem: Error {
         case let .httpError(status, kind): "the API answered HTTP \(status), \(kind.rawValue)"
         case .streamError(let kind): "the API stream reported \(kind.rawValue)"
         case .refused: "the API refused the question"
+        case .paused: "the API paused the turn before the answer ended (pause_turn)"
         case .endedEarly: "the API stream ended before the answer"
         }
     }
@@ -53,7 +55,7 @@ nonisolated enum ClaudeAPIProblem: Error {
     var brainError: BrainError {
         switch self {
         case .cannotConnect, .slowStart: .noInternet
-        case .endedEarly: .answerEndedEarly(.claude)
+        case .endedEarly, .paused: .answerEndedEarly(.claude)
         case .httpError(_, let kind), .streamError(let kind):
             if [.rateLimit, .billing, .creditsUsedUp].contains(kind) {
                 .limitReached(.claude)

@@ -1,14 +1,7 @@
 nonisolated enum UmiPrompt {
-    // For a road whose brain has no web tools.
-    static let system = [
-        context, spokenWords, spokenAnswer, showingAgain, teaching, drawingAnswer, boardEdits,
-        backgroundJobs(bigRequest), userMark, givenFiles, frontWindowDocument
-    ].joined(separator: "\n\n")
-
-    // For a road whose brain can search the web and read pages.
     static let withWebLookups = [
         context, spokenWords, spokenAnswer, showingAgain, teaching, drawingAnswer, boardEdits,
-        backgroundJobs(bigRequestWithWebLookups), userMark, givenFiles, frontWindowDocument, webLookups
+        backgroundJobs, userMark, givenFiles, frontWindowDocument, webLookups
     ].joined(separator: "\n\n")
 
     private static let context = """
@@ -192,10 +185,7 @@ nonisolated enum UmiPrompt {
         A reopen never shows a diagram that was stopped while it was being drawn.
         """
 
-    // The two prompts differ only in which requests are big enough for a job.
-    private static func backgroundJobs(_ bigRequest: String) -> String {
-        jobsIntro + " " + bigRequest + "\n" + jobsRest
-    }
+    private static let backgroundJobs = jobsIntro + " " + bigRequest + "\n" + jobsRest
 
     private static let jobsIntro = """
         Background jobs. Umi can run one bigger task at a time as a background job, \
@@ -319,13 +309,6 @@ nonisolated extension UmiPrompt {
         """
 
     private static let bigRequest = """
-        A request is big when you cannot answer it in one spoken answer from the screen, \
-        the conversation and what you know: it needs fresh looking-up on the web, \
-        or a written result such as a report, a comparison or a table. \
-        When you can answer at once, answer. When in doubt, answer as usual.
-        """
-
-    private static let bigRequestWithWebLookups = """
         A request is big when you cannot answer it in one spoken answer from the screen, \
         the conversation, what you know and a quick look on the web: it needs deeper research, \
         or a written result such as a report, a comparison or a table. \

@@ -29,6 +29,7 @@ final class ClaudeAPI {
         let bytes = request.urlRequest.httpBody?.count ?? 0
         let pictures = request.pictureCount
         logger.notice("Sent Claude's API \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
+        logger.notice("Claude's API tools: \(ClaudeAPIWebTools.described, privacy: .public)")
         let call = ClaudeAPICall(give: give)
         let reading = Task { try await read(request.urlRequest, in: call) }
         let deadline = Task {
@@ -123,11 +124,16 @@ final class ClaudeAPI {
             logger.notice("Claude's API stream started after \(waited, privacy: .public) ms")
         case .text(let piece):
             call.add(piece)
+        case .toolStarted(let name):
+            logger.notice("Claude called \(ClaudeAPIWebTools.loggedName(name), privacy: .public)")
+            call.toolStarted()
         case let .stopped(reason, usage):
             call.usage.update(with: usage)
             logger.notice("Claude's API answer stopped for \(reason.rawValue, privacy: .public)")
-            if reason == .refusal {
-                throw ClaudeAPIProblem.refused
+            switch reason {
+            case .refusal: throw ClaudeAPIProblem.refused
+            case .pauseTurn: throw ClaudeAPIProblem.paused
+            default: break
             }
         case .finished:
             call.finish()
@@ -160,11 +166,23 @@ final class ClaudeAPI {
     }
 
     private func logUsage(_ usage: ClaudeAPIUsage, when: String) {
+        let partial = usage.hasFinalCounts ? "" : ", partial: the stream ended before the API's final counts"
         logger.notice("""
             Claude's API tokens \(when, privacy: .public): input \(usage.input, privacy: .public), \
             cache write \(usage.cacheWrite, privacy: .public) \
             (for an hour \(usage.cacheWriteForAnHour, privacy: .public)), \
-            cache read \(usage.cacheRead, privacy: .public), output \(usage.output, privacy: .public)
+            cache read \(usage.cacheRead, privacy: .public), output \(usage.output, privacy: .public)\
+            \(partial, privacy: .public)
+            """)
+        guard usage.hasFinalCounts else {
+            logger.notice("""
+                Claude's API web use \(when, privacy: .public): unknown, the stream ended before the API counted it
+                """)
+            return
+        }
+        logger.notice("""
+            Claude's API web use \(when, privacy: .public): \(usage.webSearches, privacy: .public) searches, \
+            \(usage.webFetches, privacy: .public) page fetches
             """)
     }
 
