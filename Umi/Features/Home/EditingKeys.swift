@@ -11,7 +11,7 @@ enum EditingKeys {
     ]
     // A non-Latin layout types its own letters, so those keys are found by their place on a US layout.
     private static let usLetters: [UInt16: String] = [
-        7: "x", 8: "c", 9: "v", 0: "a", 6: "z", 13: "w", 46: "m", 12: "q"
+        7: "x", 8: "c", 9: "v", 0: "a", 6: "z", 13: "w", 46: "m", 12: "q", 45: "n"
     ]
     private static let shortcutModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 

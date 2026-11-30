@@ -8,10 +8,17 @@ final class NotchWindow: NSPanel {
     override func cancelOperation(_ sender: Any?) {}
 
     var pastesFiles: () -> Bool = { false }
+    var startsNewChat: () -> Void = {}
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if EditingKeys.commandLetter(of: event) == "v", pastesFiles() {
+        switch EditingKeys.commandLetter(of: event) {
+        case "v" where pastesFiles():
             return true
+        case "n":
+            startsNewChat()
+            return true
+        default:
+            break
         }
         guard let action = EditingKeys.action(for: event) else {
             return super.performKeyEquivalent(with: event)

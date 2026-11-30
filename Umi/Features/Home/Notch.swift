@@ -129,6 +129,26 @@ final class Notch {
         logger.notice("The chat window shows the chat")
     }
 
+    // The chat becomes current, so the notch shows it too.
+    func openChat(_ chatID: UUID, of conversation: Conversation) async {
+        windowContent = .chat
+        logger.notice("The chat window shows a chat from its list")
+        await conversation.open(chatID)
+    }
+
+    // "+" and Command+N: the empty chat shows where it was asked for, with its field ready for typing.
+    func startNewChat(in conversation: Conversation, from place: AskPlace) {
+        conversation.startNewChat()
+        switch place {
+        case .panel:
+            panelContent = .chat
+            isPanelFieldWanted = isOpen
+        case .window:
+            windowContent = .chat
+            isWindowFieldWanted = true
+        }
+    }
+
     func showJobInWindow(_ jobID: UUID) {
         windowContent = .job(jobID)
         logger.notice("The chat window shows a job's page")

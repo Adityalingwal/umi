@@ -139,6 +139,7 @@ final class NotchPanel {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         window.contentView = hostingView(notchHeight: notchHeight)
         window.pastesFiles = { [notch, conversation] in notch.pasteFiles(into: conversation, in: .panel) }
+        window.startsNewChat = { [notch, conversation] in notch.startNewChat(in: conversation, from: .panel) }
         return window
     }
 
