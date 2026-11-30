@@ -30,13 +30,11 @@ struct AnswerReader {
             return drawingSpokenText
         }
         var rest = tags
-        var restAddresses = addresses
-        let text = rest.finish().reduce(into: readText) { text, part in
+        return rest.finish().reduce(into: readText) { text, part in
             if case .text(let piece) = part {
-                text += restAddresses.add(piece)
+                text += piece
             }
         }
-        return text + restAddresses.finish()
     }
 
     var sources: [AnswerSource] {
@@ -117,7 +115,7 @@ struct AnswerReader {
             for part in tags.finish() {
                 read(part)
             }
-            readSpokenText(addresses.finish())
+            speak(addresses.finish())
             pointing?.answerTextEnded()
             voice.endText()
         case .drawing:
@@ -188,7 +186,7 @@ struct AnswerReader {
     private mutating func read(_ part: MarkTagParser.Part) {
         switch part {
         case .text(let text):
-            readSpokenText(addresses.add(text))
+            readSpokenText(text)
         case let .nameStart(location, label):
             pointing?.aim(at: location, label: label, pictureWidth: picture.width, pictureHeight: picture.height)
         case .dropped(let problem):
@@ -196,11 +194,17 @@ struct AnswerReader {
         }
     }
 
+    // The chat shows the words as the brain wrote them; only the voice leaves web addresses out.
     private mutating func readSpokenText(_ text: String) {
         guard !text.isEmpty else { return }
         readText += text
-        voice.stream(text)
+        speak(addresses.add(text))
         written(readText, sources)
+    }
+
+    private func speak(_ text: String) {
+        guard !text.isEmpty else { return }
+        voice.stream(text)
     }
 
     private func logSources() {

@@ -1,7 +1,8 @@
 import Foundation
 
-// Keeps web addresses out of the spoken words as they stream: a Markdown link becomes its words, and a bare address
-// is left out. The prompt asks for neither; this holds when a brain writes one anyway.
+// Keeps web addresses out of the voice as the words stream: a Markdown link is said as its words, and a bare address
+// is left out. The prompt asks for neither; this holds when a brain writes one anyway. The chat keeps the words as
+// written. Narration of a drawing, a job's line and an address without its scheme are not covered.
 nonisolated struct SpokenAddressFilter {
     private enum Link {
         case waiting
@@ -9,8 +10,8 @@ nonisolated struct SpokenAddressFilter {
         case link(words: String, rest: String)
     }
 
-    // Words in brackets longer than this are not waited on as a link's words.
-    private static let longestLinkWords = 200
+    // A link's words are short and on one line, so a "[" with no "]" soon after holds the voice back only briefly.
+    private static let longestLinkWords = 40
     private static let schemes = ["https://", "http://"]
     private static let closingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?", ")"]
 
@@ -50,9 +51,13 @@ nonisolated struct SpokenAddressFilter {
         return passed
     }
 
-    // A link is "[words](address)"; text that can no longer become one is plain text.
+    // A link is "[words](address)", its words starting right after the "["; text that can no longer become one is
+    // plain text.
     private static func link(at text: String, isFinal: Bool) -> Link {
         let afterBracket = text.dropFirst()
+        if let first = afterBracket.first, first.isWhitespace {
+            return .notLink
+        }
         guard let close = afterBracket.firstIndex(where: { $0 == "]" || $0 == "[" || $0.isNewline }) else {
             return isFinal || text.count > longestLinkWords ? .notLink : .waiting
         }
