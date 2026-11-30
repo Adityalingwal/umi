@@ -14,7 +14,6 @@ nonisolated struct ChatStore: Sendable {
         case takenInBefore
         case noFile
         case takenIn(messages: Int, isRemoved: Bool)
-        case leftFromEarlier(messages: Int, isRemoved: Bool)
         case unreadable
         case notRead
     }
@@ -84,7 +83,7 @@ nonisolated struct ChatStore: Sendable {
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.
     private func finishTakingIn(_ reading: OldChatFile.Reading?) -> OldChat {
         switch reading {
-        case nil: return removingLeftover()
+        case nil: return .takenInBefore
         case .noFile: return .noFile
         case .unreadable: return .unreadable
         case .messages(let messages):
@@ -94,18 +93,6 @@ nonisolated struct ChatStore: Sendable {
             } catch {
                 return .takenIn(messages: messages.count, isRemoved: false)
             }
-        }
-    }
-
-    // An old file still there after an earlier opening took it in (Umi stopped, or the removal failed) goes now;
-    // one that cannot be read was left on purpose and stays.
-    private func removingLeftover() -> OldChat {
-        guard case .messages(let messages) = oldChatFile.read() else { return .takenInBefore }
-        do {
-            try FileManager.default.removeItem(at: oldChatFile.file)
-            return .leftFromEarlier(messages: messages.count, isRemoved: true)
-        } catch {
-            return .leftFromEarlier(messages: messages.count, isRemoved: false)
         }
     }
 
