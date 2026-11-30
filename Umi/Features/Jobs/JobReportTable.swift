@@ -26,7 +26,7 @@ nonisolated struct JobReportTable: Sendable {
         let bodyRows = cells.keys.filter { $0 != Self.headerRow }
         alignments = columns.map { Self.alignment(of: $0) }
         header = row(Self.headerRow)
-        rows = bodyRows.max().map { (min(1, bodyRows.min() ?? 1)...$0).map(row) } ?? []
+        rows = bodyRows.max().map { (1..<$0 + 1).map(row) } ?? []
     }
 
     private static func place(in intent: PresentationIntent?) -> (row: Int, column: Int)? {
