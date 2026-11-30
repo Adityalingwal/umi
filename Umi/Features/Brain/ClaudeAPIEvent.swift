@@ -14,6 +14,7 @@ nonisolated enum ClaudeAPIEvent {
 
     case started(ClaudeAPIUsage)
     case text(String)
+    case toolStarted(name: String)
     case stopped(reason: StopReason, usage: ClaudeAPIUsage)
     case finished
     case failed(ClaudeAPIProblem.Kind)
@@ -30,6 +31,8 @@ nonisolated enum ClaudeAPIEvent {
         case "message_start":
             let message = object["message"] as? [String: Any]
             self = .started(ClaudeAPIUsage(message?["usage"] as? [String: Any]))
+        case "content_block_start":
+            self = Self.toolName(in: object["content_block"] as? [String: Any]).map(Self.toolStarted) ?? .other
         case "content_block_delta":
             self = Self.text(in: object["delta"] as? [String: Any]).map(Self.text) ?? .other
         case "message_delta":
@@ -45,6 +48,11 @@ nonisolated enum ClaudeAPIEvent {
         default:
             self = .other
         }
+    }
+
+    private static func toolName(in block: [String: Any]?) -> String? {
+        guard block?["type"] as? String == "server_tool_use" else { return nil }
+        return block?["name"] as? String ?? "unknown"
     }
 
     private static func text(in delta: [String: Any]?) -> String? {
