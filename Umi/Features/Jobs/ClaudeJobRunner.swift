@@ -96,7 +96,7 @@ struct ClaudeJobRunner {
     // A folder that cannot be listed shows no files; the log says so with the error's code only.
     func listedFiles(jobID: UUID) async -> [JobFile] {
         do {
-            let files = try await JobFile.list(in: workFolder(jobID: jobID))
+            let files = try await files(jobID: jobID)
             let documents = files.count { $0.kind == .document }
             let count = files.count
             logger.notice("The job's folder holds \(count, privacy: .public) files")
@@ -106,6 +106,10 @@ struct ClaudeJobRunner {
             logger.error("The job's folder could not be listed: \((error as NSError).code, privacy: .public)")
             return []
         }
+    }
+
+    func files(jobID: UUID) async throws -> [JobFile] {
+        try await JobFile.list(in: workFolder(jobID: jobID))
     }
 
     // A link or an alias named report.md would show another file's text, so only a plain file is read.

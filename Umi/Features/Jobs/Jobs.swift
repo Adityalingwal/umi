@@ -12,6 +12,7 @@ final class Jobs {
     @ObservationIgnored private let runner: ClaudeJobRunner
     @ObservationIgnored private let opener: JobFileOpener
     @ObservationIgnored private let savedJobs: SavedJobs
+    @ObservationIgnored private let folderWatch: JobFolderWatch
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
     @ObservationIgnored private let log = JobLog()
     @ObservationIgnored private var isStarting = false
@@ -23,6 +24,7 @@ final class Jobs {
         self.runner = runner
         self.opener = opener
         savedJobs = SavedJobs(records: records)
+        folderWatch = JobFolderWatch(runner: runner)
         (endings, endingContinuation) = AsyncStream.makeStream(of: Job.self)
     }
 
@@ -81,6 +83,7 @@ final class Jobs {
             return false
         }
         update(job.id) { $0.end(as: .stopped) }
+        folderWatch.stop()
         process.stop()
         log.stopped(process)
         return true
@@ -125,6 +128,7 @@ final class Jobs {
     // At quit the job's process is ended, so no job outlives Umi.
     func stopAtQuit() {
         following?.cancel()
+        folderWatch.stop()
         guard let process else { return }
         process.stop()
         log.stoppedAtQuit(process)
@@ -169,6 +173,9 @@ final class Jobs {
         all.insert(Job(id: id, name: request.name, task: task, startedAt: .now), at: 0)
         hasStartedAJob = true
         savedJobs.save(all[0])
+        folderWatch.start(jobID: id) { [weak self] files in
+            self?.setFiles(files, jobID: id, whileWorking: true)
+        }
         following = Task { [weak self] in
             await self?.follow(lines, of: process, jobID: id)
         }
@@ -187,6 +194,7 @@ final class Jobs {
             read(JobStreamEvent(line: line), of: process, jobID: jobID, ending: &ending)
         }
         guard !Task.isCancelled else { return }
+        folderWatch.stop()
         logger.notice("The job's output ended")
         // The report is written before the result, so it is there once the output has ended.
         let files = await runner.listedFiles(jobID: jobID)
@@ -253,8 +261,10 @@ final class Jobs {
         endingContinuation.yield(job)
     }
 
-    private func setFiles(_ files: [JobFile], jobID: UUID) {
-        guard let job = job(jobID), !job.isWorking, job.files != files else { return }
+    // The listing made while a job works is taken only then, so one that comes late never replaces the one made at
+    // its end.
+    private func setFiles(_ files: [JobFile], jobID: UUID, whileWorking: Bool = false) {
+        guard let job = job(jobID), job.isWorking == whileWorking, job.files != files else { return }
         update(jobID) { $0.files = files }
     }
 
