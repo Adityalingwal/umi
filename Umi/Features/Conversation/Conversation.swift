@@ -204,11 +204,14 @@ final class Conversation {
         case .noAnswer:
             save(chatID)
             logger.notice("No answer text arrived, so the exchange was not kept")
+            dropIfTried(chatID)
             return false
         case .failureLine:
+            dropIfTried(chatID)
             return false
         case let .kept(answer, messageCount):
             save(chatID)
+            gap.kept(chatID)
             #if DEBUG
             logger.notice("Kept an exchange in chat \(chatID, privacy: .public)")
             logger.notice("Kept an exchange: question \(question.messageID, privacy: .public)")
@@ -273,10 +276,12 @@ final class Conversation {
 
     // A chat made current is opened or started, which counts as activity in it. Until each chat keeps its own files,
     // the files waiting for the next question are left with the chat.
-    private func makeCurrent(_ chatID: UUID) {
+    private func makeCurrent(_ chatID: UUID, isActivity: Bool = true) {
         shelf.putAwayIfEmpty(currentChatID)
         currentChatID = chatID
-        gap.noteActivity(in: chatID)
+        if isActivity {
+            gap.noteActivity(in: chatID)
+        }
         waiting.leave()
         shelf.recordCurrent(chatID)
         chatOpeningContinuation.yield()
@@ -287,9 +292,20 @@ final class Conversation {
         navigations += 1
         let chatID = UUID()
         shelf.start(chatID)
-        gap.started(chatID, after: previousChat)
+        gap.started(chatID, after: previousChat, atNavigation: navigations)
         makeCurrent(chatID)
         return chatID
+    }
+
+    // A hold already started in the dropped chat is judged again against the chat before it.
+    private func dropIfTried(_ chatID: UUID) {
+        guard chatID == currentChatID, shelf.messages(of: chatID)?.isEmpty == true,
+              let previousChat = gap.dropTried(chatID, atNavigation: navigations),
+              shelf.messages(of: previousChat) != nil else { return }
+        makeCurrent(previousChat, isActivity: false)
+        if questionChats.spokenQuestionChat == chatID {
+            spokenQuestionStarted(inChat: previousChat, at: .now)
+        }
     }
 
     private func save(_ chatID: UUID) {

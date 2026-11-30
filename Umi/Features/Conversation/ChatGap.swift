@@ -2,16 +2,19 @@ import Foundation
 import OSLog
 
 // The 30-minute rule. A spoken question goes to the chat current at key-down only while that chat was active within the
-// gap: a question asked in it, or the user opening or starting it. After that it starts a new chat, which is told the
-// previous chat's last exchanges until it has as many of its own. Nothing of it is saved; it holds for this run.
+// gap: a question asked in it, a file given to it, a job's end line landing in it, or the user opening or starting it.
+// After that it starts a new chat, which is told the previous chat's last exchanges from before it started, until it
+// has as many of its own. Nothing of it is saved; it holds for this run.
 struct ChatGap {
     static let usualLength: TimeInterval = 30 * 60
     private static let carriedCount = 3
 
-    // The chat a new chat started after, and when.
+    // The chat a new chat started after, and when. Until its first kept exchange the new chat is only tried, and the
+    // chat before it comes back if the user went nowhere else since (the navigation it was started at).
     private struct Link {
         let previousChat: UUID
         let startedAt: Date
+        var triedAtNavigation: Int?
     }
 
     let length: TimeInterval
@@ -58,12 +61,26 @@ struct ChatGap {
         return true
     }
 
-    mutating func started(_ chatID: UUID, after previousChat: UUID) {
-        links[chatID] = Link(previousChat: previousChat, startedAt: .now)
+    mutating func started(_ chatID: UUID, after previousChat: UUID, atNavigation navigation: Int) {
+        links[chatID] = Link(previousChat: previousChat, startedAt: .now, triedAtNavigation: navigation)
         #if DEBUG
         logger.notice("The new chat \(chatID, privacy: .public) started after \(previousChat, privacy: .public)")
         #endif
         logger.notice("A spoken question after the gap started a new chat, which is current")
+    }
+
+    mutating func kept(_ chatID: UUID) {
+        links[chatID]?.triedAtNavigation = nil
+    }
+
+    // The chat to make current again when a new chat's first question kept no exchange and nothing was opened since.
+    // The new chat is forgotten; the chat before it is not made active by coming back.
+    mutating func dropTried(_ chatID: UUID, atNavigation navigation: Int) -> UUID? {
+        guard let link = links[chatID], link.triedAtNavigation == navigation else { return nil }
+        links[chatID] = nil
+        activeAt[chatID] = nil
+        logger.notice("The new chat's first question kept no exchange, so the chat before it is current again")
+        return link.previousChat
     }
 
     // Read from the previous chat when asked for, so a chat no longer kept carries nothing; only what was asked there
