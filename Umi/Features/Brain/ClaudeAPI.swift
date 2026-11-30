@@ -166,12 +166,20 @@ final class ClaudeAPI {
     }
 
     private func logUsage(_ usage: ClaudeAPIUsage, when: String) {
+        let partial = usage.hasFinalCounts ? "" : ", partial: the stream ended before the API's final counts"
         logger.notice("""
             Claude's API tokens \(when, privacy: .public): input \(usage.input, privacy: .public), \
             cache write \(usage.cacheWrite, privacy: .public) \
             (for an hour \(usage.cacheWriteForAnHour, privacy: .public)), \
-            cache read \(usage.cacheRead, privacy: .public), output \(usage.output, privacy: .public)
+            cache read \(usage.cacheRead, privacy: .public), output \(usage.output, privacy: .public)\
+            \(partial, privacy: .public)
             """)
+        guard usage.hasFinalCounts else {
+            logger.notice("""
+                Claude's API web use \(when, privacy: .public): unknown, the stream ended before the API counted it
+                """)
+            return
+        }
         logger.notice("""
             Claude's API web use \(when, privacy: .public): \(usage.webSearches, privacy: .public) searches, \
             \(usage.webFetches, privacy: .public) page fetches

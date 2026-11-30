@@ -6,6 +6,8 @@ nonisolated struct ClaudeAPIUsage: Sendable {
     var output = 0
     var webSearches = 0
     var webFetches = 0
+    // Only the message_delta at the answer's end carries the final counts; a stream cut before it leaves them unknown.
+    private(set) var hasFinalCounts = false
 
     init(_ usage: [String: Any]?) {
         input = usage?["input_tokens"] as? Int ?? 0
@@ -27,5 +29,6 @@ nonisolated struct ClaudeAPIUsage: Sendable {
         output = max(output, later.output)
         webSearches = max(webSearches, later.webSearches)
         webFetches = max(webFetches, later.webFetches)
+        hasFinalCounts = true
     }
 }
