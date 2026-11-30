@@ -25,11 +25,4 @@ nonisolated enum FrontDocument: Sendable {
             "The front window shows the web page \(address.absoluteString). Read that page and answer from it."
         }
     }
-
-    var isOffered: Bool {
-        switch self {
-        case .offeredFile, .offeredPage: true
-        case .read, .page: false
-        }
-    }
 }
