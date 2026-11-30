@@ -20,6 +20,9 @@ nonisolated struct GivenFileReader: Sendable {
     func read(fileAt place: URL) async -> GivenFileReading {
         let name = place.lastPathComponent
         let kind = GivenFileKind(fileAt: place)
+        guard FileManager.default.fileExists(atPath: place.path) else {
+            return .cannotRead(name: name, kind: kind, problem: .notFound)
+        }
         let content: Result<GivenFile.Content, GivenFileReading.Problem>
         switch kind {
         case .pdf: content = pdfPages(at: place)
@@ -38,6 +41,18 @@ nonisolated struct GivenFileReader: Sendable {
     @concurrent
     func read(pastedPicture data: Data, named name: String) async -> GivenFileReading {
         switch picture(from: CGImageSourceCreateWithData(data as CFData, nil)) {
+        case .success(let content): return .read(GivenFile(name: name, kind: .pastedPicture, content: content))
+        case .failure(let problem): return .cannotRead(name: name, kind: .pastedPicture, problem: problem)
+        }
+    }
+
+    // A pasted picture kept in its chat's folder is read by its content, whatever its file is named.
+    @concurrent
+    func read(keptPicture place: URL, named name: String) async -> GivenFileReading {
+        guard FileManager.default.fileExists(atPath: place.path) else {
+            return .cannotRead(name: name, kind: .pastedPicture, problem: .notFound)
+        }
+        switch picture(from: CGImageSourceCreateWithURL(place as CFURL, nil)) {
         case .success(let content): return .read(GivenFile(name: name, kind: .pastedPicture, content: content))
         case .failure(let problem): return .cannotRead(name: name, kind: .pastedPicture, problem: problem)
         }
