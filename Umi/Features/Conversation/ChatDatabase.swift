@@ -20,13 +20,22 @@ nonisolated struct ChatDatabase: Sendable {
     // Opening, the migrations and the first read are one step: SQLite may find a damaged page only when it reads.
     static func open(file: URL, oldChat: OldChatFile) throws -> Opened {
         do {
-            let queue = try DatabaseQueue(path: file.path)
+            let queue = try DatabaseQueue(path: file.path, configuration: configuration)
             let reading = try queue.read(ChatSchema.isOldChatTakenIn) ? nil : oldChat.read()
             try ChatSchema.migrator(oldChat: reading ?? .noFile).migrate(queue)
             return Opened(database: ChatDatabase(queue: queue), chat: try newestChat(in: queue), oldChat: reading)
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }
+    }
+
+    // A deleted chat's words, file names and addresses would otherwise stay readable in the file's freed pages.
+    private static var configuration: Configuration {
+        var configuration = Configuration()
+        configuration.prepareDatabase { database in
+            try database.execute(sql: "PRAGMA secure_delete = ON")
+        }
+        return configuration
     }
 
     func write(_ messages: [ChatMessage], chat: UUID) async throws {
