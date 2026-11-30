@@ -1,6 +1,7 @@
 final class ClaudeAPICall {
     private let give: (String) -> Void
     private var opening = ClaudeAPIOpening()
+    private var gap = LookupGap()
     var isStarted = false
     var isLate = false
     var usage = ClaudeAPIUsage(nil)
@@ -12,9 +13,15 @@ final class ClaudeAPICall {
     }
 
     func add(_ piece: String) {
-        if let shown = opening.add(piece) {
-            give(shown)
+        for part in gap.pieces(for: piece) {
+            if let shown = opening.add(part) {
+                give(shown)
+            }
         }
+    }
+
+    func toolStarted() {
+        gap.toolStarted()
     }
 
     func finish() {
