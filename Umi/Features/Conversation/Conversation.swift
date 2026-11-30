@@ -11,6 +11,8 @@ final class Conversation {
     @ObservationIgnored private let shelf: ChatShelf
     @ObservationIgnored private var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored private var questionChats = QuestionChats()
+    // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
+    @ObservationIgnored private var navigations = 0
     // A question's files until its answer is kept, so a question that gets no answer can give them back.
     @ObservationIgnored private var unansweredFiles: [ChatMessage.ID: [WaitingFile]] = [:]
     @ObservationIgnored private let logger = Logger(
@@ -50,12 +52,16 @@ final class Conversation {
 
     // The answer still running in another chat goes on, and lands there.
     func open(_ chatID: UUID) async {
-        guard chatID != currentChatID, await shelf.read(chatID), chatID != currentChatID else { return }
+        navigations += 1
+        let navigation = navigations
+        guard chatID != currentChatID, await shelf.read(chatID), navigation == navigations,
+              chatID != currentChatID else { return }
         makeCurrent(chatID)
         logger.notice("Another chat was opened: \(self.messages.count, privacy: .public) messages")
     }
 
     func startNewChat() {
+        navigations += 1
         guard !messages.isEmpty else {
             logger.notice("The current chat is still empty, so no second empty chat was made")
             return
@@ -243,6 +249,7 @@ final class Conversation {
         unansweredFiles.removeAll()
         chatsWithUnwrittenAnswers.removeAll()
         questionChats.cleared()
+        navigations += 1
         let chatID = UUID()
         currentChatID = chatID
         shelf.deleteAll(makingCurrent: chatID)
