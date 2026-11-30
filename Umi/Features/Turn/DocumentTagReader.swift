@@ -1,16 +1,17 @@
 import Foundation
 
 // Takes the document-needed tag out of an answer's text as it streams, so it is never spoken or shown. The answer asks
-// for the front window's document only when the tag is all it holds; a tag beside words is only taken out.
+// for the front window's document only when its whole raw text, whitespace aside, is one tag; any other tag is only
+// taken out.
 nonisolated struct DocumentTagReader {
     private static let forms = ["<document-needed></document-needed>", "<document-needed/>"]
 
     private(set) var tagCount = 0
-    private(set) var hasPassedWords = false
     private var buffer = ""
 
-    var isWholeAnswer: Bool {
-        tagCount > 0 && !hasPassedWords
+    // Checked on the answer as the brain wrote it, before any other tag was taken out.
+    static func isWholeAnswer(_ raw: String) -> Bool {
+        forms.contains(raw.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     mutating func add(_ piece: String) -> String {
@@ -20,19 +21,13 @@ nonisolated struct DocumentTagReader {
             buffer = buffer.replacing(form, with: "")
         }
         let kept = Self.possibleTagStart(atEndOf: buffer)
-        return pass(String(buffer[..<kept]), keeping: String(buffer[kept...]))
+        defer { buffer = String(buffer[kept...]) }
+        return String(buffer[..<kept])
     }
 
     mutating func finish() -> String {
-        pass(buffer, keeping: "")
-    }
-
-    private mutating func pass(_ text: String, keeping rest: String) -> String {
-        buffer = rest
-        if text.contains(where: { !$0.isWhitespace }) {
-            hasPassedWords = true
-        }
-        return text
+        defer { buffer = "" }
+        return buffer
     }
 
     // While the answer streams, the end of the text may be the first letters of a tag still arriving.

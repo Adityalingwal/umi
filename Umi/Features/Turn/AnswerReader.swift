@@ -19,6 +19,7 @@ struct AnswerReader {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
     private var undecidedText = ""
+    private var rawText = ""
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
@@ -45,7 +46,7 @@ struct AnswerReader {
     }
 
     var asksForDocument: Bool {
-        mayAskForDocument && documentTags.isWholeAnswer
+        mayAskForDocument && DocumentTagReader.isWholeAnswer(rawText)
     }
 
     init(
@@ -77,15 +78,16 @@ struct AnswerReader {
                     isFirstPiece = false
                     logger.notice("The brain's first text arrived")
                 }
-                try add(jobTags.add(documentTags.add(sourceTags.add(piece))))
+                rawText += piece
+                try add(documentTags.add(jobTags.add(sourceTags.add(piece))))
             }
             try Task.checkCancellation()
-            try add(jobTags.add(documentTags.add(sourceTags.finish())))
-            try add(jobTags.add(documentTags.finish()))
-            try add(jobTags.finish())
+            try add(documentTags.add(jobTags.add(sourceTags.finish())))
+            try add(documentTags.add(jobTags.finish()))
+            try add(documentTags.finish())
             logSources()
-            if documentTags.tagCount > 0, !documentTags.isWholeAnswer {
-                logger.notice("A document-needed tag beside words was taken out")
+            if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
+                logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
             await actOnJobTag()
             try Task.checkCancellation()
@@ -142,9 +144,9 @@ struct AnswerReader {
         }
     }
 
-    // A tag that cannot be answered with a document, as in the second ask, gets Umi's own line instead of silence.
+    // An answer of only document tags that gets no document, as in the second ask, gets Umi's own line, not silence.
     private mutating func endWithoutWords() {
-        if documentTags.isWholeAnswer {
+        if documentTags.tagCount > 0 {
             logger.notice("A document-needed tag came with no document to send")
             readText = UmiLine.documentNotRead
             voice.speak(readText)
