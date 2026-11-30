@@ -1,12 +1,13 @@
 import Foundation
 
-// The report's Markdown as blocks the panel can draw; what it cannot draw (code, tables) stays plain text.
+// The report's Markdown as blocks the panel can draw; what it cannot draw (code) stays plain text.
 nonisolated struct JobReport: Sendable {
     enum Block: Sendable {
         case heading(level: Int, text: AttributedString)
         case paragraph(AttributedString)
         case listItem(marker: String, depth: Int, text: AttributedString)
         case quote(AttributedString)
+        case table(JobReportTable)
         case plain(String)
         case rule
     }
@@ -39,7 +40,7 @@ nonisolated struct JobReport: Sendable {
         return groups.map { block(for: $0.intent, text: $0.text, lastListItem: &lastListItem) }
     }
 
-    // The cells of a table are one block, so the table becomes one piece of plain text.
+    // The cells of a table are one block, so the table is drawn as a whole.
     private static func sameBlock(_ first: PresentationIntent?, _ second: PresentationIntent?) -> Bool {
         if let firstTable = table(in: first), let secondTable = table(in: second) {
             return firstTable == secondTable
@@ -54,14 +55,21 @@ nonisolated struct JobReport: Sendable {
         }?.identity
     }
 
+    private static func tableColumns(in intent: PresentationIntent?) -> [PresentationIntent.TableColumn]? {
+        for component in intent?.components ?? [] {
+            if case .table(let columns) = component.kind { return columns }
+        }
+        return nil
+    }
+
     private static func block(
         for intent: PresentationIntent?,
         text: AttributedString,
         lastListItem: inout Int?
     ) -> Block {
         let kinds = intent?.components.map(\.kind) ?? []
-        if table(in: intent) != nil {
-            return .plain(tableText(text))
+        if let columns = tableColumns(in: intent) {
+            return .table(JobReportTable(text, columns: columns))
         }
         for kind in kinds {
             switch kind {
@@ -91,34 +99,6 @@ nonisolated struct JobReport: Sendable {
         let marker = item == lastListItem ? "" : (isOrdered ? "\(ordinal)." : "•")
         lastListItem = item
         return .listItem(marker: marker, depth: depth, text: text)
-    }
-
-    private static func tableText(_ table: AttributedString) -> String {
-        var rows: [String] = []
-        var lastRow: Int?
-        var lastCell: Int?
-        for run in table.runs {
-            let components = run.presentationIntent?.components ?? []
-            let row = components.compactMap(rowIndex(of:)).first
-            let cell = components.first { if case .tableCell = $0.kind { true } else { false } }?.identity
-            let text = String(table[run.range].characters)
-            if row == lastRow, let last = rows.popLast() {
-                rows.append(cell == lastCell ? last + text : last + " | " + text)
-            } else {
-                rows.append(text)
-            }
-            lastRow = row
-            lastCell = cell
-        }
-        return rows.joined(separator: "\n")
-    }
-
-    private static func rowIndex(of component: PresentationIntent.IntentType) -> Int? {
-        switch component.kind {
-        case .tableHeaderRow: -1
-        case .tableRow(let index): index
-        default: nil
-        }
     }
 
     // A link from the web may point at a file or another app, so only a web link stays a link.

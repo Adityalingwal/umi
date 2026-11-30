@@ -31,6 +31,9 @@ struct ReportBlockView: View {
                         .fill(.white.opacity(0.25))
                         .frame(width: 2)
                 }
+        case .table(let table):
+            ReportTableView(table: table)
+                .padding(.vertical, 4)
         case .plain(let text):
             Text(text)
                 .font(.system(size: 12, design: .monospaced))
@@ -50,17 +53,5 @@ struct ReportBlockView: View {
         case 2: 16
         default: 14
         }
-    }
-}
-
-private struct ReportText: View {
-    let text: AttributedString
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 13))
-            .foregroundStyle(.white.opacity(0.85))
-            .tint(Color(red: 0.45, green: 0.72, blue: 1))
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

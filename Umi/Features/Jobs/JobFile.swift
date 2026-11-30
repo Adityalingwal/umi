@@ -9,7 +9,7 @@ nonisolated struct JobFile: Identifiable, Equatable, Sendable {
     private static let checkedKeys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]
     // An exact list, not a type check: a shell script counts as plain text to the system.
     private static let documentExtensions: Set = [
-        "txt", "md", "markdown", "csv", "html", "htm", "pdf",
+        "txt", "md", "markdown", "csv", "html", "htm", "pdf", "svg",
         "png", "jpg", "jpeg", "gif", "heic", "webp", "tif", "tiff"
     ]
 

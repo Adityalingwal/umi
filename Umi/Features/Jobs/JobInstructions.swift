@@ -2,7 +2,8 @@ nonisolated enum JobInstructions {
     static let checklistName = "checklist.md"
     static let reportName = "report.md"
 
-    static let text = [working, checklist, report, givenFiles, messages, ending].joined(separator: "\n\n")
+    static let text = [working, checklist, report, tablesAndCharts, givenFiles, messages, ending]
+        .joined(separator: "\n\n")
 
     // Umi's own line at the end of the task, so the task names the copies whatever the brain wrote.
     static func taskNaming(_ copies: [JobFileCopies.Copy], after task: String) -> String {
@@ -39,6 +40,13 @@ nonisolated enum JobInstructions {
         headings, short lists, and links to your sources. \
         At its end, add a section "Pages I could not read" that lists each page you tried and could not read, \
         and why, where you could tell; when there is none, say so there.
+        """
+
+    private static let tablesAndCharts = """
+        When the task wants a table or data that can be compared, put the table in your report as a Markdown table, \
+        and also write it as a CSV file with a header row in your work folder, beside the report. \
+        When the task wants a chart, also draw it as an SVG file in your work folder. \
+        You run no command, so never make an .xlsx or a .png file: a table is a CSV and a chart is an SVG.
         """
 
     private static let givenFiles = """
