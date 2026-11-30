@@ -22,7 +22,30 @@ struct JobFileOpener {
         }
     }
 
-    func open(_ url: URL) async {
+    // A name from the saved chat is only ever a file directly in the job's work folder. False when it is no longer
+    // there, so nothing is opened or shown in its place.
+    func open(fileNamed name: String, in workFolder: URL) async -> Bool {
+        guard let place = await Self.place(ofFileNamed: name, in: workFolder) else {
+            logger.notice("A job's file cannot be found in its folder")
+            return false
+        }
+        await open(place)
+        return true
+    }
+
+    // Nil when the file is no longer in the job's folder.
+    func kind(ofFileNamed name: String, in workFolder: URL) async -> JobFile.Kind? {
+        guard let place = await Self.place(ofFileNamed: name, in: workFolder) else { return nil }
+        return await JobFile.checkedKind(of: place)
+    }
+
+    private static func place(ofFileNamed name: String, in workFolder: URL) async -> URL? {
+        guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return nil }
+        let place = workFolder.appending(path: name)
+        return await JobFile.exists(at: place) ? place : nil
+    }
+
+    private func open(_ url: URL) async {
         switch await JobFile.checkedKind(of: url) {
         case .document:
             do {

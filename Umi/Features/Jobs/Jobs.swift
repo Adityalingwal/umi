@@ -114,10 +114,17 @@ final class Jobs {
         setFiles(await runner.listedFiles(jobID: jobID), jobID: jobID)
     }
 
-    // The file is looked for in the folder of the job whose card or page shows it, never another job's.
-    func open(_ file: JobFile, of jobID: UUID) async {
-        guard job(jobID) != nil else { return }
-        await opener.open(runner.workFolder(jobID: jobID).appending(path: file.name))
+    // The file is looked for in the folder of the job whose card, page or chat line shows it, never another job's.
+    // False when it is no longer there, so nothing is opened or shown in its place.
+    @discardableResult
+    func open(fileNamed name: String, of jobID: UUID) async -> Bool {
+        guard job(jobID) != nil else { return false }
+        return await opener.open(fileNamed: name, in: runner.workFolder(jobID: jobID))
+    }
+
+    func kind(ofFileNamed name: String, of jobID: UUID) async -> JobFile.Kind? {
+        guard job(jobID) != nil else { return nil }
+        return await opener.kind(ofFileNamed: name, in: runner.workFolder(jobID: jobID))
     }
 
     func report(of jobID: UUID) async -> JobReport? {

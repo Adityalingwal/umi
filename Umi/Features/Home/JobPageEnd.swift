@@ -15,7 +15,7 @@ struct JobPageEnd: View {
             if !job.files.isEmpty {
                 JobPageSection(title: "Files") {
                     JobFileList(files: job.files) { file in
-                        Task { await jobs.open(file, of: job.id) }
+                        Task { await jobs.open(fileNamed: file.name, of: job.id) }
                     }
                 }
             }
