@@ -16,6 +16,7 @@ final class Turn {
     private lazy var follower = VoiceFollower(board: board) { [cursorStage] in cursorStage.hide() }
     private let failureLines: FailureLines
     private let files = GivenFiles()
+    private let frontWindow = FrontWindowReader()
     private lazy var reading = BrainReading(
         brain: brain,
         conversation: conversation,
@@ -86,7 +87,7 @@ final class Turn {
             return
         }
         let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .typed, takingFiles: screen.isAllowed)
-        let question = AskedQuestion(id: id, way: .typed, mark: nil, files: waiting)
+        let question = AskedQuestion(id: id, way: .typed, mark: nil, files: waiting, frontDocument: nil)
         logger.notice("A typed question came: \(text.count, privacy: .public) characters")
         let speaking = speaker.typedAnswer(readsAloud: readsAloud)
         parts.speaking = speaking
@@ -124,6 +125,7 @@ final class Turn {
             return
         }
         startLooking(at: underPointer)
+        parts.frontDocument = frontWindow.noteDocument(in: .shared)
         parts.trail = pointer.trail(on: underPointer.screen.frame, from: underPointer.pointer)
         cursorStage.listen()
         hearing.start()
@@ -134,27 +136,24 @@ final class Turn {
 
     private func end() {
         guard parts.answering == nil, let hearing = parts.hearing, let picture = parts.picture,
-              let speaking = parts.speaking else { return }
+              let frontDocument = parts.frontDocument, let speaking = parts.speaking else { return }
         cursorStage.think()
         logger.notice("Hold ended")
         let mark = parts.trail?.end()
         logger.notice("The hold had a mark: \(mark != nil, privacy: .public)")
         let pointing = parts.pointing
+        let looked = Looked(picture: picture, frontDocument: frontDocument, mark: mark, pointing: pointing)
         parts.answering = Task { [weak self] in
-            await self?.answer(heardBy: hearing, picture: picture, mark: mark, voice: speaking, pointing: pointing)
+            await self?.answer(heardBy: hearing, looked: looked, voice: speaking)
         }
     }
 
-    private func answer(
-        heardBy hearing: HoldHearing,
-        picture: Task<ScreenPicture, any Error>,
-        mark: PointerPath?,
-        voice: SpokenAnswer,
-        pointing: Pointing?
-    ) async {
+    private func answer(heardBy hearing: HoldHearing, looked: Looked, voice: SpokenAnswer) async {
+        let (picture, pointing) = (looked.picture, looked.pointing)
         defer {
             parts.release(voice)
             parts.release(picture)
+            parts.release(looked.frontDocument)
             parts.release(hearing)
         }
         do {
@@ -164,7 +163,9 @@ final class Turn {
             case .words(let text):
                 logger.notice("Heard \(text.count, privacy: .public) characters")
                 let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true)
-                let question = AskedQuestion(id: id, way: .spoken, mark: mark, files: waiting)
+                let question = AskedQuestion(
+                    id: id, way: .spoken, mark: looked.mark, files: waiting, frontDocument: looked.frontDocument
+                )
                 defer { reading.end(question) }
                 await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
             case .silence:
@@ -270,4 +271,12 @@ final class Turn {
         board.stop()
         cursorStage.hide()
     }
+}
+
+// What a hold looked at when Right Option went down, kept for its answer.
+private struct Looked {
+    let picture: Task<ScreenPicture, any Error>
+    let frontDocument: Task<FrontWindowDocument?, Never>
+    let mark: PointerPath?
+    let pointing: Pointing?
 }
