@@ -1,3 +1,4 @@
+import Foundation
 import OSLog
 
 struct AnswerReader {
@@ -11,7 +12,7 @@ struct AnswerReader {
     private let pointing: Pointing?
     private let picture: ScreenPicture
     private let board: Board
-    private let jobs: Jobs
+    private let jobs: ChatJobs
     private let filesForJob: [JobUserFile]
     // Only an answer to a question that offered the front window's document may ask for it.
     private let mayAskForDocument: Bool
@@ -41,6 +42,10 @@ struct AnswerReader {
         }
     }
 
+    private var chatID: UUID {
+        jobs.chatID
+    }
+
     var sources: [AnswerSource] {
         sourceTags.sources
     }
@@ -54,7 +59,7 @@ struct AnswerReader {
         pointing: Pointing?,
         picture: ScreenPicture,
         board: Board,
-        jobs: Jobs,
+        jobs: ChatJobs,
         filesForJob: [JobUserFile],
         mayAskForDocument: Bool,
         written: @escaping (String, [AnswerSource]) -> Void
@@ -110,7 +115,7 @@ struct AnswerReader {
             if first == "{" {
                 form = .drawing
                 logger.notice("The answer is a drawing")
-                board.expectDrawing()
+                board.expectDrawing(forChat: chatID)
                 try readDrawing(text)
             } else {
                 form = .spoken
@@ -192,11 +197,11 @@ struct AnswerReader {
         while let line = try drawing.nextLine() {
             switch line {
             case .newDrawing(let title):
-                board.open(title)
+                board.open(title, forChat: chatID)
             case .edit(let title):
-                try board.edit(title)
+                try board.edit(title, forChat: chatID)
             case .reopen:
-                try board.reopen()
+                try board.reopen(forChat: chatID)
             case let .part(say, marks, removedIDs):
                 try board.add(marks, removing: removedIDs)
                 voice.speak(say)

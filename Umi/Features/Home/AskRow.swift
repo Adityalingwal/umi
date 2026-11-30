@@ -5,6 +5,7 @@ struct AskRow: View {
 
     let place: AskPlace
     @Environment(Notch.self) private var notch
+    @Environment(Conversation.self) private var conversation
     @FocusState private var isFieldFocused: Bool
     @State private var selection: TextSelection?
 
@@ -21,9 +22,9 @@ struct AskRow: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white)
                 .focused($isFieldFocused)
-                .onSubmit { notch.send(from: place) }
+                .onSubmit { notch.send(from: place, inChat: conversation.currentChatID) }
             ReadAloudButton(isOn: notch.readsAloud) { notch.toggleReadAloud(in: place) }
-            SendButton(isEnabled: notch.canSend) { notch.send(from: place) }
+            SendButton(isEnabled: notch.canSend) { notch.send(from: place, inChat: conversation.currentChatID) }
         }
         .onChange(of: notch.isFieldWanted(in: place), initial: true) {
             guard notch.isFieldWanted(in: place) else { return }

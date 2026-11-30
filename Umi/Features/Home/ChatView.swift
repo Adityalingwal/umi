@@ -50,6 +50,7 @@ struct ChatView: View {
                 }
                 .animation(.easeOut(duration: 0.15), value: isAwayFromNewest)
             }
+            .id(conversation.currentChatID)
         }
     }
 }

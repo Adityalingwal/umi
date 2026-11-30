@@ -6,7 +6,7 @@ nonisolated struct ChatStore: Sendable {
     enum Place: Sendable {
         case file
         case newFileAfterSettingAside(any Error)
-        // Not opened, and the file left as it is (it may be busy): the chat is kept for this run only.
+        // Not opened, and the file left as it is (it may be busy): the chats are kept for this run only.
         case notOpened(any Error)
     }
 
@@ -20,7 +20,8 @@ nonisolated struct ChatStore: Sendable {
 
     struct Opening: Sendable {
         let database: ChatDatabase?
-        let chat: ChatDatabase.SavedChat?
+        let chats: [ChatSummary]
+        let current: ChatDatabase.SavedChat?
         let place: Place
         let oldChat: OldChat
     }
@@ -73,11 +74,17 @@ nonisolated struct ChatStore: Sendable {
     }
 
     private func notOpened(failure: any Error) -> Opening {
-        Opening(database: nil, chat: nil, place: .notOpened(failure), oldChat: .notRead)
+        Opening(database: nil, chats: [], current: nil, place: .notOpened(failure), oldChat: .notRead)
     }
 
     private func opening(_ opened: ChatDatabase.Opened, place: Place) -> Opening {
-        Opening(database: opened.database, chat: opened.chat, place: place, oldChat: finishTakingIn(opened.oldChat))
+        Opening(
+            database: opened.database,
+            chats: opened.chats,
+            current: opened.current,
+            place: place,
+            oldChat: finishTakingIn(opened.oldChat)
+        )
     }
 
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.

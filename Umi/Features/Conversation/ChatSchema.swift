@@ -13,6 +13,7 @@ nonisolated enum ChatSchema {
             guard case .messages(let messages) = oldChat else { return }
             try ChatRows.replace(messages, ofChat: UUID(), in: database)
         }
+        migrator.registerMigration("currentChat", migrate: createCurrentChat)
         return migrator
     }
 
@@ -47,6 +48,14 @@ nonisolated enum ChatSchema {
         try createAttachmentTable("madeFile", database: database) { table in
             table.column("name", .text).notNull()
         }
+    }
+
+    // A store from before many chats had one chat, which was the current one.
+    private static func createCurrentChat(_ database: Database) throws {
+        try database.create(table: "currentChat") { table in
+            table.column("chatID", .text).notNull()
+        }
+        try database.execute(sql: "INSERT INTO currentChat (chatID) SELECT id FROM chat ORDER BY created DESC LIMIT 1")
     }
 
     private static func createAttachmentTable(

@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var conversation: Conversation?
     private var jobs: Jobs?
     private var turns: Task<Void, Never>?
+    private var holdTagging: Task<Void, Never>?
     private let turnParts = TurnParts()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -157,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         turns?.cancel()
+        holdTagging?.cancel()
         jobs?.stopAtQuit()
         keyListener?.stop()
         notchPanel?.stop()
@@ -173,9 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let cursorPanel = CursorPanel(cursor: cursor)
         let pointer = Self.makePointer()
         let screen = ScreenCapture.atLaunch(defaults: .standard, bundle: .main)
-        let board = Self.makeBoard()
+        let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
+        let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
+        holdTagging = tagging
         turns = Task { [notchPanel = self.notchPanel] in
             await Self.loadSaved(conversation: conversation, jobs: brain.jobs)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)
@@ -194,13 +198,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             await withDiscardingTaskGroup { group in
                 group.addTask {
-                    for await hold in questions.holds {
-                        await turn.handle(hold)
+                    for await hold in holds {
+                        await turn.handle(hold.event, inChat: hold.chatID)
                     }
                 }
                 group.addTask {
                     for await question in questions.typed {
-                        await turn.ask(typed: question.text, readsAloud: question.readsAloud)
+                        await turn.ask(typed: question.text, readsAloud: question.readsAloud, inChat: question.chatID)
                     }
                 }
                 group.addTask {
@@ -209,9 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    for await _ in chatClears {
-                        await Self.clearChat(turn: turn, board: board, conversation: conversation)
-                    }
+                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board)
                 }
                 group.addTask {
                     await JobEndings.follow(brain.jobs, into: conversation, notchPanel: notchPanel,
@@ -246,16 +248,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    private static func makeBoard() -> Board {
+    private static func makeBoard(conversation: Conversation) -> Board {
         let content = BoardContent()
-        return Board(content: content, window: BoardWindow(content: content))
-    }
-
-    // A running answer stops exactly as Esc stops it, and first, so nothing it writes later finds its question.
-    private static func clearChat(turn: Turn, board: Board, conversation: Conversation) {
-        turn.escape()
-        turn.forgetFiles()
-        board.forget()
-        conversation.clear()
+        return Board(content: content, window: BoardWindow(content: content)) { [weak conversation] chatID in
+            conversation?.currentChatID == chatID
+        }
     }
 }

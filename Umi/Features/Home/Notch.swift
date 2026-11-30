@@ -129,6 +129,33 @@ final class Notch {
         logger.notice("The chat window shows the chat")
     }
 
+    // The chat becomes current, so the notch shows it too. Until each chat keeps its own half-typed text, the field
+    // starts empty in another chat.
+    func openChat(_ chatID: UUID, of conversation: Conversation) async {
+        windowContent = .chat
+        logger.notice("The chat window shows a chat from its list")
+        if await conversation.open(chatID) {
+            draft = ""
+        }
+    }
+
+    // "+" and Command+N: the empty chat shows where it was asked for, with its field ready for typing.
+    func startNewChat(in conversation: Conversation, from place: AskPlace) {
+        let before = conversation.currentChatID
+        conversation.startNewChat()
+        if conversation.currentChatID != before {
+            draft = ""
+        }
+        switch place {
+        case .panel:
+            panelContent = .chat
+            isPanelFieldWanted = isOpen
+        case .window:
+            windowContent = .chat
+            isWindowFieldWanted = true
+        }
+    }
+
     func showJobInWindow(_ jobID: UUID) {
         windowContent = .job(jobID)
         logger.notice("The chat window shows a job's page")
@@ -176,14 +203,14 @@ final class Notch {
         hold()
     }
 
-    func send(from place: AskPlace) {
+    func send(from place: AskPlace, inChat chatID: UUID) {
         let question = question
         guard !question.isEmpty else { return }
         if place == .panel {
             hold()
         }
         draft = ""
-        questionContinuation.yield(SentQuestion(text: question, readsAloud: readsAloud))
+        questionContinuation.yield(SentQuestion(text: question, readsAloud: readsAloud, chatID: chatID))
         logger.notice("A typed question was sent")
     }
 
