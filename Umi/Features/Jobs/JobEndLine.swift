@@ -9,6 +9,16 @@ enum JobEndLine {
         }
     }
 
+    // The line under which the chat shows the job's files: what is said, or for a stopped job, which says nothing
+    // aloud, that it was stopped.
+    static func written(for job: Job) -> String? {
+        guard case .stopped = job.state else { return text(for: job) }
+        switch JobLanguage(task: job.task) {
+        case .english: return "\(job.name) was stopped. What it made so far is kept."
+        case .hindi: return "\(job.name) रोक दिया गया। अब तक जो बना, वो रखा है।"
+        }
+    }
+
     private static func didNotFinish(_ name: String, _ failure: JobFailure, in language: JobLanguage) -> String {
         switch language {
         case .english: "\(name) didn't finish. \(failure.reason)"

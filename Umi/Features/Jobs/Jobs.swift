@@ -8,7 +8,10 @@ final class Jobs {
     // Newest first; only the newest can be working.
     private(set) var all: [Job] = []
     @ObservationIgnored let endings: AsyncStream<Job>
+    // Every job once its output is over, stopped ones too, with the files it left.
+    @ObservationIgnored let settled: AsyncStream<Job>
     @ObservationIgnored private let endingContinuation: AsyncStream<Job>.Continuation
+    @ObservationIgnored private let settledContinuation: AsyncStream<Job>.Continuation
     @ObservationIgnored private let runner: ClaudeJobRunner
     @ObservationIgnored private let opener: JobFileOpener
     @ObservationIgnored private let savedJobs: SavedJobs
@@ -26,6 +29,7 @@ final class Jobs {
         savedJobs = SavedJobs(records: records)
         folderWatch = JobFolderWatch(runner: runner)
         (endings, endingContinuation) = AsyncStream.makeStream(of: Job.self)
+        (settled, settledContinuation) = AsyncStream.makeStream(of: Job.self)
     }
 
     // The running job, or the last one until a new one starts.
@@ -177,7 +181,9 @@ final class Jobs {
             await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
-        all.insert(Job(id: id, name: request.name, task: task, startedAt: .now), at: 0)
+        var job = Job(id: id, name: request.name, task: task, startedAt: .now)
+        job.copiedFileNames = prepared.copies.map(\.name)
+        all.insert(job, at: 0)
         hasStartedAJob = true
         savedJobs.save(all[0])
         folderWatch.start(jobID: id) { [weak self] files in
@@ -214,6 +220,9 @@ final class Jobs {
         setFiles(files, jobID: jobID)
         if self.process === process {
             self.process = nil
+        }
+        if let job = job(jobID) {
+            settledContinuation.yield(job)
         }
     }
 

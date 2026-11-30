@@ -15,6 +15,14 @@ nonisolated struct ChatFile: Sendable {
         let way: ChatMessage.Way
         // Left out when a message has no file, so a chat without files is saved as before.
         let files: [SavedFile]?
+        // Only on Umi's line about a job's end, so a chat without one is saved as before.
+        let jobFiles: SavedJobFiles?
+    }
+
+    // The job and the names of the files it made in its own folder; a click finds them there again.
+    private struct SavedJobFiles: Codable {
+        let job: UUID
+        let names: [String]
     }
 
     // A file's name and place only; a pasted picture has no place.
@@ -80,7 +88,8 @@ nonisolated struct ChatFile: Sendable {
             text: message.text,
             time: message.time,
             way: message.way,
-            files: files.isEmpty ? nil : files
+            files: files.isEmpty ? nil : files,
+            jobFiles: message.madeFiles.map { SavedJobFiles(job: $0.jobID, names: $0.names) }
         )
     }
 
@@ -94,7 +103,8 @@ nonisolated struct ChatFile: Sendable {
             isFailureLine: false,
             files: (saved.files ?? []).map { file in
                 SentFile(id: UUID(), name: file.name, place: file.place.map { URL(filePath: $0) })
-            }
+            },
+            madeFiles: saved.jobFiles.map { MadeFiles(jobID: $0.job, names: $0.names) }
         )
     }
 
