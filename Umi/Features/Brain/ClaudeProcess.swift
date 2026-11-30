@@ -40,6 +40,17 @@ final class ClaudeProcess {
         }
     }
 
+    // While Claude looks something up it sends nothing, so a reader waiting for its next line would not see a cancel
+    // until the lookup ends; the process is stopped from the cancel itself instead.
+    func stoppingOnCancel<Result>(_ operation: () async throws -> Result) async throws -> Result {
+        let process = process
+        return try await withTaskCancellationHandler(operation: operation) {
+            if process.isRunning {
+                process.terminate()
+            }
+        }
+    }
+
     @concurrent
     private static func write(_ question: BrainQuestion, to handle: FileHandle) async throws -> ClaudeMessage {
         let message = try ClaudeMessage(for: question)

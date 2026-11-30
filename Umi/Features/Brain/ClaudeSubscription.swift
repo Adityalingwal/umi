@@ -56,7 +56,9 @@ final class ClaudeSubscription: Brain {
                         answeringProcess = nil
                     }
                 }
-                try await relay(answerTo: question, from: process, into: continuation)
+                try await process.stoppingOnCancel {
+                    try await relay(answerTo: question, from: process, into: continuation)
+                }
                 continuation.finish()
             } catch is CancellationError {
                 logger.notice("Claude was stopped before its answer ended")
