@@ -19,9 +19,10 @@ nonisolated struct ClaudeAPIRequest: Sendable {
             "model": ClaudeSubscription.model,
             "max_tokens": mostTokens,
             "stream": true,
+            "tools": ClaudeAPIWebTools.definitions,
             "system": [[
                 "type": "text",
-                "text": UmiPrompt.system,
+                "text": UmiPrompt.withWebLookups,
                 "cache_control": ["type": "ephemeral", "ttl": "1h"]
             ]],
             "messages": [["role": "user", "content": content]],
