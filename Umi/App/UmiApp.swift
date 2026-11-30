@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = Self.makeSettings(brain: brain, check: parts.makeCheck(), accessibility: accessibility)
         keyListener.start()
         self.keyListener = keyListener
-        let conversation = Conversation(file: ChatFile(folder: Self.chatFolder(defaults: .standard)))
+        let conversation = Conversation(store: ChatStore(folder: Self.chatFolder(defaults: .standard)))
         self.conversation = conversation
         let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared)
         self.jobs = jobs
