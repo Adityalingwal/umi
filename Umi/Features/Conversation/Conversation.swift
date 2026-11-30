@@ -39,6 +39,9 @@ final class Conversation {
         let opening = await store.open()
         database = opening.database
         ChatStoreLog(logger: logger).opened(opening)
+        #if DEBUG
+        await ChatStoreLog(logger: logger).checkSearch()
+        #endif
         guard let saved = opening.chat else { return }
         chatID = saved.id
         messages = saved.messages
