@@ -47,7 +47,7 @@ struct ChatGap {
         logger.notice(
             """
             The chat was not active for \(idleSeconds, privacy: .public) s, more than the gap of \
-            \(gapSeconds, privacy: .public) s: the spoken question starts a new chat
+            \(gapSeconds, privacy: .public) s: the spoken question starts a new chat once its words come
             """
         )
         return true
