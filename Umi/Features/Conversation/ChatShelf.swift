@@ -64,6 +64,8 @@ final class ChatShelf {
         guard unopened[chatID] != nil, let database else { return false }
         do {
             let messages = try await database.messages(ofChat: chatID)
+            // Clear chat may have deleted it while it was read.
+            guard unopened[chatID] != nil else { return opened[chatID] != nil }
             if opened[chatID] == nil {
                 opened[chatID] = messages
             }
