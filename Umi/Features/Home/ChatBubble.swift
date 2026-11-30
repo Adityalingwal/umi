@@ -25,7 +25,7 @@ struct ChatBubble: View {
                     if !message.sources.isEmpty {
                         SourceChips(sources: message.sources)
                     }
-                    if let madeFiles = message.madeFiles, !madeFiles.names.isEmpty {
+                    if let madeFiles = message.madeFiles, !madeFiles.files.isEmpty {
                         MadeFileChips(madeFiles: madeFiles)
                     }
                     CopyButton(text: message.text)
@@ -73,8 +73,8 @@ private struct MadeFileChips: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(madeFiles.names, id: \.self) { name in
-                MadeFileChip(name: name, jobID: madeFiles.jobID)
+            ForEach(madeFiles.files) { file in
+                MadeFileChip(name: file.name, jobID: madeFiles.jobID)
             }
         }
         .padding(.top, 3)
