@@ -50,7 +50,7 @@ nonisolated struct ChatStore: Sendable {
     }
 
     // Clear chat leaves no saved message on this Mac: also no set-aside database, no chat file an older build set
-    // aside, and no old chat file left because it could not be read.
+    // aside, and no old chat file left beside the database (unreadable, or not removed after its import).
     @concurrent
     func removeLeftovers() async throws {
         let fileManager = FileManager.default
