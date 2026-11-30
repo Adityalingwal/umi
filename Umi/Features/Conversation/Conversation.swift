@@ -4,8 +4,6 @@ import OSLog
 
 @Observable
 final class Conversation {
-    private static let exchangesForBrain = 20
-
     private(set) var currentChatID = UUID()
     private(set) var waitingFiles: [WaitingFile] = []
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
@@ -38,14 +36,7 @@ final class Conversation {
 
     // Only the chat's own exchanges, each with the time its question was asked.
     func exchanges(inChat chatID: UUID) -> [Exchange] {
-        let messages = shelf.messages(of: chatID) ?? []
-        let pairs = messages.indices.dropFirst().compactMap { index -> Exchange? in
-            let question = messages[index - 1]
-            let answer = messages[index]
-            guard question.author == .user, answer.isAnswer else { return nil }
-            return Exchange(question: question.text, answer: answer.text, askedAt: question.time)
-        }
-        return Array(pairs.suffix(Self.exchangesForBrain))
+        Exchange.latest(in: shelf.messages(of: chatID) ?? [])
     }
 
     // Runs once, before any question is taken, so no save can replace a chat before it is read.
