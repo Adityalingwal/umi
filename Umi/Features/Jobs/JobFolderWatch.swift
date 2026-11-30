@@ -18,13 +18,18 @@ final class JobFolderWatch {
         stop()
         watching = Task { [weak self] in
             var listed: [JobFile] = []
+            var previous: [JobFile] = []
             var failure: Int?
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.interval)
                 guard !Task.isCancelled, let self else { return }
                 do {
-                    let files = try await runner.files(jobID: jobID)
+                    let all = try await runner.files(jobID: jobID)
                     failure = nil
+                    // A file shows once two listings in a row hold it: the job writes a file under a passing name and
+                    // renames it, and that name must not flash on the card.
+                    let files = all.filter(previous.contains)
+                    previous = all
                     guard !Task.isCancelled, files != listed else { continue }
                     listed = files
                     logger.notice("While the job works, its folder holds \(files.count, privacy: .public) files")
