@@ -86,8 +86,8 @@ final class Conversation {
         logger.notice("A waiting file was taken away: \(self.waitingFiles.count, privacy: .public) left")
     }
 
-    func spokenQuestionStarted() {
-        questionChats.spokenQuestionStarted(in: currentChatID)
+    func spokenQuestionStarted(inChat chatID: UUID) {
+        questionChats.spokenQuestionStarted(in: chatID)
     }
 
     func addSpokenQuestion(_ text: String) -> (place: QuestionPlace, files: [WaitingFile]) {

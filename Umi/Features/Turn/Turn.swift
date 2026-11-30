@@ -49,10 +49,10 @@ final class Turn {
         self.parts = parts
     }
 
-    func handle(_ event: HoldEvent) {
+    func handle(_ event: HoldEvent, inChat chatID: UUID) {
         switch event {
         case .began:
-            begin()
+            begin(inChat: chatID)
         case .ended:
             end()
         case .cancelled:
@@ -100,7 +100,7 @@ final class Turn {
         }
     }
 
-    private func begin() {
+    private func begin(inChat chatID: UUID) {
         cancel()
         guard let underPointer = PointerScreen.current() else {
             logger.error("No screen is under the pointer")
@@ -124,7 +124,7 @@ final class Turn {
         startLooking(at: underPointer)
         parts.frontDocument = frontWindow.noteDocument(in: .shared, on: underPointer.screen)
         parts.trail = pointer.trail(on: underPointer.screen.frame, from: underPointer.pointer)
-        conversation.spokenQuestionStarted()
+        conversation.spokenQuestionStarted(inChat: chatID)
         cursorStage.listen()
         hearing.start()
         start(speaking, for: .spoken)

@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var conversation: Conversation?
     private var jobs: Jobs?
     private var turns: Task<Void, Never>?
+    private var holdTagging: Task<Void, Never>?
     private let turnParts = TurnParts()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -157,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         turns?.cancel()
+        holdTagging?.cancel()
         jobs?.stopAtQuit()
         keyListener?.stop()
         notchPanel?.stop()
@@ -176,6 +178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
+        let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
+        holdTagging = tagging
         turns = Task { [notchPanel = self.notchPanel] in
             await Self.loadSaved(conversation: conversation, jobs: brain.jobs)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)
@@ -194,8 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             await withDiscardingTaskGroup { group in
                 group.addTask {
-                    for await hold in questions.holds {
-                        await turn.handle(hold)
+                    for await hold in holds {
+                        await turn.handle(hold.event, inChat: hold.chatID)
                     }
                 }
                 group.addTask {
