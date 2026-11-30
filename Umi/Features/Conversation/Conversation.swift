@@ -236,6 +236,7 @@ final class Conversation {
             madeFiles: madeFiles
         )
         shelf.change(chatID) { $0.append(line) }
+        gap.noteActivity(in: chatID)
         save(chatID)
         #if DEBUG
         logger.notice("A job's line was added to chat \(chatID, privacy: .public): \(line.id, privacy: .public)")
