@@ -104,7 +104,7 @@ final class Conversation {
     func addFailureLine(_ line: String, under questionID: ChatMessage.ID) {
         guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return }
         var lineIndex = messages.index(after: index)
-        if lineIndex < messages.endIndex, messages[lineIndex].isAnswer {
+        if lineIndex < messages.endIndex, messages[lineIndex].author == .umi, messages[lineIndex].madeFiles == nil {
             lineIndex = messages.index(after: lineIndex)
         }
         let message = ChatMessage(
