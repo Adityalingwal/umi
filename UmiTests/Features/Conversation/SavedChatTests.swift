@@ -5,7 +5,7 @@ import Testing
 struct SavedChatTests {
     @Test func theSavedChatComesBackInOrderAfterAReloadAndClearChatEmptiesIt() async throws {
         let folder = URL.temporaryDirectory.appending(path: "umi-saved-chat-\(UUID().uuidString)")
-        let first = Conversation(file: ChatFile(folder: folder))
+        let first = Conversation(store: ChatStore(folder: folder))
         await first.load()
         let spoken = first.addQuestion("Which key opens the lid?", way: .spoken)
         first.writeAnswer("The blue one.", to: spoken)
@@ -15,7 +15,7 @@ struct SavedChatTests {
         first.endAnswer(to: typed)
         await first.saved()
 
-        let second = Conversation(file: ChatFile(folder: folder))
+        let second = Conversation(store: ChatStore(folder: folder))
         await second.load()
 
         #expect(second.messages.map(\.text) == [
@@ -26,7 +26,7 @@ struct SavedChatTests {
 
         second.clear()
         await second.saved()
-        let third = Conversation(file: ChatFile(folder: folder))
+        let third = Conversation(store: ChatStore(folder: folder))
         await third.load()
 
         #expect(third.messages.isEmpty)

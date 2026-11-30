@@ -1,0 +1,116 @@
+import Foundation
+import GRDB
+
+// How a chat's messages and the things attached to them are written to and read from their rows.
+nonisolated enum ChatRows {
+    // A chat with no message is not kept. Each save writes the chat's messages again, in one transaction, under
+    // the ids they already have.
+    static func replace(_ messages: [ChatMessage], ofChat chatID: UUID, in database: Database) throws {
+        let chat = chatID.uuidString
+        guard let first = messages.first else {
+            try database.execute(sql: "DELETE FROM chat WHERE id = ?", arguments: [chat])
+            return
+        }
+        try database.execute(
+            sql: "INSERT INTO chat (id, created) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
+            arguments: [chat, first.time]
+        )
+        try database.execute(sql: "DELETE FROM message WHERE chatID = ?", arguments: [chat])
+        for (position, message) in messages.enumerated() {
+            try insert(message, position: position, chat: chat, database: database)
+        }
+    }
+
+    static func deleteChat(_ chatID: UUID, in database: Database) throws {
+        try database.execute(sql: "DELETE FROM chat WHERE id = ?", arguments: [chatID.uuidString])
+    }
+
+    // The newest chat; there is one chat for now.
+    static func newestChat(in database: Database) throws -> (id: UUID, messages: [ChatMessage])? {
+        guard let text = try String.fetchOne(database, sql: "SELECT id FROM chat ORDER BY created DESC LIMIT 1"),
+              let id = UUID(uuidString: text) else { return nil }
+        return (id, try messages(ofChat: text, in: database))
+    }
+
+    private static func insert(_ message: ChatMessage, position: Int, chat: String, database: Database) throws {
+        try database.cachedStatement(sql: """
+            INSERT INTO message (id, chatID, position, author, text, time, way, jobID)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """).execute(arguments: [
+                message.id.uuidString, chat, position, message.author.rawValue, message.text, message.time,
+                message.way.rawValue, message.madeFiles?.jobID.uuidString
+            ])
+        let id = message.id.uuidString
+        for (index, file) in message.files.enumerated() {
+            try database.cachedStatement(sql: """
+                INSERT INTO sentFile (id, messageID, position, name, place) VALUES (?, ?, ?, ?, ?)
+                """).execute(arguments: [file.id.uuidString, id, index, file.name, file.place?.path])
+        }
+        for (index, source) in message.sources.enumerated() {
+            try database.cachedStatement(sql: """
+                INSERT INTO answerSource (id, messageID, position, address, siteName) VALUES (?, ?, ?, ?, ?)
+                """).execute(arguments: [
+                    source.id.uuidString, id, index, source.address.absoluteString, source.siteName
+                ])
+        }
+        for (index, file) in (message.madeFiles?.files ?? []).enumerated() {
+            try database.cachedStatement(sql: """
+                INSERT INTO madeFile (id, messageID, position, name) VALUES (?, ?, ?, ?)
+                """).execute(arguments: [file.id.uuidString, id, index, file.name])
+        }
+    }
+
+    // A row with a value this build does not know is left out, as is anything attached to it.
+    private static func messages(ofChat chat: String, in database: Database) throws -> [ChatMessage] {
+        let files = try attachments("sentFile", ofChat: chat, database: database) { row in
+            UUID(uuidString: row["id"]).map { id in
+                SentFile(id: id, name: row["name"], place: (row["place"] as String?).map { URL(filePath: $0) })
+            }
+        }
+        let sources = try attachments("answerSource", ofChat: chat, database: database) { row in
+            UUID(uuidString: row["id"]).flatMap { id in
+                AnswerSource(id: id, address: row["address"], siteName: row["siteName"])
+            }
+        }
+        let madeFiles = try attachments("madeFile", ofChat: chat, database: database) { row in
+            UUID(uuidString: row["id"]).map { MadeFiles.File(id: $0, name: row["name"]) }
+        }
+        let rows = try Row.fetchAll(database, sql: """
+            SELECT id, author, text, time, way, jobID FROM message WHERE chatID = ? ORDER BY position
+            """, arguments: [chat])
+        return rows.compactMap { row in
+            let key: String = row["id"]
+            let job: String? = row["jobID"]
+            let jobID = job.flatMap(UUID.init(uuidString:))
+            guard let id = UUID(uuidString: key),
+                  let author = ChatMessage.Author(rawValue: row["author"]),
+                  let way = ChatMessage.Way(rawValue: row["way"]),
+                  (job == nil) == (jobID == nil) else { return nil }
+            return ChatMessage(
+                id: id, author: author, text: row["text"], time: row["time"], way: way, isFailureLine: false,
+                files: files[key] ?? [],
+                madeFiles: jobID.map { MadeFiles(jobID: $0, files: madeFiles[key] ?? []) },
+                sources: sources[key] ?? []
+            )
+        }
+    }
+
+    // The things of one kind attached to a chat's messages, by message id, in their order.
+    private static func attachments<Thing>(
+        _ table: String,
+        ofChat chat: String,
+        database: Database,
+        thing: (Row) -> Thing?
+    ) throws -> [String: [Thing]] {
+        let rows = try Row.fetchAll(database, sql: """
+            SELECT \(table).* FROM \(table) JOIN message ON message.id = \(table).messageID
+            WHERE message.chatID = ? ORDER BY \(table).messageID, \(table).position
+            """, arguments: [chat])
+        var things: [String: [Thing]] = [:]
+        for row in rows {
+            guard let found = thing(row) else { continue }
+            things[row["messageID"], default: []].append(found)
+        }
+        return things
+    }
+}

@@ -8,7 +8,9 @@ final class Conversation {
 
     private(set) var messages: [ChatMessage] = []
     private(set) var waitingFiles: [WaitingFile] = []
-    @ObservationIgnored private let file: ChatFile
+    @ObservationIgnored private let store: ChatStore
+    @ObservationIgnored private var database: ChatDatabase?
+    @ObservationIgnored private var chatID = UUID()
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var hasUnwrittenAnswer = false
     // A question's files until its answer is kept, so a question that gets no answer can give them back.
@@ -18,8 +20,8 @@ final class Conversation {
         category: "Conversation"
     )
 
-    init(file: ChatFile) {
-        self.file = file
+    init(store: ChatStore) {
+        self.store = store
     }
 
     var exchanges: [Exchange] {
@@ -32,20 +34,14 @@ final class Conversation {
         return Array(pairs.suffix(Self.exchangesForBrain))
     }
 
-    // Runs once, before any question is taken, so no save can replace the file before it is read.
+    // Runs once, before any question is taken, so no save can replace the chat before it is read.
     func load() async {
-        switch await file.read() {
-        case .noFile:
-            logger.notice("There is no saved chat yet")
-        case .messages(let saved):
-            messages = saved
-            logger.notice("The saved chat was read: \(saved.count, privacy: .public) messages")
-        case .setAside:
-            logger.error("The saved chat could not be read: it was set aside as chat-unreadable.json")
-            logger.notice("The chat starts empty")
-        case .unreadable:
-            logger.error("The saved chat could not be read nor set aside: the chat starts empty")
-        }
+        let opening = await store.open()
+        database = opening.database
+        ChatStoreLog(logger: logger).opened(opening)
+        guard let saved = opening.chat else { return }
+        chatID = saved.id
+        messages = saved.messages
     }
 
     func addWaitingFiles(_ sources: [WaitingFile.Source]) {
@@ -142,9 +138,11 @@ final class Conversation {
             return false
         }
         save()
-        let characters = messages[answerIndex].text.count
+        let answer = messages[answerIndex]
         let kept = messages.count
-        logger.notice("Kept an exchange: \(characters, privacy: .public) answer characters")
+        logger.notice("Kept an exchange: question \(questionID, privacy: .public)")
+        logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
+        logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
         logger.notice("The chat holds \(kept, privacy: .public) messages")
         return true
     }
@@ -158,7 +156,8 @@ final class Conversation {
         )
         messages.append(line)
         save()
-        logger.notice("A job's line was added to the chat with \(madeFiles.names.count, privacy: .public) files")
+        logger.notice("A job's line was added to the chat: \(line.id, privacy: .public)")
+        logger.notice("The job's line has \(madeFiles.files.count, privacy: .public) files")
     }
 
     private func giveBack(_ files: [WaitingFile]) {
@@ -172,14 +171,17 @@ final class Conversation {
         waitingFiles.removeAll()
         unansweredFiles.removeAll()
         hasUnwrittenAnswer = false
+        let cleared = chatID
+        chatID = UUID()
         let previous = saving
-        saving = Task { [file, logger] in
+        saving = Task { [store, database, logger] in
             await previous?.value
             do {
-                try await file.clear()
-                logger.notice("The saved chat was emptied, and no set-aside file is left")
+                try await database?.delete(chat: cleared)
+                try await store.removeLeftovers()
+                logger.notice("The saved chat was deleted, and no set-aside file is left")
             } catch {
-                logger.error("The saved chat could not be emptied: \(Self.code(of: error), privacy: .public)")
+                logger.error("The saved chat could not be deleted: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
         }
         logger.notice("The chat was cleared")
@@ -189,7 +191,8 @@ final class Conversation {
         await saving?.value
     }
 
-    // At quit an answer may still be written or read aloud; it is kept as far as the chat shows it.
+    // At Quit an answer may still be written or read aloud; it is kept as far as the chat shows it. A process ended
+    // by a signal never comes here, so its running answer is not kept.
     func saveAnswerBeforeQuit() async {
         if hasUnwrittenAnswer {
             save()
@@ -198,24 +201,20 @@ final class Conversation {
         await saving?.value
     }
 
-    // Failure lines are for this run only; they are never written.
+    // Failure lines are for this run only; they are never written. With no database, the chat lives for this run.
     private func save() {
         let kept = messages.filter { !$0.isFailureLine }
         hasUnwrittenAnswer = false
+        guard let database else { return }
+        let chat = chatID
         let previous = saving
-        saving = Task { [file, logger] in
+        saving = Task { [logger] in
             await previous?.value
             do {
-                try await file.write(kept)
+                try await database.write(kept, chat: chat)
             } catch {
-                logger.error("The chat could not be saved: \(Self.code(of: error), privacy: .public)")
+                logger.error("The chat could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
         }
-    }
-
-    // Only the error's domain and code: its description can hold a path or the file's text.
-    private nonisolated static func code(of error: any Error) -> String {
-        let error = error as NSError
-        return "\(error.domain) \(error.code)"
     }
 }

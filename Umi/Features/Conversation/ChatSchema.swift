@@ -1,0 +1,64 @@
+import Foundation
+import GRDB
+
+// The tables of the chats store, made and changed by migrations that each run once per database file.
+nonisolated enum ChatSchema {
+    private static let oldChatImport = "importOldChat"
+
+    // The old chat is taken in by a migration, so it is written once, in the same transaction that records it.
+    static func migrator(oldChat: OldChatFile.Reading) -> DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("createChats", migrate: createTables)
+        migrator.registerMigration(oldChatImport) { database in
+            guard case .messages(let messages) = oldChat else { return }
+            try ChatRows.replace(messages, ofChat: UUID(), in: database)
+        }
+        return migrator
+    }
+
+    static func isOldChatTakenIn(_ database: Database) throws -> Bool {
+        try DatabaseMigrator().appliedIdentifiers(database).contains(oldChatImport)
+    }
+
+    private static func createTables(_ database: Database) throws {
+        try database.create(table: "chat") { table in
+            table.primaryKey("id", .text)
+            table.column("created", .datetime).notNull()
+        }
+        try database.create(table: "message") { table in
+            table.primaryKey("id", .text)
+            table.column("chatID", .text).notNull().indexed().references("chat", onDelete: .cascade)
+            table.column("position", .integer).notNull()
+            table.column("author", .text).notNull()
+            table.column("text", .text).notNull()
+            table.column("time", .datetime).notNull()
+            table.column("way", .text).notNull()
+            // Set only on Umi's line about a job's end.
+            table.column("jobID", .text)
+        }
+        try createAttachmentTable("sentFile", database: database) { table in
+            table.column("name", .text).notNull()
+            table.column("place", .text)
+        }
+        try createAttachmentTable("answerSource", database: database) { table in
+            table.column("address", .text).notNull()
+            table.column("siteName", .text).notNull()
+        }
+        try createAttachmentTable("madeFile", database: database) { table in
+            table.column("name", .text).notNull()
+        }
+    }
+
+    private static func createAttachmentTable(
+        _ name: String,
+        database: Database,
+        columns: (TableDefinition) -> Void
+    ) throws {
+        try database.create(table: name) { table in
+            table.primaryKey("id", .text)
+            table.column("messageID", .text).notNull().indexed().references("message", onDelete: .cascade)
+            table.column("position", .integer).notNull()
+            columns(table)
+        }
+    }
+}
