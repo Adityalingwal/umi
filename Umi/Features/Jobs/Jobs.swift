@@ -207,7 +207,6 @@ final class Jobs {
             read(JobStreamEvent(line: line), of: process, jobID: jobID, ending: &ending)
         }
         guard !Task.isCancelled else { return }
-        folderWatch.stop()
         logger.notice("The job's output ended")
         // The report is written before the result, so it is there once the output has ended.
         let files = await runner.listedFiles(jobID: jobID)
@@ -218,8 +217,11 @@ final class Jobs {
         }
         end(jobID, as: .failed(ending.failure ?? .endedEarly))
         setFiles(files, jobID: jobID)
+        // A stopped job may still be ending after a newer job started; the process and the watch are then the newer
+        // job's.
         if self.process === process {
             self.process = nil
+            folderWatch.stop()
         }
         if let job = job(jobID) {
             settledContinuation.yield(job)
