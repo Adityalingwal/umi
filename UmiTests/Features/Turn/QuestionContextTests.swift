@@ -58,6 +58,13 @@ struct QuestionContextTests {
 
         #expect(contextAgainInA.previousChatExchanges.isEmpty)
         #expect(contextAgainInB.previousChatExchanges.isEmpty)
+
+        conversation.writeAnswer("The third pier opens at noon.", to: againInA)
+        conversation.endAnswer(to: againInA)
+        let laterInC = conversation.addQuestion("And when does it close?", way: .typed, inChat: inC.chatID)
+        let contextLaterInC = QuestionContext(for: laterInC, conversation: conversation, files: files, jobs: [job])
+
+        #expect(contextLaterInC.previousChatExchanges.map(\.question) == ["Which pier opens first?"])
         await conversation.saved()
         try FileManager.default.removeItem(at: folder)
     }

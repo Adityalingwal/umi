@@ -8,11 +8,16 @@ struct ChatGap {
     static let usualLength: TimeInterval = 30 * 60
     private static let carriedCount = 3
 
+    // The chat a new chat started after, and when.
+    private struct Link {
+        let previousChat: UUID
+        let startedAt: Date
+    }
+
     let length: TimeInterval
     private let logger: Logger
     private var activeAt: [UUID: Date] = [:]
-    // Each chat this rule started, with the chat it started after.
-    private var previousChats: [UUID: UUID] = [:]
+    private var links: [UUID: Link] = [:]
 
     init(length: TimeInterval, logger: Logger) {
         self.length = length
@@ -54,26 +59,28 @@ struct ChatGap {
     }
 
     mutating func started(_ chatID: UUID, after previousChat: UUID) {
-        previousChats[chatID] = previousChat
+        links[chatID] = Link(previousChat: previousChat, startedAt: .now)
         #if DEBUG
         logger.notice("The new chat \(chatID, privacy: .public) started after \(previousChat, privacy: .public)")
         #endif
         logger.notice("A spoken question after the gap started a new chat, which is current")
     }
 
-    // Read from the previous chat when asked for, so a chat no longer kept carries nothing.
+    // Read from the previous chat when asked for, so a chat no longer kept carries nothing; only what was asked there
+    // before the new chat started.
     func carriedExchanges(
         into chatID: UUID,
         ownCount: Int,
         messagesOf messages: (UUID) -> [ChatMessage]?
     ) -> [Exchange] {
-        guard ownCount < Self.carriedCount, let previousChat = previousChats[chatID],
-              let previous = messages(previousChat) else { return [] }
-        return Array(Exchange.latest(in: previous).suffix(Self.carriedCount))
+        guard ownCount < Self.carriedCount, let link = links[chatID],
+              let previous = messages(link.previousChat) else { return [] }
+        let beforeStart = previous.prefix { !($0.author == .user && $0.time >= link.startedAt) }
+        return Array(Exchange.latest(in: Array(beforeStart)).suffix(Self.carriedCount))
     }
 
     mutating func clear() {
         activeAt.removeAll()
-        previousChats.removeAll()
+        links.removeAll()
     }
 }
