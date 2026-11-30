@@ -18,11 +18,7 @@ final class Turn {
     private let files = GivenFiles()
     private let frontWindow = FrontWindowReader()
     private lazy var reading = BrainReading(
-        brain: brain,
-        conversation: conversation,
-        board: board,
-        follower: follower,
-        files: files
+        brain: brain, conversation: conversation, board: board, follower: follower, files: files
     ) { [weak self] error, voice, question in
         self?.stop(because: error, voice: voice, showingUnder: question.failureShownUnder)
     }
@@ -80,13 +76,14 @@ final class Turn {
         logger.notice("Esc: the question stopped")
     }
 
-    func ask(typed text: String, readsAloud: Bool) {
+    func ask(typed text: String, readsAloud: Bool, inChat sentChat: UUID) {
+        guard let chatID = conversation.chatForTypedQuestion(sentIn: sentChat) else { return }
         cancel()
         guard let underPointer = PointerScreen.current() else {
             logger.error("No screen is under the pointer")
             return
         }
-        let (placed, taken) = conversation.addQuestionWithWaitingFiles(text, way: .typed, takingFiles: screen.isAllowed)
+        let (placed, taken) = conversation.addTypedQuestion(text, inChat: chatID, takingFiles: screen.isAllowed)
         let question = AskedQuestion(place: placed, way: .typed, mark: nil, files: taken, frontDocument: nil)
         logger.notice("A typed question came: \(text.count, privacy: .public) characters")
         let speaking = speaker.typedAnswer(readsAloud: readsAloud)

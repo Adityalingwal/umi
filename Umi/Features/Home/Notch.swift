@@ -205,14 +205,14 @@ final class Notch {
         hold()
     }
 
-    func send(from place: AskPlace) {
+    func send(from place: AskPlace, inChat chatID: UUID) {
         let question = question
         guard !question.isEmpty else { return }
         if place == .panel {
             hold()
         }
         draft = ""
-        questionContinuation.yield(SentQuestion(text: question, readsAloud: readsAloud))
+        questionContinuation.yield(SentQuestion(text: question, readsAloud: readsAloud, chatID: chatID))
         logger.notice("A typed question was sent")
     }
 

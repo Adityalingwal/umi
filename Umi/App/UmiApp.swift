@@ -200,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 group.addTask {
                     for await question in questions.typed {
-                        await turn.ask(typed: question.text, readsAloud: question.readsAloud)
+                        await turn.ask(typed: question.text, readsAloud: question.readsAloud, inChat: question.chatID)
                     }
                 }
                 group.addTask {

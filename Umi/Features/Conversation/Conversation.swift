@@ -10,9 +10,7 @@ final class Conversation {
     @ObservationIgnored private let chatOpeningContinuation: AsyncStream<Void>.Continuation
     @ObservationIgnored private let shelf: ChatShelf
     @ObservationIgnored private var chatsWithUnwrittenAnswers: Set<UUID> = []
-    // A spoken question starts at key-down, so its chat is fixed then; its words come later. A new hold replaces it,
-    // and a new hold first stops the question before it.
-    @ObservationIgnored private var spokenQuestionChat: UUID?
+    @ObservationIgnored private var questionChats = QuestionChats()
     // A question's files until its answer is kept, so a question that gets no answer can give them back.
     @ObservationIgnored private var unansweredFiles: [ChatMessage.ID: [WaitingFile]] = [:]
     @ObservationIgnored private let logger = Logger(
@@ -46,6 +44,7 @@ final class Conversation {
             shelf.recordCurrent(currentChatID)
             return
         }
+        questionChats.loaded(replacing: currentChatID)
         currentChatID = current.id
     }
 
@@ -79,11 +78,29 @@ final class Conversation {
     }
 
     func spokenQuestionStarted() {
-        spokenQuestionChat = currentChatID
+        questionChats.spokenQuestionStarted(in: currentChatID)
     }
 
     func addSpokenQuestion(_ text: String) -> (place: QuestionPlace, files: [WaitingFile]) {
-        addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true, inChat: spokenQuestionChat)
+        addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true, inChat: questionChats.spokenQuestionChat)
+    }
+
+    // Nil when Clear chat deleted the chat the question was sent in before the turn took it.
+    func chatForTypedQuestion(sentIn sentChat: UUID) -> UUID? {
+        let chatID = questionChats.typedQuestionChat(sentIn: sentChat, current: currentChatID)
+        guard shelf.messages(of: chatID) != nil else {
+            logger.notice("A typed question's chat was cleared before it was asked, so it was not asked")
+            return nil
+        }
+        return chatID
+    }
+
+    func addTypedQuestion(
+        _ text: String,
+        inChat chatID: UUID,
+        takingFiles: Bool
+    ) -> (place: QuestionPlace, files: [WaitingFile]) {
+        addQuestionWithWaitingFiles(text, way: .typed, takingFiles: takingFiles, inChat: chatID)
     }
 
     // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting. Each
@@ -225,7 +242,7 @@ final class Conversation {
         waitingFiles.removeAll()
         unansweredFiles.removeAll()
         chatsWithUnwrittenAnswers.removeAll()
-        spokenQuestionChat = nil
+        questionChats.cleared()
         let chatID = UUID()
         currentChatID = chatID
         shelf.deleteAll(makingCurrent: chatID)
