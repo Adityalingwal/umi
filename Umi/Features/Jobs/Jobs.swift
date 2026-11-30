@@ -53,11 +53,9 @@ final class Jobs {
         await savedJobs.written()
     }
 
-    func start(_ request: JobRequest) async -> JobStart {
-        let name = request.name.count
-        let task = request.task.count
-        logger.notice("A job was asked for: a name of \(name, privacy: .public) characters")
-        logger.notice("The job's task has \(task, privacy: .public) characters")
+    // The job gets a copy of only the files its request names, out of the files the question was asked with.
+    func start(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
+        log.asked(request, offeredCount: offered.count)
         guard !isWorking, !isStarting else {
             logger.notice("No job started: a job is running")
             return .refused(.jobRunning)
@@ -65,14 +63,13 @@ final class Jobs {
         isStarting = true
         defer { isStarting = false }
         if let refusal = await runner.refusal() {
-            logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
-            return .refused(refusal)
+            return refused(refusal)
         }
         guard !Task.isCancelled else {
             logger.notice("No job started: the question was stopped")
             return .cancelled
         }
-        return await launch(request)
+        return await launch(request, offering: offered)
     }
 
     // The job ends at once: its card says it was stopped and the notch is plain, with no banner and no spoken line.
@@ -142,15 +139,15 @@ final class Jobs {
         logger.notice("Umi quits: the job's process \(processID, privacy: .public) was ended")
     }
 
-    private func launch(_ request: JobRequest) async -> JobStart {
+    private func launch(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
         let id = UUID()
-        let launch: JobLaunch
-        do {
-            launch = try await runner.launch(jobID: id)
-        } catch {
-            logger.error("No job started: its folder could not be made (\((error as NSError).code, privacy: .public))")
-            return .refused(.couldNotStart)
+        let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
+        switch await runner.prepare(jobID: id, copying: request.fileNames, from: offered) {
+        case .success(let folder): prepared = folder
+        case .failure(let refusal): return refused(refusal)
         }
+        let launch = prepared.launch
+        let task = JobInstructions.taskNaming(prepared.copies, after: request.task)
         guard !Task.isCancelled else {
             logger.notice("No job started: the question was stopped while its folder was made")
             await removeFolder(jobID: id)
@@ -168,22 +165,28 @@ final class Jobs {
         log.started(launch, process: process, jobID: id)
         let lines: AsyncStream<String>
         do {
-            lines = try await process.send(task: request.task)
+            lines = try await process.send(task: task)
         } catch {
             process.stop()
             if self.process === process {
                 self.process = nil
             }
             logger.error("No job started: the task could not be sent (\((error as NSError).code, privacy: .public))")
+            await removeFolder(jobID: id)
             return .refused(.couldNotStart)
         }
-        all.insert(Job(id: id, name: request.name, task: request.task, startedAt: .now), at: 0)
+        all.insert(Job(id: id, name: request.name, task: task, startedAt: .now), at: 0)
         hasStartedAJob = true
         savedJobs.save(all[0])
         following = Task { [weak self] in
             await self?.follow(lines, of: process, jobID: id)
         }
         return .started(request)
+    }
+
+    private func refused(_ refusal: JobStart.Refusal) -> JobStart {
+        logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
+        return .refused(refusal)
     }
 
     private func removeFolder(jobID: UUID) async {

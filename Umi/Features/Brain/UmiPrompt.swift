@@ -189,7 +189,8 @@ nonisolated enum UmiPrompt {
         Background jobs. Umi can run one bigger task at a time as a background job, \
         on Claude, while the user goes on using the Mac and Umi. \
         A job can search the web, read web pages and write a report in a folder of its own. \
-        It cannot see the screen or this conversation, read or change the user's files, or run commands. \
+        It cannot see the screen or this conversation, change the user's files, or run commands, \
+        and of the user's files it reads only a copy of the files the user gave that its task is about. \
         A request is big when you cannot answer it in one spoken answer from the screen, \
         the conversation and what you know: it needs fresh looking-up on the web, \
         or a written result such as a report, a comparison or a table. \
@@ -214,6 +215,13 @@ nonisolated enum UmiPrompt {
         Write the name, the sentence and the task in the user's language. \
         Never write a double quote inside the name or the sentence, and never write a tag inside the task. \
         Umi takes the tag out, so it is never spoken or shown.
+        When the job is about a file the user gave, add to the tag file="File name" for each such file, \
+        with its name exactly as it came, like <job name="Name" say="Sentence" file="Notes.pdf">Task</job>; \
+        Umi then puts a copy of only those files in the job's folder and names them in the task. \
+        Never name a file the job is not about. \
+        When the user gave several files and it is not plain which one the job is about, \
+        give a spoken answer that only asks, in one short sentence, which file is meant, and write no tag; \
+        start the job only once the user has said which.
         When the background job is running, never write a job tag: \
         to a new big request, say in one short sentence that a job is running \
         and the user can ask again when it is done.

@@ -12,6 +12,7 @@ struct AnswerReader {
     private let picture: ScreenPicture
     private let board: Board
     private let jobs: Jobs
+    private let filesForJob: [JobUserFile]
     private let written: (String) -> Void
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
@@ -40,6 +41,7 @@ struct AnswerReader {
         picture: ScreenPicture,
         board: Board,
         jobs: Jobs,
+        filesForJob: [JobUserFile],
         written: @escaping (String) -> Void
     ) {
         self.voice = voice
@@ -47,6 +49,7 @@ struct AnswerReader {
         self.picture = picture
         self.board = board
         self.jobs = jobs
+        self.filesForJob = filesForJob
         self.written = written
     }
 
@@ -132,7 +135,7 @@ struct AnswerReader {
     private func line(after ask: JobAsk) async -> String? {
         switch ask {
         case .start(let request):
-            return await jobs.start(request).line
+            return await jobs.start(request, offering: filesForJob).line
         case .stop:
             logger.notice("The answer asks to stop the job")
             return ask.line(after: jobs.stop() ? .done : .noJobRunning)

@@ -49,7 +49,8 @@ struct BrainReading {
             return
         }
         files.use(reading, for: question.id)
-        let givenFiles = files.files(for: question.id, hasAnswer: conversation.hasAnswer)
+        let given = files.files(for: question.id, hasAnswer: conversation.hasAnswer)
+        let givenFiles = given.map(\.file)
         let brainQuestion = BrainQuestion(
             text: text,
             screenJPEG: screen.jpegData,
@@ -66,8 +67,8 @@ struct BrainReading {
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
         files.logSent(givenFiles)
-        let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.files.isEmpty ?? true))
-        let start = AnswerStart(picture: screen, line: line)
+        let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.given.isEmpty ?? true))
+        let start = AnswerStart(picture: screen, line: line, filesForJob: given.map(\.forJob))
         if let line {
             voice.speak(line)
         }
@@ -94,7 +95,12 @@ struct BrainReading {
     ) async {
         let conversation = conversation
         var reader = AnswerReader(
-            voice: voice, pointing: pointing, picture: start.picture, board: board, jobs: jobs
+            voice: voice,
+            pointing: pointing,
+            picture: start.picture,
+            board: board,
+            jobs: jobs,
+            filesForJob: start.filesForJob
         ) { text in
             conversation.writeAnswer(start.shown(text), to: question.id)
         }
@@ -115,6 +121,8 @@ private struct AnswerStart {
     let picture: ScreenPicture
     // Umi's own line about a file it cannot read, said before the brain's answer and kept in front of it.
     let line: String?
+    // The files the question is asked with, so a job its answer starts can get a copy of those it names.
+    let filesForJob: [JobUserFile]
 
     func shown(_ answer: String) -> String {
         guard let line else { return answer }

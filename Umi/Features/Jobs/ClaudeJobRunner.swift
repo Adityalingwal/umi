@@ -36,7 +36,7 @@ struct ClaudeJobRunner {
         }
     }
 
-    func launch(jobID: UUID) async throws -> JobLaunch {
+    private func launch(jobID: UUID) async throws -> JobLaunch {
         guard let executableURL = executable.locate(environment: environment) else {
             throw BrainError.notInstalled(.claude)
         }
@@ -48,6 +48,40 @@ struct ClaudeJobRunner {
             jobID: jobID,
             appEnvironment: environment
         )
+    }
+
+    // The job's folder, with a copy of each of the user's files its request names, made before the job starts.
+    // A name that is not one of the offered files makes no folder; a folder whose copies failed is removed again.
+    func prepare(
+        jobID: UUID,
+        copying names: [String],
+        from offered: [JobUserFile]
+    ) async -> Result<(launch: JobLaunch, copies: [JobFileCopies.Copy]), JobStart.Refusal> {
+        let files: [JobUserFile]
+        switch JobFileCopies.chosen(names, from: offered) {
+        case .success(let chosen): files = chosen
+        case .failure(let refusal): return .failure(refusal)
+        }
+        let launch: JobLaunch
+        do {
+            launch = try await self.launch(jobID: jobID)
+        } catch {
+            logger.error("No job started: its folder could not be made (\((error as NSError).code, privacy: .public))")
+            return .failure(.couldNotStart)
+        }
+        do {
+            let copies = try await JobFileCopies.copy(files, into: launch.workFolder)
+            logger.notice("The job's folder holds copies of \(copies.count, privacy: .public) of the user's files")
+            return .success((launch, copies))
+        } catch {
+            logger.error("No job started: a file could not be copied (\((error as NSError).code, privacy: .public))")
+            do {
+                try await removeFolder(jobID: jobID)
+            } catch {
+                logger.error("The unused job folder could not be removed: \((error as NSError).code, privacy: .public)")
+            }
+            return .failure(.fileNotCopied)
+        }
     }
 
     func workFolder(jobID: UUID) -> URL {
