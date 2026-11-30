@@ -22,6 +22,9 @@ struct ChatBubble: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     bubble(background: Self.answerColor, text: .white)
+                    if let madeFiles = message.madeFiles, !madeFiles.names.isEmpty {
+                        MadeFileChips(madeFiles: madeFiles)
+                    }
                     CopyButton(text: message.text)
                 }
                 Spacer(minLength: Self.roomBeside)
@@ -58,5 +61,19 @@ private struct QuestionWithFiles: View {
         }
         .padding(8)
         .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+// One chip per file the job made, in the order its card lists them.
+private struct MadeFileChips: View {
+    let madeFiles: MadeFiles
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(madeFiles.names, id: \.self) { name in
+                MadeFileChip(name: name, jobID: madeFiles.jobID)
+            }
+        }
+        .padding(.top, 3)
     }
 }

@@ -26,7 +26,7 @@ final class Conversation {
         let pairs = messages.indices.dropFirst().compactMap { index -> Exchange? in
             let question = messages[index - 1]
             let answer = messages[index]
-            guard question.author == .user, answer.author == .umi, !answer.isFailureLine else { return nil }
+            guard question.author == .user, answer.isAnswer else { return nil }
             return Exchange(question: question.text, answer: answer.text)
         }
         return Array(pairs.suffix(Self.exchangesForBrain))
@@ -87,7 +87,7 @@ final class Conversation {
         let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !answer.isEmpty, let index = messages.firstIndex(where: { $0.id == questionID }) else { return }
         let answerIndex = messages.index(after: index)
-        if answerIndex < messages.endIndex, messages[answerIndex].author == .umi, !messages[answerIndex].isFailureLine {
+        if answerIndex < messages.endIndex, messages[answerIndex].isAnswer {
             guard messages[answerIndex].text != answer else { return }
             messages[answerIndex].text = answer
             hasUnwrittenAnswer = true
@@ -104,7 +104,7 @@ final class Conversation {
     func addFailureLine(_ line: String, under questionID: ChatMessage.ID) {
         guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return }
         var lineIndex = messages.index(after: index)
-        if lineIndex < messages.endIndex, messages[lineIndex].author == .umi {
+        if lineIndex < messages.endIndex, messages[lineIndex].author == .umi, messages[lineIndex].madeFiles == nil {
             lineIndex = messages.index(after: lineIndex)
         }
         let message = ChatMessage(
@@ -118,8 +118,7 @@ final class Conversation {
     func hasAnswer(to questionID: ChatMessage.ID) -> Bool {
         guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return false }
         let answerIndex = messages.index(after: index)
-        return answerIndex < messages.endIndex && messages[answerIndex].author == .umi
-            && !messages[answerIndex].isFailureLine
+        return answerIndex < messages.endIndex && messages[answerIndex].isAnswer
     }
 
     // True when the question got an answer and is kept; otherwise its files wait again for the next question.
@@ -128,7 +127,8 @@ final class Conversation {
         let files = unansweredFiles.removeValue(forKey: questionID) ?? []
         guard let index = messages.firstIndex(where: { $0.id == questionID }) else { return false }
         let answerIndex = messages.index(after: index)
-        guard answerIndex < messages.endIndex, messages[answerIndex].author == .umi else {
+        guard answerIndex < messages.endIndex, messages[answerIndex].author == .umi,
+              messages[answerIndex].madeFiles == nil else {
             messages.remove(at: index)
             save()
             logger.notice("No answer text arrived, so the exchange was not kept")
@@ -145,6 +145,18 @@ final class Conversation {
         logger.notice("Kept an exchange: \(characters, privacy: .public) answer characters")
         logger.notice("The chat holds \(kept, privacy: .public) messages")
         return true
+    }
+
+    // A job's line is added when the job's output is over, after whatever the chat holds then; a question still
+    // being answered gets its answer right under it, above this line.
+    func addJobLine(_ text: String, madeFiles: MadeFiles) {
+        let line = ChatMessage(
+            id: UUID(), author: .umi, text: text, time: .now, way: .spoken, isFailureLine: false, files: [],
+            madeFiles: madeFiles
+        )
+        messages.append(line)
+        save()
+        logger.notice("A job's line was added to the chat with \(madeFiles.names.count, privacy: .public) files")
     }
 
     private func giveBack(_ files: [WaitingFile]) {

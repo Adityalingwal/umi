@@ -17,9 +17,15 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     var messages: [String] = []
     var state = State.working
     var files: [JobFile] = []
+    // The copies of the user's files the job was given, so they are not counted among the files it made.
+    var copiedFileNames: [String] = []
 
     var isWorking: Bool {
         state == .working
+    }
+
+    var madeFiles: [JobFile] {
+        files.filter { !copiedFileNames.contains($0.name) }
     }
 
     var doneCount: Int {

@@ -16,7 +16,7 @@ struct JobSection: View {
                     .opacity(job.isWorking ? 1 : 0)
                     .accessibilityHidden(!job.isWorking)
                 JobCard(job: job, showReport: showReport, open: { file in
-                    Task { await jobs.open(file, of: job.id) }
+                    Task { await jobs.open(fileNamed: file.name, of: job.id) }
                 }, stop: {
                     jobs.stop(job.id)
                 })

@@ -27,6 +27,21 @@ struct JobLog {
         logger.notice("The job's environment holds a key, server or provider: \(hasOverride, privacy: .public)")
     }
 
+    // The refusal is a fixed reason, never the user's words; it is given back as the start's outcome.
+    func notStarted(_ refusal: JobStart.Refusal) -> JobStart {
+        logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
+        return .refused(refusal)
+    }
+
+    func stopped(_ process: JobProcess) {
+        logger.notice("The job was stopped: its process \(process.processID, privacy: .public) was ended")
+        logger.notice("The job's process group was signalled: \(process.hasOwnProcessGroup, privacy: .public)")
+    }
+
+    func stoppedAtQuit(_ process: JobProcess) {
+        logger.notice("Umi quits: the job's process \(process.processID, privacy: .public) was ended")
+    }
+
     // Only counts and record file names: a record's text is the user's task and the job's result.
     func read(_ reading: JobRecords.Reading, quitCount: Int) {
         let count = reading.jobs.count

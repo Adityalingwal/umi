@@ -19,4 +19,10 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     let way: Way
     let isFailureLine: Bool
     let files: [SentFile]
+    // Set only on Umi's line about a job's end, which answers no question.
+    var madeFiles: MadeFiles?
+
+    var isAnswer: Bool {
+        author == .umi && !isFailureLine && madeFiles == nil
+    }
 }

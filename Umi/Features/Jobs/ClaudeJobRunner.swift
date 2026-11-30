@@ -75,11 +75,7 @@ struct ClaudeJobRunner {
             return .success((launch, copies))
         } catch {
             logger.error("No job started: a file could not be copied (\((error as NSError).code, privacy: .public))")
-            do {
-                try await removeFolder(jobID: jobID)
-            } catch {
-                logger.error("The unused job folder could not be removed: \((error as NSError).code, privacy: .public)")
-            }
+            await removeUnusedFolder(jobID: jobID)
             return .failure(.fileNotCopied)
         }
     }
@@ -89,14 +85,18 @@ struct ClaudeJobRunner {
     }
 
     // A job stopped before its process ran leaves no empty folder behind.
-    func removeFolder(jobID: UUID) async throws {
-        try await Self.remove(jobsFolder.appending(path: jobID.uuidString))
+    func removeUnusedFolder(jobID: UUID) async {
+        do {
+            try await Self.remove(jobsFolder.appending(path: jobID.uuidString))
+        } catch {
+            logger.error("The unused job folder could not be removed: \((error as NSError).code, privacy: .public)")
+        }
     }
 
     // A folder that cannot be listed shows no files; the log says so with the error's code only.
     func listedFiles(jobID: UUID) async -> [JobFile] {
         do {
-            let files = try await JobFile.list(in: workFolder(jobID: jobID))
+            let files = try await files(jobID: jobID)
             let documents = files.count { $0.kind == .document }
             let count = files.count
             logger.notice("The job's folder holds \(count, privacy: .public) files")
@@ -108,11 +108,22 @@ struct ClaudeJobRunner {
         }
     }
 
+    func files(jobID: UUID) async throws -> [JobFile] {
+        try await JobFile.list(in: workFolder(jobID: jobID))
+    }
+
     // A link or an alias named report.md would show another file's text, so only a plain file is read.
-    func report(jobID: UUID) async throws -> JobReport {
-        let report = workFolder(jobID: jobID).appending(path: JobInstructions.reportName)
-        guard await JobFile.checkedKind(of: report) == .document else { throw CocoaError(.fileReadNoPermission) }
-        return try await JobReport.read(from: report)
+    func readReport(jobID: UUID) async -> JobReport? {
+        let place = workFolder(jobID: jobID).appending(path: JobInstructions.reportName)
+        do {
+            guard await JobFile.checkedKind(of: place) == .document else { throw CocoaError(.fileReadNoPermission) }
+            let report = try await JobReport.read(from: place)
+            logger.notice("The job's report was read: \(report.blocks.count, privacy: .public) blocks")
+            return report
+        } catch {
+            logger.error("The job's report could not be read: \((error as NSError).code, privacy: .public)")
+            return nil
+        }
     }
 
     @concurrent

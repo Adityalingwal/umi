@@ -8,10 +8,14 @@ final class Jobs {
     // Newest first; only the newest can be working.
     private(set) var all: [Job] = []
     @ObservationIgnored let endings: AsyncStream<Job>
+    // Every job once its output is over, stopped ones too, with the files it left.
+    @ObservationIgnored let settled: AsyncStream<Job>
     @ObservationIgnored private let endingContinuation: AsyncStream<Job>.Continuation
+    @ObservationIgnored private let settledContinuation: AsyncStream<Job>.Continuation
     @ObservationIgnored private let runner: ClaudeJobRunner
     @ObservationIgnored private let opener: JobFileOpener
     @ObservationIgnored private let savedJobs: SavedJobs
+    @ObservationIgnored private let folderWatch: JobFolderWatch
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
     @ObservationIgnored private let log = JobLog()
     @ObservationIgnored private var isStarting = false
@@ -23,7 +27,9 @@ final class Jobs {
         self.runner = runner
         self.opener = opener
         savedJobs = SavedJobs(records: records)
+        folderWatch = JobFolderWatch(runner: runner)
         (endings, endingContinuation) = AsyncStream.makeStream(of: Job.self)
+        (settled, settledContinuation) = AsyncStream.makeStream(of: Job.self)
     }
 
     // The running job, or the last one until a new one starts.
@@ -63,7 +69,7 @@ final class Jobs {
         isStarting = true
         defer { isStarting = false }
         if let refusal = await runner.refusal() {
-            return refused(refusal)
+            return log.notStarted(refusal)
         }
         guard !Task.isCancelled else {
             logger.notice("No job started: the question was stopped")
@@ -81,9 +87,9 @@ final class Jobs {
             return false
         }
         update(job.id) { $0.end(as: .stopped) }
+        folderWatch.stop()
         process.stop()
-        logger.notice("The job was stopped: its process \(process.processID, privacy: .public) was ended")
-        logger.notice("The job's process group was signalled: \(process.hasOwnProcessGroup, privacy: .public)")
+        log.stopped(process)
         return true
     }
 
@@ -112,31 +118,31 @@ final class Jobs {
         setFiles(await runner.listedFiles(jobID: jobID), jobID: jobID)
     }
 
-    // The file is looked for in the folder of the job whose card or page shows it, never another job's.
-    func open(_ file: JobFile, of jobID: UUID) async {
-        guard job(jobID) != nil else { return }
-        await opener.open(runner.workFolder(jobID: jobID).appending(path: file.name))
+    // The file is looked for in the folder of the job whose card, page or chat line shows it, never another job's.
+    // False when it is no longer there, so nothing is opened or shown in its place.
+    @discardableResult
+    func open(fileNamed name: String, of jobID: UUID) async -> Bool {
+        guard job(jobID) != nil else { return false }
+        return await opener.open(fileNamed: name, in: runner.workFolder(jobID: jobID))
+    }
+
+    func kind(ofFileNamed name: String, of jobID: UUID) async -> JobFile.Kind? {
+        guard job(jobID) != nil else { return nil }
+        return await opener.kind(ofFileNamed: name, in: runner.workFolder(jobID: jobID))
     }
 
     func report(of jobID: UUID) async -> JobReport? {
         guard let job = job(jobID), case .done = job.state else { return nil }
-        do {
-            let report = try await runner.report(jobID: jobID)
-            logger.notice("The job's report was read: \(report.blocks.count, privacy: .public) blocks")
-            return report
-        } catch {
-            logger.error("The job's report could not be read: \((error as NSError).code, privacy: .public)")
-            return nil
-        }
+        return await runner.readReport(jobID: jobID)
     }
 
     // At quit the job's process is ended, so no job outlives Umi.
     func stopAtQuit() {
         following?.cancel()
+        folderWatch.stop()
         guard let process else { return }
-        let processID = process.processID
         process.stop()
-        logger.notice("Umi quits: the job's process \(processID, privacy: .public) was ended")
+        log.stoppedAtQuit(process)
     }
 
     private func launch(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
@@ -144,13 +150,13 @@ final class Jobs {
         let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
         switch await runner.prepare(jobID: id, copying: request.fileNames, from: offered) {
         case .success(let folder): prepared = folder
-        case .failure(let refusal): return refused(refusal)
+        case .failure(let refusal): return log.notStarted(refusal)
         }
         let launch = prepared.launch
         let task = JobInstructions.taskNaming(prepared.copies, after: request.task)
         guard !Task.isCancelled else {
             logger.notice("No job started: the question was stopped while its folder was made")
-            await removeFolder(jobID: id)
+            await runner.removeUnusedFolder(jobID: id)
             return .cancelled
         }
         let process = JobProcess(launch: launch)
@@ -158,9 +164,10 @@ final class Jobs {
             try process.run()
         } catch {
             logger.error("No job started: Claude could not be started (\((error as NSError).code, privacy: .public))")
-            await removeFolder(jobID: id)
+            await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
+        folderWatch.stop()
         self.process = process
         log.started(launch, process: process, jobID: id)
         let lines: AsyncStream<String>
@@ -172,29 +179,21 @@ final class Jobs {
                 self.process = nil
             }
             logger.error("No job started: the task could not be sent (\((error as NSError).code, privacy: .public))")
-            await removeFolder(jobID: id)
+            await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
-        all.insert(Job(id: id, name: request.name, task: task, startedAt: .now), at: 0)
+        var job = Job(id: id, name: request.name, task: task, startedAt: .now)
+        job.copiedFileNames = prepared.copies.map(\.name)
+        all.insert(job, at: 0)
         hasStartedAJob = true
         savedJobs.save(all[0])
+        folderWatch.start(jobID: id) { [weak self] files in
+            self?.setFiles(files, jobID: id, whileWorking: true)
+        }
         following = Task { [weak self] in
             await self?.follow(lines, of: process, jobID: id)
         }
         return .started(request)
-    }
-
-    private func refused(_ refusal: JobStart.Refusal) -> JobStart {
-        logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
-        return .refused(refusal)
-    }
-
-    private func removeFolder(jobID: UUID) async {
-        do {
-            try await runner.removeFolder(jobID: jobID)
-        } catch {
-            logger.error("The unused job folder could not be removed: \((error as NSError).code, privacy: .public)")
-        }
     }
 
     private func follow(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) async {
@@ -214,8 +213,14 @@ final class Jobs {
         }
         end(jobID, as: .failed(ending.failure ?? .endedEarly))
         setFiles(files, jobID: jobID)
+        // A stopped job may still be ending after a newer job started; the process and the watch are then the newer
+        // job's.
         if self.process === process {
             self.process = nil
+            folderWatch.stop()
+        }
+        if let job = job(jobID) {
+            settledContinuation.yield(job)
         }
     }
 
@@ -237,7 +242,7 @@ final class Jobs {
             process.stop()
         case let .finished(result, refusedTools):
             log.refused(refusedTools)
-            ending.result = Self.oneLine(result)
+            ending.result = JobEnding.oneLine(result)
             process.endInput()
         case .failed(let refusedTools):
             log.refused(refusedTools)
@@ -270,8 +275,10 @@ final class Jobs {
         endingContinuation.yield(job)
     }
 
-    private func setFiles(_ files: [JobFile], jobID: UUID) {
-        guard let job = job(jobID), !job.isWorking, job.files != files else { return }
+    // The listing made while a job works is taken only then, so one that comes late never replaces the one made at
+    // its end.
+    private func setFiles(_ files: [JobFile], jobID: UUID, whileWorking: Bool = false) {
+        guard let job = job(jobID), job.isWorking == whileWorking, job.files != files else { return }
         update(jobID) { $0.files = files }
     }
 
@@ -286,16 +293,16 @@ final class Jobs {
         change(&all[index])
         savedJobs.save(all[index])
     }
-
-    // The job ends with a sentence for the voice; any text before it is not that line.
-    private static func oneLine(_ result: String) -> String {
-        let lines = result.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        return lines.last { !$0.isEmpty } ?? "The report is in the job's folder."
-    }
 }
 
 // What the job's stream said about how it ended, read once its output is over.
 private struct JobEnding {
     var failure: JobFailure?
     var result: String?
+
+    // The job ends with a sentence for the voice; any text before it is not that line.
+    static func oneLine(_ result: String) -> String {
+        let lines = result.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        return lines.last { !$0.isEmpty } ?? "The report is in the job's folder."
+    }
 }

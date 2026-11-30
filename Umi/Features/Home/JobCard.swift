@@ -20,11 +20,12 @@ struct JobCard: View {
             }
             if let outcome = JobOutcome(job.state) {
                 JobEnd(outcome: outcome, showReport: showReport)
-                if !job.files.isEmpty {
-                    JobFileList(files: job.files, open: open)
-                }
             } else {
                 JobWork(job: job)
+            }
+            // The same list while the job works as once it ends: the files in its folder as they appear.
+            if !job.files.isEmpty {
+                JobFileList(files: job.files, open: open)
             }
         }
         .padding(12)

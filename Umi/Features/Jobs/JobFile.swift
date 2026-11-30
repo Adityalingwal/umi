@@ -37,6 +37,11 @@ nonisolated struct JobFile: Identifiable, Equatable, Sendable {
         kind(of: url)
     }
 
+    @concurrent
+    static func exists(at url: URL) async -> Bool {
+        FileManager.default.fileExists(atPath: url.path)
+    }
+
     private static func kind(of url: URL) -> Kind {
         let values = try? url.resourceValues(forKeys: checkedKeys)
         guard values?.isRegularFile == true, values?.isSymbolicLink != true, values?.isAliasFile != true,
