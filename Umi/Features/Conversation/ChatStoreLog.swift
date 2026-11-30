@@ -8,8 +8,9 @@ struct ChatStoreLog {
     func opened(_ opening: ChatStore.Opening) {
         place(opening.place)
         oldChat(opening.oldChat)
-        guard let chat = opening.chat else {
-            logger.notice("There is no saved chat yet")
+        logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
+        guard let chat = opening.current else {
+            logger.notice("No kept chat was current at quit, so an empty chat is current")
             return
         }
         let messages = chat.messages
@@ -17,13 +18,16 @@ struct ChatStoreLog {
         let sources = messages.reduce(0) { $0 + $1.sources.count }
         let madeFiles = messages.reduce(0) { $0 + ($1.madeFiles?.files.count ?? 0) }
         let count = messages.count
-        logger.notice("The saved chat was read: \(count, privacy: .public) messages")
-        logger.notice("Sent files in the saved chat: \(files, privacy: .public)")
-        logger.notice("Sources in the saved chat: \(sources, privacy: .public)")
-        logger.notice("Job files in the saved chat: \(madeFiles, privacy: .public)")
+        logger.notice("The chat current at quit is current again: \(count, privacy: .public) messages")
+        logger.notice("Sent files in the current chat: \(files, privacy: .public)")
+        logger.notice("Sources in the current chat: \(sources, privacy: .public)")
+        logger.notice("Job files in the current chat: \(madeFiles, privacy: .public)")
         // Ids only in Debug builds, where proofs compare them across launches.
         #if DEBUG
-        logger.notice("The saved chat's id: \(chat.id, privacy: .public)")
+        for (index, summary) in opening.chats.enumerated() {
+            logger.notice("Kept chat \(index + 1, privacy: .public): \(summary.id, privacy: .public)")
+        }
+        logger.notice("The current chat's id: \(chat.id, privacy: .public)")
         for (index, message) in messages.enumerated() {
             logger.notice("Saved message \(index + 1, privacy: .public): \(message.id, privacy: .public)")
         }
@@ -43,11 +47,11 @@ struct ChatStoreLog {
         case .newFileAfterSettingAside(let damage):
             logger.error("The chats store is damaged: \(Self.code(of: damage), privacy: .public)")
             logger.notice("The damaged chats store was set aside as \(ChatStore.setAsideName, privacy: .public)")
-            logger.notice("A new chats store was made; the chat starts empty")
+            logger.notice("A new chats store was made; it starts with no chat")
         case .notOpened(let failure):
             logger.error("The chats store could not be opened: \(Self.code(of: failure), privacy: .public)")
             logger.notice("The chats store file was left as it is")
-            logger.notice("The chat starts empty and is kept for this run only")
+            logger.notice("The chats start empty and are kept for this run only")
         }
     }
 

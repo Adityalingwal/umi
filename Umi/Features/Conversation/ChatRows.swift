@@ -21,15 +21,35 @@ nonisolated enum ChatRows {
         }
     }
 
-    static func deleteChat(_ chatID: UUID, in database: Database) throws {
-        try database.execute(sql: "DELETE FROM chat WHERE id = ?", arguments: [chatID.uuidString])
+    static func deleteAllChats(in database: Database) throws {
+        try database.execute(sql: "DELETE FROM chat")
     }
 
-    // The newest chat; there is one chat for now.
-    static func newestChat(in database: Database) throws -> (id: UUID, messages: [ChatMessage])? {
-        guard let text = try String.fetchOne(database, sql: "SELECT id FROM chat ORDER BY created DESC LIMIT 1"),
-              let id = UUID(uuidString: text) else { return nil }
-        return (id, try messages(ofChat: text, in: database))
+    // Every kept chat with what the left column shows of it, newest activity first.
+    static func summaries(in database: Database) throws -> [ChatSummary] {
+        let rows = try Row.fetchAll(database, sql: """
+            SELECT chat.id,
+                (SELECT text FROM message WHERE chatID = chat.id ORDER BY author != 'user', position LIMIT 1) AS first,
+                (SELECT MAX(time) FROM message WHERE chatID = chat.id) AS lastActivity
+            FROM chat ORDER BY lastActivity DESC
+            """)
+        return rows.compactMap { row in
+            guard let id = UUID(uuidString: row["id"]), let lastActivity: Date = row["lastActivity"] else { return nil }
+            return ChatSummary(id: id, firstWords: row["first"] ?? "", lastActivity: lastActivity)
+        }
+    }
+
+    // Nil when the current chat was still empty at quit, and so was not kept.
+    static func keptCurrentChatID(in database: Database) throws -> UUID? {
+        try String.fetchOne(database, sql: """
+            SELECT currentChat.chatID FROM currentChat JOIN chat ON chat.id = currentChat.chatID LIMIT 1
+            """).flatMap(UUID.init(uuidString:))
+    }
+
+    // The current chat may still be empty, and so not kept: it is recorded without a chat row.
+    static func setCurrentChat(_ chatID: UUID, in database: Database) throws {
+        try database.execute(sql: "DELETE FROM currentChat")
+        try database.execute(sql: "INSERT INTO currentChat (chatID) VALUES (?)", arguments: [chatID.uuidString])
     }
 
     private static func insert(_ message: ChatMessage, position: Int, chat: String, database: Database) throws {
@@ -61,7 +81,8 @@ nonisolated enum ChatRows {
     }
 
     // A row with a value this build does not know is left out, as is anything attached to it.
-    private static func messages(ofChat chat: String, in database: Database) throws -> [ChatMessage] {
+    static func messages(ofChat chatID: UUID, in database: Database) throws -> [ChatMessage] {
+        let chat = chatID.uuidString
         let files = try attachments("sentFile", ofChat: chat, database: database) { row in
             UUID(uuidString: row["id"]).map { id in
                 SentFile(id: id, name: row["name"], place: (row["place"] as String?).map { URL(filePath: $0) })

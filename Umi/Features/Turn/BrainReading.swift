@@ -50,30 +50,18 @@ struct BrainReading {
             await follower.followToEnd(voice, pointing: nil)
             return
         }
-        files.use(reading, for: question.id)
-        let given = files.files(for: question.id, hasAnswer: conversation.hasAnswer)
-        let givenFiles = given.map(\.file)
-        let brainQuestion = BrainQuestion(
-            text: text,
-            screenJPEG: screen.jpegData,
-            screenWidth: screen.width,
-            screenHeight: screen.height,
-            earlierExchanges: conversation.exchanges,
-            boardBrief: board.brief,
-            jobBrief: jobs.brief,
-            userMark: question.mark.flatMap { mark in
-                UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
-            },
-            givenFiles: givenFiles,
-            frontDocument: frontDocument?.offer
+        files.use(reading, for: question.place)
+        let context = QuestionContext(
+            for: question.place, conversation: conversation, files: files, jobs: jobs.toldToQuestions
         )
-        let hasMark = brainQuestion.userMark != nil
-        logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
-        files.logSent(givenFiles)
-        let offered = frontDocument?.kind ?? "none"
-        logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
+        let brainQuestion = makeBrainQuestion(
+            text, for: question, screen: screen, context: context, frontDocument: frontDocument
+        )
+        log(brainQuestion, context: context, of: question, offering: frontDocument)
         let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.given.isEmpty ?? true))
-        let start = AnswerStart(picture: screen, line: line, filesForJob: given.map(\.forJob))
+        let start = AnswerStart(
+            picture: screen, line: line, filesForJob: context.files.map(\.forJob), jobOfChat: context.job?.id
+        )
         if let line {
             voice.speak(line)
         }
@@ -88,7 +76,55 @@ struct BrainReading {
 
     // A question that got no answer gives its files back and leaves the follow-up files as they were.
     func end(_ question: AskedQuestion) {
-        files.end(question.id, isAnswered: conversation.endAnswer(to: question.id))
+        files.end(question.place, isAnswered: conversation.endAnswer(to: question.place))
+    }
+
+    private func makeBrainQuestion(
+        _ text: String,
+        for question: AskedQuestion,
+        screen: ScreenPicture,
+        context: QuestionContext,
+        frontDocument: FrontWindowDocument?
+    ) -> BrainQuestion {
+        BrainQuestion(
+            text: text,
+            screenJPEG: screen.jpegData,
+            screenWidth: screen.width,
+            screenHeight: screen.height,
+            earlierExchanges: context.earlierExchanges,
+            boardBrief: board.brief(forChat: question.place.chatID),
+            jobBrief: context.jobBrief,
+            userMark: question.mark.flatMap { mark in
+                UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
+            },
+            givenFiles: context.files.map(\.file),
+            frontDocument: frontDocument?.offer
+        )
+    }
+
+    // Counts and kinds only; the chat's id in Debug builds, where proofs follow a chat across launches.
+    private func log(
+        _ brainQuestion: BrainQuestion,
+        context: QuestionContext,
+        of question: AskedQuestion,
+        offering frontDocument: FrontWindowDocument?
+    ) {
+        #if DEBUG
+        logger.notice("The question's chat: \(question.place.chatID, privacy: .public)")
+        #endif
+        let exchanges = context.earlierExchanges.count
+        logger.notice(
+            """
+            From its own chat the question gets \(exchanges, privacy: .public) earlier exchanges and \
+            \(context.files.count, privacy: .public) files; it is told about a job: \
+            \(context.job != nil, privacy: .public)
+            """
+        )
+        let hasMark = brainQuestion.userMark != nil
+        logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
+        files.logSent(brainQuestion.givenFiles)
+        let offered = frontDocument?.kind ?? "none"
+        logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
     }
 
     // #108's route: the brain first gets only the front window's document's name or kind, and gets its text, or a
@@ -149,14 +185,14 @@ struct BrainReading {
             pointing: pointing,
             picture: start.picture,
             board: board,
-            jobs: jobs,
+            jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, jobOfChat: start.jobOfChat),
             filesForJob: start.filesForJob,
             mayAskForDocument: mayAskForDocument
         ) { text, sources in
-            conversation.writeAnswer(start.shown(text), sources: sources, to: question.id)
+            conversation.writeAnswer(start.shown(text), sources: sources, to: question.place)
         }
         defer {
-            conversation.writeAnswer(start.shown(reader.arrivedText), sources: reader.sources, to: question.id)
+            conversation.writeAnswer(start.shown(reader.arrivedText), sources: reader.sources, to: question.place)
         }
         do {
             try await reader.read(answer)
@@ -184,6 +220,8 @@ private struct AnswerStart {
     let line: String?
     // The files the question is asked with, so a job its answer starts can get a copy of those it names.
     let filesForJob: [JobUserFile]
+    // The job the question was told about: the only one its answer may stop or message.
+    let jobOfChat: UUID?
 
     func shown(_ answer: String) -> String {
         guard let line else { return answer }
@@ -192,6 +230,6 @@ private struct AnswerStart {
 
     func adding(_ newLine: String?) -> AnswerStart {
         guard let newLine else { return self }
-        return AnswerStart(picture: picture, line: shown(newLine), filesForJob: filesForJob)
+        return AnswerStart(picture: picture, line: shown(newLine), filesForJob: filesForJob, jobOfChat: jobOfChat)
     }
 }

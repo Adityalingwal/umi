@@ -69,7 +69,7 @@ final class Turn {
         parts.speaking != nil || board.isDrawing
     }
 
-    // Clear chat also forgets the files, so no later question is asked with them.
+    // Clear chat and opening another chat also forget the files, so no later question is asked with them.
     func forgetFiles() {
         files.forget()
     }
@@ -86,14 +86,14 @@ final class Turn {
             logger.error("No screen is under the pointer")
             return
         }
-        let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .typed, takingFiles: screen.isAllowed)
-        let question = AskedQuestion(id: id, way: .typed, mark: nil, files: waiting, frontDocument: nil)
+        let (placed, taken) = conversation.addQuestionWithWaitingFiles(text, way: .typed, takingFiles: screen.isAllowed)
+        let question = AskedQuestion(place: placed, way: .typed, mark: nil, files: taken, frontDocument: nil)
         logger.notice("A typed question came: \(text.count, privacy: .public) characters")
         let speaking = speaker.typedAnswer(readsAloud: readsAloud)
         parts.speaking = speaking
         start(speaking, for: question.way)
         guard screen.isAllowed else {
-            stopWithoutScreen(voice: speaking, showingUnder: question.id)
+            stopWithoutScreen(voice: speaking, showingUnder: question.place)
             return
         }
         let (pointing, picture) = startLooking(at: underPointer)
@@ -162,9 +162,9 @@ final class Turn {
             switch heard {
             case .words(let text):
                 logger.notice("Heard \(text.count, privacy: .public) characters")
-                let (id, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true)
+                let (place, waiting) = conversation.addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true)
                 let question = AskedQuestion(
-                    id: id, way: .spoken, mark: looked.mark, files: waiting, frontDocument: looked.frontDocument
+                    place: place, way: .spoken, mark: looked.mark, files: waiting, frontDocument: looked.frontDocument
                 )
                 defer { reading.end(question) }
                 await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
@@ -202,7 +202,7 @@ final class Turn {
         await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
     }
 
-    private func stopWithoutScreen(voice: SpokenAnswer, showingUnder typedQuestion: ChatMessage.ID?) {
+    private func stopWithoutScreen(voice: SpokenAnswer, showingUnder typedQuestion: QuestionPlace?) {
         parts.answering = Task { [weak self, screen] in
             let refusal = await screen.refusal()
             guard let self else { return }
@@ -236,7 +236,7 @@ final class Turn {
         }
     }
 
-    private func stop(because error: any Error, voice: SpokenAnswer, showingUnder typedQuestion: ChatMessage.ID?) {
+    private func stop(because error: any Error, voice: SpokenAnswer, showingUnder typedQuestion: QuestionPlace?) {
         guard !failureLines.speak(for: error, by: voice, under: typedQuestion) else { return }
         fail(because: error)
     }

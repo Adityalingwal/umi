@@ -1,3 +1,4 @@
+import Foundation
 import OSLog
 
 final class Board {
@@ -7,6 +8,8 @@ final class Board {
     private var lastComplete: Drawing?
     private var unfinished: Drawing?
     private var draft: DrawingDraft?
+    // The chat whose answers drew what the board holds: only that chat's questions are told about it or change it.
+    private var chatID: UUID?
 
     init(content: BoardContent, window: BoardWindow) {
         self.content = content
@@ -17,16 +20,19 @@ final class Board {
         draft != nil
     }
 
-    var brief: String? {
-        BoardBrief.text(unfinished: unfinished, lastComplete: lastComplete, isShown: window.isShown)
+    func brief(forChat chatID: UUID) -> String? {
+        guard self.chatID == chatID else { return nil }
+        return BoardBrief.text(unfinished: unfinished, lastComplete: lastComplete, isShown: window.isShown)
     }
 
-    func expectDrawing() {
+    func expectDrawing(forChat chatID: UUID) {
+        claim(for: chatID)
         guard draft == nil, lastComplete == nil, unfinished == nil else { return }
-        open(nil)
+        open(nil, forChat: chatID)
     }
 
-    func open(_ title: String?) {
+    func open(_ title: String?, forChat chatID: UUID) {
+        claim(for: chatID)
         if var draft, let title, !draft.isEdit, draft.rows.isEmpty {
             draft.title = title
             self.draft = draft
@@ -42,8 +48,8 @@ final class Board {
         logger.notice("Board opened for a new drawing, Drawing… shows")
     }
 
-    func edit(_ title: String) throws {
-        guard let base = unfinished ?? lastComplete else { throw DrawingError.noDiagram }
+    func edit(_ title: String, forChat chatID: UUID) throws {
+        guard self.chatID == chatID, let base = unfinished ?? lastComplete else { throw DrawingError.noDiagram }
         let source = unfinished == nil ? "the last complete drawing" : "the drawing that was stopped"
         draft = DrawingDraft(title: title, base: base)
         content.startEditing(base)
@@ -52,8 +58,8 @@ final class Board {
         logger.notice("Board edits \(source, privacy: .public): \(base.marks.count, privacy: .public) marks stay")
     }
 
-    func reopen() throws {
-        guard let lastComplete else { throw DrawingError.noDiagram }
+    func reopen(forChat chatID: UUID) throws {
+        guard self.chatID == chatID, let lastComplete else { throw DrawingError.noDiagram }
         content.show(lastComplete)
         window.setTitle(lastComplete.title)
         window.show()
@@ -120,9 +126,10 @@ final class Board {
         draft = nil
         unfinished = nil
         lastComplete = nil
+        chatID = nil
         content.clear()
         window.hide()
-        logger.notice("Board forgets its drawings: the chat was cleared")
+        logger.notice("Board forgets its drawings: the chat was cleared or left")
     }
 
     func stop() {
@@ -134,6 +141,14 @@ final class Board {
             logger.notice("Board keeps the stopped drawing for a correction: \(count, privacy: .public) marks")
         }
         end(because: "it was stopped")
+    }
+
+    // A drawing of another chat is never kept beside this chat's: only one answer runs at a time, so none is drawing.
+    private func claim(for chatID: UUID) {
+        guard self.chatID != chatID else { return }
+        unfinished = nil
+        lastComplete = nil
+        self.chatID = chatID
     }
 
     private func end(because reason: String) {

@@ -2,8 +2,9 @@ import Foundation
 import OSLog
 
 // The files questions are asked with, for this run only. A question that came with files is asked with those; any
-// other question with the files of the newest question the user sees answered that came with files. Each question's
-// files are kept apart, so a question that ends late, unanswered, can never hand its files to another question.
+// other question with the files of the newest question of its own chat the user sees answered that came with files.
+// Each question's files are kept apart, so a question that ends late, unanswered or in a chat that was left, can never
+// hand its files to another question or another chat.
 final class GivenFiles {
     struct CannotRead {
         let name: String
@@ -41,12 +42,13 @@ final class GivenFiles {
 
     private struct Sent {
         let order: Int
+        let chatID: UUID
         let given: [Given]
     }
 
     private let reader = GivenFileReader()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
-    private var answered = Sent(order: 0, given: [])
+    private var answered: [UUID: Sent] = [:]
     private var unanswered: [ChatMessage.ID: Sent] = [:]
     private var sentCount = 0
 
@@ -75,32 +77,37 @@ final class GivenFiles {
     }
 
     // New files are this question's own, also when none of them can be read; the log names only their kinds.
-    func use(_ reading: Reading?, for question: ChatMessage.ID) {
+    func use(_ reading: Reading?, for question: QuestionPlace) {
         guard let reading else { return }
         sentCount += 1
-        unanswered[question] = Sent(order: sentCount, given: reading.given)
+        unanswered[question.messageID] = Sent(order: sentCount, chatID: question.chatID, given: reading.given)
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
     // A question still ending whose answer the user already sees counts as answered, in the order questions were sent.
-    func files(for question: ChatMessage.ID, hasAnswer: (ChatMessage.ID) -> Bool) -> [Given] {
-        if let own = unanswered[question] {
+    func files(for question: QuestionPlace, hasAnswer: (QuestionPlace) -> Bool) -> [Given] {
+        if let own = unanswered[question.messageID] {
             return own.given
         }
-        let shown = unanswered.filter { $0.key != question && hasAnswer($0.key) }.values.max { $0.order < $1.order }
-        guard let shown, shown.order > answered.order else { return answered.given }
+        let chatID = question.chatID
+        let answered = answered[chatID]
+        let shown = unanswered.filter { messageID, sent in
+            sent.chatID == chatID && messageID != question.messageID
+                && hasAnswer(QuestionPlace(chatID: chatID, messageID: messageID))
+        }.values.max { $0.order < $1.order }
+        guard let shown, shown.order > answered?.order ?? 0 else { return answered?.given ?? [] }
         return shown.given
     }
 
     // An answered question's files go with the follow-ups, unless a newer answered question came with files.
-    func end(_ question: ChatMessage.ID, isAnswered: Bool) {
-        guard let sent = unanswered.removeValue(forKey: question) else { return }
+    func end(_ question: QuestionPlace, isAnswered: Bool) {
+        guard let sent = unanswered.removeValue(forKey: question.messageID) else { return }
         guard isAnswered else {
             logger.notice("The question got no answer, so the follow-ups keep the files they had")
             return
         }
-        if sent.order > answered.order {
-            answered = sent
+        if sent.order > answered[sent.chatID]?.order ?? 0 {
+            answered[sent.chatID] = sent
         }
     }
 
@@ -114,8 +121,8 @@ final class GivenFiles {
 
     func forget() {
         unanswered = [:]
-        guard !answered.given.isEmpty else { return }
-        answered = Sent(order: sentCount, given: [])
+        guard answered.values.contains(where: { !$0.given.isEmpty }) else { return }
+        answered = [:]
         logger.notice("The files the conversation was asked with are forgotten")
     }
 

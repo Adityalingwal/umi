@@ -106,6 +106,7 @@ private nonisolated struct Record: Codable {
     let failure: String?
     let started: Date
     let ended: Date?
+    let chat: UUID?
     let steps: [Step]
     let messages: [String]
     let report: String?
@@ -116,6 +117,7 @@ private nonisolated struct Record: Codable {
         task = job.task
         started = job.startedAt
         ended = job.endedAt
+        chat = job.chatID
         steps = job.steps.map { Step(text: $0.text, isDone: $0.isDone) }
         messages = job.messages
         files = job.files.map { File(path: Self.path(of: $0.name), kind: $0.kind == .document ? .document : .other) }
@@ -134,6 +136,7 @@ private nonisolated struct Record: Codable {
             name: name,
             task: task,
             startedAt: started,
+            chatID: chat,
             endedAt: ended,
             steps: steps.map { JobStep(text: $0.text, isDone: $0.isDone) },
             messages: messages,

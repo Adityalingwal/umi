@@ -1,4 +1,4 @@
-// What happens when a job ends: the banner and the spoken line, and the job's line in the chat.
+// What happens when a job ends: the banner and the spoken line, and the job's line in the chat it was started from.
 enum JobEndings {
     static func follow(
         _ jobs: Jobs,
@@ -31,7 +31,9 @@ enum JobEndings {
     private static func writeJobLines(of jobs: Jobs, into conversation: Conversation) async {
         for await job in jobs.settled {
             guard let line = JobEndLine.written(for: job) else { continue }
-            conversation.addJobLine(line, madeFiles: MadeFiles(jobID: job.id, names: job.madeFiles.map(\.name)))
+            await conversation.addJobLine(
+                line, madeFiles: MadeFiles(jobID: job.id, names: job.madeFiles.map(\.name)), toChat: job.chatID
+            )
         }
     }
 }

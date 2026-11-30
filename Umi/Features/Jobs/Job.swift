@@ -12,6 +12,8 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     let name: String
     let task: String
     let startedAt: Date
+    // The chat the job was started from; a job made before there were many chats belongs to none.
+    var chatID: UUID?
     var endedAt: Date?
     var steps: [JobStep] = []
     var messages: [String] = []

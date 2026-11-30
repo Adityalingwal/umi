@@ -19,7 +19,7 @@ final class Jobs {
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
     @ObservationIgnored private let log = JobLog()
     @ObservationIgnored private var isStarting = false
-    @ObservationIgnored private var hasStartedAJob = false
+    @ObservationIgnored private var startedSinceLaunch: Set<UUID> = []
     @ObservationIgnored private var process: JobProcess?
     @ObservationIgnored private var following: Task<Void, Never>?
 
@@ -45,9 +45,9 @@ final class Jobs {
         all.first { $0.id == jobID }
     }
 
-    // Saved jobs are never sent anywhere, so only a job started since Umi opened goes to the brain.
-    var brief: String? {
-        hasStartedAJob ? shown.map(JobBrief.text(for:)) : nil
+    // Saved jobs are never sent anywhere, so only a job started since Umi opened may go to the brain. Newest first.
+    var toldToQuestions: [Job] {
+        all.filter { startedSinceLaunch.contains($0.id) }
     }
 
     // Runs once, before any question is taken, so the saved jobs are older than any job started after it.
@@ -60,7 +60,7 @@ final class Jobs {
     }
 
     // The job gets a copy of only the files its request names, out of the files the question was asked with.
-    func start(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
+    func start(_ request: JobRequest, offering offered: [JobUserFile], fromChat chatID: UUID) async -> JobStart {
         log.asked(request, offeredCount: offered.count)
         guard !isWorking, !isStarting else {
             logger.notice("No job started: a job is running")
@@ -75,7 +75,7 @@ final class Jobs {
             logger.notice("No job started: the question was stopped")
             return .cancelled
         }
-        return await launch(request, offering: offered)
+        return await launch(request, offering: offered, fromChat: chatID)
     }
 
     // The job ends at once: its card says it was stopped and the notch is plain, with no banner and no spoken line.
@@ -145,10 +145,10 @@ final class Jobs {
         log.stoppedAtQuit(process)
     }
 
-    private func launch(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
+    private func launch(_ request: JobRequest, offering files: [JobUserFile], fromChat chatID: UUID) async -> JobStart {
         let id = UUID()
         let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
-        switch await runner.prepare(jobID: id, copying: request.fileNames, from: offered) {
+        switch await runner.prepare(jobID: id, copying: request.fileNames, from: files) {
         case .success(let folder): prepared = folder
         case .failure(let refusal): return log.notStarted(refusal)
         }
@@ -169,7 +169,7 @@ final class Jobs {
         }
         folderWatch.stop()
         self.process = process
-        log.started(launch, process: process, jobID: id)
+        log.started(launch, process: process, jobID: id, chatID: chatID)
         let lines: AsyncStream<String>
         do {
             lines = try await process.send(task: task)
@@ -182,10 +182,10 @@ final class Jobs {
             await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
-        var job = Job(id: id, name: request.name, task: task, startedAt: .now)
+        var job = Job(id: id, name: request.name, task: task, startedAt: .now, chatID: chatID)
         job.copiedFileNames = prepared.copies.map(\.name)
         all.insert(job, at: 0)
-        hasStartedAJob = true
+        startedSinceLaunch.insert(id)
         savedJobs.save(all[0])
         folderWatch.start(jobID: id) { [weak self] files in
             self?.setFiles(files, jobID: id, whileWorking: true)

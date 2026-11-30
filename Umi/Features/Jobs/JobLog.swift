@@ -16,8 +16,11 @@ struct JobLog {
         logger.notice("The question that asked for the job came with \(offeredCount, privacy: .public) files")
     }
 
-    func started(_ launch: JobLaunch, process: JobProcess, jobID: UUID) {
+    func started(_ launch: JobLaunch, process: JobProcess, jobID: UUID, chatID: UUID) {
         logger.notice("Started a job on Claude, process \(process.processID, privacy: .public)")
+        #if DEBUG
+        logger.notice("The job was started from chat \(chatID, privacy: .public)")
+        #endif
         logger.notice("The job runs in its own process group: \(process.hasOwnProcessGroup, privacy: .public)")
         logger.notice("The job works in Umi's folder: Jobs/\(jobID.uuidString, privacy: .public)/work")
         logger.notice("The job's switches: <claude> \(launch.loggedArguments, privacy: .public)")

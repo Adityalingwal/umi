@@ -9,7 +9,7 @@ struct FailureLines {
     }
 
     // False when a spoken question's failure has no line, so the answer fails with the fail mark instead.
-    func speak(for error: any Error, by voice: SpokenAnswer, under typedQuestion: ChatMessage.ID?) -> Bool {
+    func speak(for error: any Error, by voice: SpokenAnswer, under typedQuestion: QuestionPlace?) -> Bool {
         let reason = StopReason.text(for: error)
         guard let typedQuestion else {
             guard let line = UmiLine.failure(error) else { return false }
