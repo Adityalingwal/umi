@@ -35,7 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = Self.makeSettings(brain: brain, check: parts.makeCheck(), accessibility: accessibility)
         keyListener.start()
         self.keyListener = keyListener
-        let conversation = Conversation(store: ChatStore(folder: Self.chatFolder(defaults: .standard)))
+        let conversation = Conversation(
+            store: ChatStore(folder: Self.chatFolder(defaults: .standard)),
+            newChatAfter: ChatGap.length(defaults: .standard)
+        )
         self.conversation = conversation
         let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared)
         self.jobs = jobs
@@ -199,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await withDiscardingTaskGroup { group in
                 group.addTask {
                     for await hold in holds {
-                        await turn.handle(hold.event, inChat: hold.chatID)
+                        await turn.handle(hold.event, inChat: hold.chatID, at: hold.time)
                     }
                 }
                 group.addTask {

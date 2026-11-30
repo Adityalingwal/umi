@@ -12,6 +12,7 @@ final class Conversation {
     @ObservationIgnored private let answers: ChatAnswers
     @ObservationIgnored private var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored private var questionChats = QuestionChats()
+    @ObservationIgnored private var gap: ChatGap
     // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
     @ObservationIgnored private var navigations = 0
     // A question's files until its answer is kept, so a question that gets no answer can give them back.
@@ -21,9 +22,10 @@ final class Conversation {
         category: "Conversation"
     )
 
-    init(store: ChatStore) {
+    init(store: ChatStore, newChatAfter gapLength: TimeInterval = ChatGap.usualLength) {
         shelf = ChatShelf(store: store, logger: logger)
         answers = ChatAnswers(shelf: shelf)
+        gap = ChatGap(length: gapLength, logger: logger)
         (chatOpenings, chatOpeningContinuation) = AsyncStream.makeStream(of: Void.self)
     }
 
@@ -41,6 +43,14 @@ final class Conversation {
         Exchange.latest(in: shelf.messages(of: chatID) ?? [])
     }
 
+    // Only a chat the 30-minute rule started is told the last exchanges of the chat it started after, while it has
+    // fewer than that many of its own.
+    func previousChatExchanges(forChat chatID: UUID) -> [Exchange] {
+        gap.carriedExchanges(into: chatID, ownCount: exchanges(inChat: chatID).count) { [shelf] in
+            shelf.messages(of: $0)
+        }
+    }
+
     // Runs once, before any question is taken, so no save can replace a chat before it is read.
     func load() async {
         guard let current = await shelf.load() else {
@@ -54,12 +64,16 @@ final class Conversation {
 
     // The answer still running in another chat goes on, and lands there.
     // True when this opening made the chat current.
+    // Opening the chat that is already current counts as activity in it.
     @discardableResult
     func open(_ chatID: UUID) async -> Bool {
         navigations += 1
         let navigation = navigations
-        guard chatID != currentChatID, await shelf.read(chatID), navigation == navigations,
-              chatID != currentChatID else { return false }
+        guard chatID != currentChatID else {
+            gap.noteActivity(in: chatID)
+            return false
+        }
+        guard await shelf.read(chatID), navigation == navigations, chatID != currentChatID else { return false }
         makeCurrent(chatID)
         logger.notice("Another chat was opened: \(self.messages.count, privacy: .public) messages")
         return true
@@ -88,12 +102,22 @@ final class Conversation {
         logger.notice("A waiting file was taken away: \(self.waitingFiles.count, privacy: .public) left")
     }
 
-    func spokenQuestionStarted(inChat chatID: UUID) {
-        questionChats.spokenQuestionStarted(in: chatID)
+    // The 30-minute rule is judged at key-down, as the chat is; the new chat is made only when the words arrive, so a
+    // silent hold or Esc leaves none behind.
+    func spokenQuestionStarted(inChat chatID: UUID, at keyDown: Date) {
+        let askedChat = questionChats.chat(askedIn: chatID)
+        let messages = shelf.messages(of: askedChat) ?? []
+        let startsNewChat = gap.startsNewChat(from: askedChat, messages: messages, at: keyDown)
+        questionChats.spokenQuestionStarted(in: chatID, startingNewChat: startsNewChat)
     }
 
     func addSpokenQuestion(_ text: String) -> (place: QuestionPlace, files: [WaitingFile]) {
-        addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true, inChat: questionChats.spokenQuestionChat)
+        var chatID = questionChats.spokenQuestionChat
+        if questionChats.spokenQuestionStartsNewChat, let previousChat = chatID,
+           shelf.messages(of: previousChat) != nil {
+            chatID = startChat(after: previousChat)
+        }
+        return addQuestionWithWaitingFiles(text, way: .spoken, takingFiles: true, inChat: chatID)
     }
 
     // Nil when Clear chat deleted the chat the question was sent in before the turn took it.
@@ -148,6 +172,7 @@ final class Conversation {
         )
         let place = QuestionPlace(chatID: chatID ?? currentChatID, messageID: question.id)
         shelf.change(place.chatID) { $0.append(question) }
+        gap.noteActivity(in: place.chatID)
         save(place.chatID)
         return place
     }
@@ -225,6 +250,7 @@ final class Conversation {
         unansweredFiles.removeAll()
         chatsWithUnwrittenAnswers.removeAll()
         questionChats.cleared()
+        gap.clear()
         navigations += 1
         let chatID = UUID()
         currentChatID = chatID
@@ -246,16 +272,28 @@ final class Conversation {
         await shelf.saved()
     }
 
-    // Until each chat keeps its own files, the files waiting for the next question are left with the chat.
+    // A chat made current is opened or started, which counts as activity in it. Until each chat keeps its own files,
+    // the files waiting for the next question are left with the chat.
     private func makeCurrent(_ chatID: UUID) {
         shelf.putAwayIfEmpty(currentChatID)
         currentChatID = chatID
+        gap.noteActivity(in: chatID)
         if !waitingFiles.isEmpty {
             waitingFiles.removeAll()
             logger.notice("The waiting files were left with the chat that was left")
         }
         shelf.recordCurrent(chatID)
         chatOpeningContinuation.yield()
+    }
+
+    // The chat it started after gives it nothing but its last exchanges: no waiting file is taken along.
+    private func startChat(after previousChat: UUID) -> UUID {
+        navigations += 1
+        let chatID = UUID()
+        shelf.start(chatID)
+        gap.started(chatID, after: previousChat)
+        makeCurrent(chatID)
+        return chatID
     }
 
     // Files go back only to the chat that is open; a chat that was left forgets them.
