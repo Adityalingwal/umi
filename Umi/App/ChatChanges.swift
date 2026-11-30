@@ -12,6 +12,7 @@ enum ChatChanges {
         await withDiscardingTaskGroup { group in
             group.addTask {
                 for await _ in chatClears {
+                    await notch?.chatWasLeft()
                     await clearChat(turn: turn, board: board, conversation: conversation)
                 }
             }
