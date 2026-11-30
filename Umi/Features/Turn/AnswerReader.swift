@@ -20,6 +20,7 @@ struct AnswerReader {
     private var sourceTags = SourceTagReader()
     private var jobTags = JobTagReader()
     private var tags = MarkTagParser()
+    private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
     private var readText = ""
@@ -29,11 +30,13 @@ struct AnswerReader {
             return drawingSpokenText
         }
         var rest = tags
-        return rest.finish().reduce(into: readText) { text, part in
+        var restAddresses = addresses
+        let text = rest.finish().reduce(into: readText) { text, part in
             if case .text(let piece) = part {
-                text += piece
+                text += restAddresses.add(piece)
             }
         }
+        return text + restAddresses.finish()
     }
 
     var sources: [AnswerSource] {
@@ -114,6 +117,7 @@ struct AnswerReader {
             for part in tags.finish() {
                 read(part)
             }
+            readSpokenText(addresses.finish())
             pointing?.answerTextEnded()
             voice.endText()
         case .drawing:
@@ -184,7 +188,7 @@ struct AnswerReader {
     private mutating func read(_ part: MarkTagParser.Part) {
         switch part {
         case .text(let text):
-            readSpokenText(text)
+            readSpokenText(addresses.add(text))
         case let .nameStart(location, label):
             pointing?.aim(at: location, label: label, pictureWidth: picture.width, pictureHeight: picture.height)
         case .dropped(let problem):
