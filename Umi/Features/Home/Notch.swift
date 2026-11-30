@@ -134,9 +134,7 @@ final class Notch {
     func openChat(_ chatID: UUID, of conversation: Conversation) async {
         windowContent = .chat
         logger.notice("The chat window shows a chat from its list")
-        let before = conversation.currentChatID
-        await conversation.open(chatID)
-        if conversation.currentChatID != before {
+        if await conversation.open(chatID) {
             draft = ""
         }
     }

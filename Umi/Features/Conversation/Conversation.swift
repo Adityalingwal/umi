@@ -51,13 +51,16 @@ final class Conversation {
     }
 
     // The answer still running in another chat goes on, and lands there.
-    func open(_ chatID: UUID) async {
+    // True when this opening made the chat current.
+    @discardableResult
+    func open(_ chatID: UUID) async -> Bool {
         navigations += 1
         let navigation = navigations
         guard chatID != currentChatID, await shelf.read(chatID), navigation == navigations,
-              chatID != currentChatID else { return }
+              chatID != currentChatID else { return false }
         makeCurrent(chatID)
         logger.notice("Another chat was opened: \(self.messages.count, privacy: .public) messages")
+        return true
     }
 
     func startNewChat() {
