@@ -58,7 +58,8 @@ final class Conversation {
         logger.notice("A waiting file was taken away: \(self.waitingFiles.count, privacy: .public) left")
     }
 
-    // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting.
+    // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting. Each
+    // file a question takes gets an id of its own: a file given back after a failed question may be sent again.
     func addQuestionWithWaitingFiles(
         _ text: String,
         way: ChatMessage.Way,
@@ -66,7 +67,8 @@ final class Conversation {
     ) -> (id: ChatMessage.ID, files: [WaitingFile]) {
         let files = takingFiles ? waitingFiles : []
         waitingFiles.removeAll { file in files.contains { $0.id == file.id } }
-        let id = addQuestion(text, way: way, files: files.map(\.sent))
+        let sent = files.map { SentFile(id: UUID(), name: $0.sent.name, place: $0.sent.place) }
+        let id = addQuestion(text, way: way, files: sent)
         if !files.isEmpty {
             unansweredFiles[id] = files
         }
