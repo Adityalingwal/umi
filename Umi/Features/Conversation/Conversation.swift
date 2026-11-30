@@ -145,8 +145,10 @@ final class Conversation {
         save()
         let answer = messages[answerIndex]
         let kept = messages.count
+        #if DEBUG
         logger.notice("Kept an exchange: question \(questionID, privacy: .public)")
         logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
+        #endif
         logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
         logger.notice("The chat holds \(kept, privacy: .public) messages")
         return true
@@ -161,7 +163,9 @@ final class Conversation {
         )
         messages.append(line)
         save()
+        #if DEBUG
         logger.notice("A job's line was added to the chat: \(line.id, privacy: .public)")
+        #endif
         logger.notice("The job's line has \(madeFiles.files.count, privacy: .public) files")
     }
 

@@ -17,11 +17,13 @@ struct ChatStoreLog {
         let sources = messages.reduce(0) { $0 + $1.sources.count }
         let madeFiles = messages.reduce(0) { $0 + ($1.madeFiles?.files.count ?? 0) }
         let count = messages.count
-        logger.notice("The saved chat \(chat.id, privacy: .public) was read: \(count, privacy: .public) messages")
+        logger.notice("The saved chat was read: \(count, privacy: .public) messages")
         logger.notice("Sent files in the saved chat: \(files, privacy: .public)")
         logger.notice("Sources in the saved chat: \(sources, privacy: .public)")
         logger.notice("Job files in the saved chat: \(madeFiles, privacy: .public)")
+        // Ids only in Debug builds, where proofs compare them across launches.
         #if DEBUG
+        logger.notice("The saved chat's id: \(chat.id, privacy: .public)")
         for (index, message) in messages.enumerated() {
             logger.notice("Saved message \(index + 1, privacy: .public): \(message.id, privacy: .public)")
         }
