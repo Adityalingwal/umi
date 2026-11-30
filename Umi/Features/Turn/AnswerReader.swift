@@ -5,10 +5,7 @@ struct AnswerReader {
         case undecided
         case spoken
         case drawing
-        case documentNeeded
     }
-
-    private static let documentNeededTag = "<document-needed>"
 
     private let voice: SpokenAnswer
     private let pointing: Pointing?
@@ -23,6 +20,7 @@ struct AnswerReader {
     private var form = Form.undecided
     private var undecidedText = ""
     private var sourceTags = SourceTagReader()
+    private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
     private var tags = MarkTagParser()
     private var addresses = SpokenAddressFilter()
@@ -47,7 +45,7 @@ struct AnswerReader {
     }
 
     var asksForDocument: Bool {
-        form == .documentNeeded && mayAskForDocument
+        mayAskForDocument && documentTags.isWholeAnswer
     }
 
     init(
@@ -79,12 +77,16 @@ struct AnswerReader {
                     isFirstPiece = false
                     logger.notice("The brain's first text arrived")
                 }
-                try add(jobTags.add(sourceTags.add(piece)))
+                try add(jobTags.add(documentTags.add(sourceTags.add(piece))))
             }
             try Task.checkCancellation()
-            try add(jobTags.add(sourceTags.finish()))
+            try add(jobTags.add(documentTags.add(sourceTags.finish())))
+            try add(jobTags.add(documentTags.finish()))
             try add(jobTags.finish())
             logSources()
+            if documentTags.tagCount > 0, !documentTags.isWholeAnswer {
+                logger.notice("A document-needed tag beside words was taken out")
+            }
             await actOnJobTag()
             try Task.checkCancellation()
             try finish()
@@ -100,17 +102,10 @@ struct AnswerReader {
         switch form {
         case .undecided:
             undecidedText += piece
-            let start = undecidedText.drop { $0.isWhitespace }
-            guard let first = start.first else { return }
-            if start.count < Self.documentNeededTag.count, Self.documentNeededTag.hasPrefix(start) {
-                return
-            }
+            guard let first = undecidedText.first(where: { !$0.isWhitespace }) else { return }
             let text = undecidedText
             undecidedText = ""
-            if start.hasPrefix(Self.documentNeededTag) {
-                form = .documentNeeded
-                logger.notice("The answer asks for the front window's document")
-            } else if first == "{" {
+            if first == "{" {
                 form = .drawing
                 logger.notice("The answer is a drawing")
                 board.expectDrawing()
@@ -123,15 +118,15 @@ struct AnswerReader {
             readSpoken(piece)
         case .drawing:
             try readDrawing(piece)
-        case .documentNeeded:
-            break
         }
     }
 
     private mutating func finish() throws {
         switch form {
+        case .undecided where asksForDocument:
+            logger.notice("The answer asks for the front window's document")
         case .undecided:
-            voice.endText()
+            endWithoutWords()
         case .spoken:
             for part in tags.finish() {
                 read(part)
@@ -144,12 +139,18 @@ struct AnswerReader {
             try useReadyLines()
             board.endReading()
             voice.endText()
-        case .documentNeeded where mayAskForDocument:
-            break
-        case .documentNeeded:
-            logger.notice("A document-needed tag came with no document to send, so it was dropped")
-            voice.endText()
         }
+    }
+
+    // A tag that cannot be answered with a document, as in the second ask, gets Umi's own line instead of silence.
+    private mutating func endWithoutWords() {
+        if documentTags.isWholeAnswer {
+            logger.notice("A document-needed tag came with no document to send")
+            readText = UmiLine.documentNotRead
+            voice.speak(readText)
+            written(readText, sources)
+        }
+        voice.endText()
     }
 
     // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.
