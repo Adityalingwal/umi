@@ -19,11 +19,7 @@ nonisolated struct BrainQuestion: Sendable {
     }
 
     var dateText: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "EEEE, d MMMM yyyy, HH:mm"
-        return "Today is \(formatter.string(from: askedAt)) local time (\(TimeZone.current.identifier))."
+        "Today is \(Self.dayAndTime(askedAt)) local time (\(TimeZone.current.identifier))."
     }
 
     // After the pictures, in this order, on every road.
@@ -51,9 +47,19 @@ nonisolated struct BrainQuestion: Sendable {
         }
     }
 
+    // Each with its day and time, so talk from days ago is not taken as fresh.
     var earlierExchangesText: String? {
         guard !earlierExchanges.isEmpty else { return nil }
-        let turns = earlierExchanges.map { "User: \($0.question)\nUmi: \($0.answer)" }
-        return (["Earlier in this conversation, oldest first:"] + turns).joined(separator: "\n\n")
+        let turns = earlierExchanges.map { "[\(Self.dayAndTime($0.askedAt))]\nUser: \($0.question)\nUmi: \($0.answer)" }
+        let heading = "Earlier in this conversation, oldest first, each with the local day and time it was asked:"
+        return ([heading] + turns).joined(separator: "\n\n")
+    }
+
+    private static func dayAndTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "EEEE, d MMMM yyyy, HH:mm"
+        return formatter.string(from: date)
     }
 }
