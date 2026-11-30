@@ -30,25 +30,6 @@ struct ChatStoreLog {
         #endif
     }
 
-    #if DEBUG
-    func checkSearch() async {
-        do {
-            let result = try await SearchCheck.run()
-            let version = result.sqliteVersion
-            logger.notice("SQLite \(version, privacy: .public)")
-            logger.notice("FTS5 compiled in: \(result.isFTS5Compiled, privacy: .public)")
-            logger.notice("Search check tokenizer: \(SearchCheck.tokenizer, privacy: .public)")
-            logger.notice("Search check: the made-up word is \(result.wordTokens, privacy: .public) token")
-            logger.notice("Search check matches, word: \(result.wordMatches, privacy: .public)")
-            logger.notice("Search check matches, prefix: \(result.prefixMatches, privacy: .public)")
-            logger.notice("Search check matches, other matras: \(result.otherMatrasMatches, privacy: .public)")
-            logger.notice("Search check matches, Roman: \(result.romanMatches, privacy: .public)")
-        } catch {
-            logger.error("The search check failed: \(Self.code(of: error), privacy: .public)")
-        }
-    }
-    #endif
-
     // Only the error's domain and code: its description can hold a path or the file's text.
     nonisolated static func code(of error: any Error) -> String {
         let error = error as NSError
