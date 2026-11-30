@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var conversation: Conversation?
     private var jobs: Jobs?
     private var turns: Task<Void, Never>?
+    private let turnParts = TurnParts()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !Self.isTestHost(ProcessInfo.processInfo.environment) else { return }
@@ -140,8 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // The answer stops as Quit begins, so no request runs on while the saves are awaited; the text shown so far
-    // is the answer that is saved.
+    // is the answer that is saved. The turn stops first, so a second ask with the front window's document never starts.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        turnParts.stop()
         brain?.stop()
         guard let conversation else { return .terminateNow }
         let jobs = jobs
@@ -173,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screen = ScreenCapture.atLaunch(defaults: .standard, bundle: .main)
         let board = Self.makeBoard()
         let bundleURL = Bundle.main.bundleURL
-        let parts = TurnParts()
+        let parts = turnParts
         turns = Task { [notchPanel = self.notchPanel] in
             await Self.loadSaved(conversation: conversation, jobs: brain.jobs)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)

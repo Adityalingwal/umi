@@ -13,11 +13,15 @@ struct AnswerReader {
     private let board: Board
     private let jobs: Jobs
     private let filesForJob: [JobUserFile]
+    // Only an answer to a question that offered the front window's document may ask for it.
+    private let mayAskForDocument: Bool
     private let written: (String, [AnswerSource]) -> Void
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
     private var undecidedText = ""
+    private var rawText = ""
     private var sourceTags = SourceTagReader()
+    private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
     private var tags = MarkTagParser()
     private var addresses = SpokenAddressFilter()
@@ -41,6 +45,10 @@ struct AnswerReader {
         sourceTags.sources
     }
 
+    var asksForDocument: Bool {
+        mayAskForDocument && DocumentTagReader.isWholeAnswer(rawText)
+    }
+
     init(
         voice: SpokenAnswer,
         pointing: Pointing?,
@@ -48,6 +56,7 @@ struct AnswerReader {
         board: Board,
         jobs: Jobs,
         filesForJob: [JobUserFile],
+        mayAskForDocument: Bool,
         written: @escaping (String, [AnswerSource]) -> Void
     ) {
         self.voice = voice
@@ -56,6 +65,7 @@ struct AnswerReader {
         self.board = board
         self.jobs = jobs
         self.filesForJob = filesForJob
+        self.mayAskForDocument = mayAskForDocument
         self.written = written
     }
 
@@ -68,15 +78,21 @@ struct AnswerReader {
                     isFirstPiece = false
                     logger.notice("The brain's first text arrived")
                 }
-                try add(jobTags.add(sourceTags.add(piece)))
+                rawText += piece
+                try add(documentTags.add(jobTags.add(sourceTags.add(piece))))
             }
             try Task.checkCancellation()
-            try add(jobTags.add(sourceTags.finish()))
-            try add(jobTags.finish())
+            try add(documentTags.add(jobTags.add(sourceTags.finish())))
+            try add(documentTags.add(jobTags.finish()))
+            try add(documentTags.finish())
             logSources()
+            if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
+                logger.notice("A document-needed tag that was not the whole answer was taken out")
+            }
             await actOnJobTag()
             try Task.checkCancellation()
             try finish()
+            guard !asksForDocument else { return }
             board.answerRead()
         } catch {
             board.fail()
@@ -109,8 +125,10 @@ struct AnswerReader {
 
     private mutating func finish() throws {
         switch form {
+        case .undecided where asksForDocument:
+            logger.notice("The answer asks for the front window's document")
         case .undecided:
-            voice.endText()
+            endWithoutWords()
         case .spoken:
             for part in tags.finish() {
                 read(part)
@@ -124,6 +142,17 @@ struct AnswerReader {
             board.endReading()
             voice.endText()
         }
+    }
+
+    // An answer of only document tags that gets no document, as in the second ask, gets Umi's own line, not silence.
+    private mutating func endWithoutWords() {
+        if documentTags.tagCount > 0 {
+            logger.notice("A document-needed tag came with no document to send")
+            readText = UmiLine.documentNotRead
+            voice.speak(readText)
+            written(readText, sources)
+        }
+        voice.endText()
     }
 
     // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.

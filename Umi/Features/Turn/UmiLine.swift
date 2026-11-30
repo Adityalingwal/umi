@@ -1,5 +1,6 @@
 enum UmiLine {
     static let couldNotHear = "Couldn't hear you, say it again"
+    static let documentNotRead = "I couldn't read that document, so I can answer only from what's on the screen."
     private static let couldNotDraw = "Sorry, I couldn't make that drawing."
 
     private static let somethingWentWrong = "Something went wrong. Please try again."

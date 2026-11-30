@@ -10,6 +10,8 @@ nonisolated struct BrainQuestion: Sendable {
     let jobBrief: String?
     let userMark: UserMark?
     let givenFiles: [GivenFile]
+    // Only for a spoken question: a typed one has no key-down at which the front window was noted.
+    var frontDocument: FrontDocument?
     let askedAt = Date()
 
     var screenSizeText: String {
@@ -26,11 +28,11 @@ nonisolated struct BrainQuestion: Sendable {
 
     // After the pictures, in this order, on every road.
     var closingLines: [String] {
-        [screenSizeText, givenPicturesText, userMark?.text, dateText, text].compactMap(\.self)
+        [screenSizeText, givenPicturesText, userMark?.text, frontDocument?.line, dateText, text].compactMap(\.self)
     }
 
-    var givenDocumentTexts: [String] {
-        givenFiles.compactMap(\.documentText)
+    var documentTexts: [String] {
+        givenFiles.compactMap(\.documentText) + [frontDocument?.documentText].compactMap(\.self)
     }
 
     var givenPictures: [Data] {

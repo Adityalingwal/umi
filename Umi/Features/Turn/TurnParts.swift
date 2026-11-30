@@ -1,6 +1,7 @@
 final class TurnParts {
     var hearing: HoldHearing?
     var picture: Task<ScreenPicture, any Error>?
+    var frontDocument: Task<FrontWindowDocument?, Never>?
     var answering: Task<Void, Never>?
     var speaking: SpokenAnswer?
     var pointing: Pointing?
@@ -18,6 +19,12 @@ final class TurnParts {
         }
     }
 
+    func release(_ frontDocument: Task<FrontWindowDocument?, Never>) {
+        if self.frontDocument == frontDocument {
+            self.frontDocument = nil
+        }
+    }
+
     func release(_ voice: SpokenAnswer) {
         voice.stop()
         if speaking === voice {
@@ -32,6 +39,8 @@ final class TurnParts {
         hearing = nil
         picture?.cancel()
         picture = nil
+        frontDocument?.cancel()
+        frontDocument = nil
         speaking?.stop()
         speaking = nil
         pointing?.stop()

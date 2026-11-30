@@ -14,16 +14,12 @@ nonisolated struct GivenFile: Sendable {
     let content: Content
 
     var documentText: String? {
-        switch content {
-        case .pages(let pages):
-            let body = pages.enumerated().map { "[Page \($0.offset + 1)]\n\($0.element)" }.joined(separator: "\n\n")
-            let count = pages.count == 1 ? "1 page" : "\(pages.count) pages"
-            return introduction("\(kind.documentName) of \(count)", pageByPage: true) + "\n" + enclosed(body)
-        case .text(let text):
-            return introduction(kind.documentName, pageByPage: false) + "\n" + enclosed(text)
-        case .pictureJPEG:
-            return nil
-        }
+        text(from: "The user gave the file")
+    }
+
+    // The same text, said to be the document the front window shows.
+    var frontWindowText: String? {
+        text(from: "The front window shows the file")
     }
 
     var pictureJPEG: Data? {
@@ -31,9 +27,22 @@ nonisolated struct GivenFile: Sendable {
         return data
     }
 
-    private func introduction(_ what: String, pageByPage: Bool) -> String {
+    private func text(from origin: String) -> String? {
+        switch content {
+        case .pages(let pages):
+            let body = pages.enumerated().map { "[Page \($0.offset + 1)]\n\($0.element)" }.joined(separator: "\n\n")
+            let count = pages.count == 1 ? "1 page" : "\(pages.count) pages"
+            return introduction(origin, "\(kind.documentName) of \(count)", pageByPage: true) + "\n" + enclosed(body)
+        case .text(let text):
+            return introduction(origin, kind.documentName, pageByPage: false) + "\n" + enclosed(text)
+        case .pictureJPEG:
+            return nil
+        }
+    }
+
+    private func introduction(_ origin: String, _ what: String, pageByPage: Bool) -> String {
         let order = pageByPage ? ", page by page," : ""
-        return "The user gave the file \"\(name)\", \(what). "
+        return "\(origin) \"\(name)\", \(what). "
             + "Its whole text follows\(order) between the lines \"Start of \(name)\" and \"End of \(name)\"."
     }
 
