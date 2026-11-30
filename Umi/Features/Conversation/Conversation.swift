@@ -94,8 +94,10 @@ final class Conversation {
         logger.notice("A new empty chat is current")
     }
 
+    // Giving a file counts as activity, so a spoken question about it stays in this chat with it.
     func addWaitingFiles(_ sources: [WaitingFile.Source]) {
         guard !sources.isEmpty else { return }
+        gap.noteActivity(in: currentChatID)
         waiting.add(sources)
     }
 
