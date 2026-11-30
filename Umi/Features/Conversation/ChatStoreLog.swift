@@ -34,6 +34,17 @@ struct ChatStoreLog {
         #endif
     }
 
+    // Counts only; the ids too in Debug builds, where proofs follow a chat across launches.
+    func kept(_ question: QuestionPlace, answer: ChatMessage, messageCount: Int) {
+        #if DEBUG
+        logger.notice("Kept an exchange in chat \(question.chatID, privacy: .public)")
+        logger.notice("Kept an exchange: question \(question.messageID, privacy: .public)")
+        logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
+        #endif
+        logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
+        logger.notice("The chat holds \(messageCount, privacy: .public) messages")
+    }
+
     // Only the error's domain and code: its description can hold a path or the file's text.
     nonisolated static func code(of error: any Error) -> String {
         let error = error as NSError

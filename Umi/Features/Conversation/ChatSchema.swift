@@ -14,6 +14,7 @@ nonisolated enum ChatSchema {
             try ChatRows.replace(messages, ofChat: UUID(), in: database)
         }
         migrator.registerMigration("currentChat", migrate: createCurrentChat)
+        migrator.registerMigration("keptPictures", migrate: addKeptPictures)
         return migrator
     }
 
@@ -56,6 +57,14 @@ nonisolated enum ChatSchema {
             table.column("chatID", .text).notNull()
         }
         try database.execute(sql: "INSERT INTO currentChat (chatID) SELECT id FROM chat ORDER BY created DESC LIMIT 1")
+    }
+
+    // A pasted picture sent with a question is kept as a file in its chat's folder; the row holds only its path inside
+    // the chats store's folder.
+    private static func addKeptPictures(_ database: Database) throws {
+        try database.alter(table: "sentFile") { table in
+            table.add(column: "keptPicture", .text)
+        }
     }
 
     private static func createAttachmentTable(

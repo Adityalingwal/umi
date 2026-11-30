@@ -10,11 +10,11 @@ struct AskRow: View {
     @State private var selection: TextSelection?
 
     var body: some View {
-        @Bindable var notch = notch
+        @Bindable var conversation = conversation
         HStack(spacing: 6) {
             TextField(
                 "Ask Umi…",
-                text: $notch.draft,
+                text: $conversation.draft,
                 selection: $selection,
                 prompt: Text("Ask Umi…").foregroundStyle(.white.opacity(0.4))
             )
@@ -22,18 +22,21 @@ struct AskRow: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.white)
                 .focused($isFieldFocused)
-                .onSubmit { notch.send(from: place, inChat: conversation.currentChatID) }
+                .onSubmit { notch.send(from: place, in: conversation) }
             ReadAloudButton(isOn: notch.readsAloud) { notch.toggleReadAloud(in: place) }
-            SendButton(isEnabled: notch.canSend) { notch.send(from: place, inChat: conversation.currentChatID) }
+            SendButton(isEnabled: notch.canSend(in: conversation)) { notch.send(from: place, in: conversation) }
         }
         .onChange(of: notch.isFieldWanted(in: place), initial: true) {
             guard notch.isFieldWanted(in: place) else { return }
             focusField()
             notch.fieldTookFocus(in: place)
         }
-        .onChange(of: notch.draft) {
+        .onChange(of: conversation.draft) {
             guard isFieldFocused else { return }
             notch.fieldEdited(in: place)
+        }
+        .onChange(of: conversation.currentChatID) {
+            selection = TextSelection(insertionPoint: conversation.draft.endIndex)
         }
         .padding(.leading, 14)
         .padding(.trailing, (Self.fieldHeight - SendButton.size) / 2)
@@ -44,7 +47,7 @@ struct AskRow: View {
     // A field taking the focus selects its text; half a question goes on from its end instead.
     private func focusField() {
         isFieldFocused = true
-        selection = TextSelection(insertionPoint: notch.draft.endIndex)
+        selection = TextSelection(insertionPoint: conversation.draft.endIndex)
     }
 }
 

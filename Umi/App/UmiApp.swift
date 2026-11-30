@@ -19,7 +19,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchPanel: NotchPanel?
     private var chatWindow: ChatWindowKeeper?
     private var conversation: Conversation?
-    private var notch: Notch?
     private var jobs: Jobs?
     private var turns: Task<Void, Never>?
     private var holdTagging: Task<Void, Never>?
@@ -131,7 +130,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         notchPanel.show(notificationCenter: .default, commandDoublePresses: commandDoublePresses)
         chatWindow.reopenIfItWasOpen()
-        self.notch = notch
         self.notchPanel = notchPanel
         self.chatWindow = chatWindow
     }
@@ -185,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let parts = turnParts
         let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
         holdTagging = tagging
-        turns = Task { [notchPanel = self.notchPanel, notch = self.notch] in
+        turns = Task { [notchPanel = self.notchPanel] in
             await Self.loadSaved(conversation: conversation, jobs: brain.jobs)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)
             let turn = Turn(
@@ -218,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board, notch: notch)
+                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board)
                 }
                 group.addTask {
                     await JobEndings.follow(brain.jobs, into: conversation, notchPanel: notchPanel,

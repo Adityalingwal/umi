@@ -61,18 +61,25 @@ struct ChatAnswers {
         return index + 1 < messages.endIndex && messages[index + 1].isAnswer
     }
 
-    // A question with no answer text is taken out of its chat; one with an answer or a failure line stays.
+    // A question with no answer text is taken out of its chat; one with an answer or a failure line stays. The
+    // pictures a question with no answer kept go: they wait again, in memory only.
     func end(_ question: QuestionPlace) -> Ending {
         guard let index = index(of: question), let messages = shelf.messages(of: question.chatID) else {
             return .questionGone
         }
+        let pictures = messages[index].files.compactMap(\.keptPicture)
         guard index + 1 < messages.endIndex, messages[index + 1].author == .umi,
               messages[index + 1].madeFiles == nil else {
             shelf.change(question.chatID) { $0.remove(at: index) }
+            shelf.removeKeptPictures(at: pictures)
             return .noAnswer
         }
         let answer = messages[index + 1]
-        return answer.isFailureLine ? .failureLine : .kept(answer: answer, messageCount: messages.count)
+        guard !answer.isFailureLine else {
+            shelf.removeKeptPictures(at: pictures)
+            return .failureLine
+        }
+        return .kept(answer: answer, messageCount: messages.count)
     }
 
     private func index(of question: QuestionPlace) -> Int? {

@@ -51,14 +51,17 @@ struct BrainReading {
             return
         }
         files.use(reading, for: question.place)
-        let context = QuestionContext(
-            for: question.place, conversation: conversation, files: files, jobs: jobs.toldToQuestions
+        let context = await QuestionContext(
+            for: question.place, conversation: conversation, files: files, jobs: jobs.toldToQuestions, board: board
         )
+        guard !Task.isCancelled else { return }
         let brainQuestion = makeBrainQuestion(
             text, for: question, screen: screen, context: context, frontDocument: frontDocument
         )
         log(brainQuestion, context: context, of: question, offering: frontDocument)
-        let line = UmiLine.cannotRead(reading?.cannotRead ?? [], anyRead: !(reading?.given.isEmpty ?? true))
+        let line = UmiLine.cannotRead(
+            (reading?.cannotRead ?? []) + context.filesNotFound, anyRead: !context.files.isEmpty
+        )
         let start = AnswerStart(
             picture: screen, line: line, filesForJob: context.files.map(\.forJob), jobOfChat: context.job?.id
         )
@@ -93,7 +96,7 @@ struct BrainReading {
             screenHeight: screen.height,
             earlierExchanges: context.earlierExchanges,
             previousChatExchanges: context.previousChatExchanges,
-            boardBrief: board.brief(forChat: question.place.chatID),
+            boardBrief: context.boardBrief,
             jobBrief: context.jobBrief,
             userMark: question.mark.flatMap { mark in
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))

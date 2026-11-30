@@ -28,6 +28,8 @@ nonisolated struct ChatStore: Sendable {
 
     static let fileName = "chats.sqlite"
     static let setAsideName = "chats-unreadable.sqlite"
+    // One folder per chat inside it, for the pasted pictures sent in that chat.
+    private static let chatFoldersName = "Chats"
     private static let fileSuffixes = ["", "-journal", "-wal", "-shm"]
 
     private let folder: URL
@@ -50,12 +52,48 @@ nonisolated struct ChatStore: Sendable {
         }
     }
 
-    // Clear chat leaves no saved message on this Mac: also no set-aside database, no chat file an older build set
-    // aside, and no old chat file left beside the database (unreadable, or not removed after its import).
+    // The path a pasted picture sent in a chat is kept under, inside this folder; the database holds only this.
+    static func keptPicturePath(of fileID: UUID, inChat chatID: UUID, fileExtension: String) -> String {
+        "\(chatFoldersName)/\(chatID.uuidString)/\(fileID.uuidString).\(fileExtension)"
+    }
+
+    func place(ofKeptPicture path: String) -> URL {
+        folder.appending(path: path)
+    }
+
+    @concurrent
+    func keep(_ picture: Data, at path: String) async throws {
+        let place = self.place(ofKeptPicture: path)
+        let chatFolder = place.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: chatFolder, withIntermediateDirectories: true)
+        try picture.write(to: place, options: .atomic)
+    }
+
+    // A chat's folder goes when its last picture goes.
+    @concurrent
+    func removeKeptPictures(at paths: [String]) async throws {
+        let fileManager = FileManager.default
+        for path in paths {
+            let place = self.place(ofKeptPicture: path)
+            if fileManager.fileExists(atPath: place.path) {
+                try fileManager.removeItem(at: place)
+            }
+            let chatFolder = place.deletingLastPathComponent()
+            if fileManager.fileExists(atPath: chatFolder.path),
+               try fileManager.contentsOfDirectory(atPath: chatFolder.path).isEmpty {
+                try fileManager.removeItem(at: chatFolder)
+            }
+        }
+    }
+
+    // Clear chat leaves no saved message on this Mac: also no chat's folder with its kept pictures, no set-aside
+    // database, no chat file an older build set aside, and no old chat file left beside the database (unreadable, or
+    // not removed after its import).
     @concurrent
     func removeLeftovers() async throws {
         let fileManager = FileManager.default
         let names = Self.fileSuffixes.map { Self.setAsideName + $0 } + [OldChatFile.setAsideName, OldChatFile.name]
+            + [Self.chatFoldersName]
         for name in names {
             let leftover = folder.appending(path: name)
             guard fileManager.fileExists(atPath: leftover.path) else { continue }
