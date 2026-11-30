@@ -9,6 +9,7 @@ final class Conversation {
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
     @ObservationIgnored private let chatOpeningContinuation: AsyncStream<Void>.Continuation
     @ObservationIgnored private let shelf: ChatShelf
+    @ObservationIgnored private let answers: ChatAnswers
     @ObservationIgnored private var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored private var questionChats = QuestionChats()
     // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
@@ -22,6 +23,7 @@ final class Conversation {
 
     init(store: ChatStore) {
         shelf = ChatShelf(store: store, logger: logger)
+        answers = ChatAnswers(shelf: shelf)
         (chatOpenings, chatOpeningContinuation) = AsyncStream.makeStream(of: Void.self)
     }
 
@@ -151,46 +153,18 @@ final class Conversation {
     }
 
     func writeAnswer(_ text: String, sources: [AnswerSource] = [], to question: QuestionPlace) {
-        let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !answer.isEmpty, let index = index(of: question) else { return }
-        var isWritten = false
-        shelf.change(question.chatID) { messages in
-            let answerIndex = index + 1
-            if answerIndex < messages.endIndex, messages[answerIndex].isAnswer {
-                guard messages[answerIndex].text != answer || messages[answerIndex].sources != sources else { return }
-                messages[answerIndex].text = answer
-                messages[answerIndex].sources = sources
-            } else {
-                messages.insert(ChatMessage(
-                    id: UUID(), author: .umi, text: answer, time: .now, way: messages[index].way, isFailureLine: false,
-                    files: [], sources: sources
-                ), at: answerIndex)
-            }
-            isWritten = true
-        }
-        if isWritten {
+        if answers.write(text, sources: sources, to: question) {
             chatsWithUnwrittenAnswers.insert(question.chatID)
         }
     }
 
     func addFailureLine(_ line: String, under question: QuestionPlace) {
-        guard let index = index(of: question) else { return }
-        shelf.change(question.chatID) { messages in
-            var lineIndex = index + 1
-            if lineIndex < messages.endIndex, messages[lineIndex].author == .umi, messages[lineIndex].madeFiles == nil {
-                lineIndex += 1
-            }
-            messages.insert(ChatMessage(
-                id: UUID(), author: .umi, text: line, time: .now, way: .typed, isFailureLine: true, files: []
-            ), at: lineIndex)
-        }
+        answers.addFailureLine(line, under: question)
         logger.notice("A failure line shows under the typed question, for this run only")
     }
 
-    // An answer the user sees, not a failure line; it is kept when the question ends.
     func hasAnswer(to question: QuestionPlace) -> Bool {
-        guard let index = index(of: question), let messages = shelf.messages(of: question.chatID) else { return false }
-        return index + 1 < messages.endIndex && messages[index + 1].isAnswer
+        answers.hasAnswer(to: question)
     }
 
     // True when the question got an answer and is kept; otherwise its files wait again for the next question.
@@ -198,29 +172,28 @@ final class Conversation {
     func endAnswer(to question: QuestionPlace) -> Bool {
         let files = unansweredFiles.removeValue(forKey: question.messageID) ?? []
         let chatID = question.chatID
-        guard let index = index(of: question), let messages = shelf.messages(of: chatID) else { return false }
-        guard index + 1 < messages.endIndex, messages[index + 1].author == .umi,
-              messages[index + 1].madeFiles == nil else {
-            shelf.change(chatID) { $0.remove(at: index) }
+        switch answers.end(question) {
+        case .questionGone:
+            return false
+        case .noAnswer:
             save(chatID)
             logger.notice("No answer text arrived, so the exchange was not kept")
             giveBack(files, from: chatID)
             return false
-        }
-        let answer = messages[index + 1]
-        guard !answer.isFailureLine else {
+        case .failureLine:
             giveBack(files, from: chatID)
             return false
+        case let .kept(answer, messageCount):
+            save(chatID)
+            #if DEBUG
+            logger.notice("Kept an exchange in chat \(chatID, privacy: .public)")
+            logger.notice("Kept an exchange: question \(question.messageID, privacy: .public)")
+            logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
+            #endif
+            logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
+            logger.notice("The chat holds \(messageCount, privacy: .public) messages")
+            return true
         }
-        save(chatID)
-        #if DEBUG
-        logger.notice("Kept an exchange in chat \(chatID, privacy: .public)")
-        logger.notice("Kept an exchange: question \(question.messageID, privacy: .public)")
-        logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
-        #endif
-        logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
-        logger.notice("The chat holds \(messages.count, privacy: .public) messages")
-        return true
     }
 
     // A job's line goes to the chat the job was started from, after whatever that chat holds then; a question still
@@ -271,10 +244,6 @@ final class Conversation {
             logger.notice("At quit, the answer as far as it was written was saved")
         }
         await shelf.saved()
-    }
-
-    private func index(of question: QuestionPlace) -> Int? {
-        shelf.messages(of: question.chatID)?.firstIndex { $0.id == question.messageID }
     }
 
     // Until each chat keeps its own files, the files waiting for the next question are left with the chat.
