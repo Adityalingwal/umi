@@ -18,8 +18,8 @@ nonisolated struct ChatSummary: Identifiable, Equatable, Sendable {
     // A failure line is for this run only, so it is no activity of the kept chat.
     init?(id: UUID, messages: [ChatMessage]) {
         let kept = messages.filter { !$0.isFailureLine }
-        guard let last = kept.last else { return nil }
+        guard let last = kept.map(\.time).max() else { return nil }
         let first = kept.first { $0.author == .user } ?? kept[0]
-        self.init(id: id, firstWords: first.text, lastActivity: last.time)
+        self.init(id: id, firstWords: first.text, lastActivity: last)
     }
 }
