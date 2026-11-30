@@ -22,6 +22,9 @@ struct ChatBubble: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     bubble(background: Self.answerColor, text: .white)
+                    if !message.sources.isEmpty {
+                        SourceChips(sources: message.sources)
+                    }
                     if let madeFiles = message.madeFiles, !madeFiles.names.isEmpty {
                         MadeFileChips(madeFiles: madeFiles)
                     }

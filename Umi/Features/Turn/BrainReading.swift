@@ -101,10 +101,12 @@ struct BrainReading {
             board: board,
             jobs: jobs,
             filesForJob: start.filesForJob
-        ) { text in
-            conversation.writeAnswer(start.shown(text), to: question.id)
+        ) { text, sources in
+            conversation.writeAnswer(start.shown(text), sources: sources, to: question.id)
         }
-        defer { conversation.writeAnswer(start.shown(reader.arrivedText), to: question.id) }
+        defer {
+            conversation.writeAnswer(start.shown(reader.arrivedText), sources: reader.sources, to: question.id)
+        }
         do {
             try await reader.read(answer)
         } catch is CancellationError {

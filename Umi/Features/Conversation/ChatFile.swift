@@ -17,6 +17,14 @@ nonisolated struct ChatFile: Sendable {
         let files: [SavedFile]?
         // Only on Umi's line about a job's end, so a chat without one is saved as before.
         let jobFiles: SavedJobFiles?
+        // Only on an answer that used the web, so a chat without one is saved as before.
+        let sources: [SavedSource]?
+    }
+
+    // A page an answer used: its address and the site's name.
+    private struct SavedSource: Codable {
+        let url: String
+        let name: String
     }
 
     // The job and the names of the files it made in its own folder; a click finds them there again.
@@ -83,13 +91,15 @@ nonisolated struct ChatFile: Sendable {
 
     private static func saved(from message: ChatMessage) -> SavedMessage {
         let files = message.files.map { SavedFile(name: $0.name, place: $0.place?.path) }
+        let sources = message.sources.map { SavedSource(url: $0.address.absoluteString, name: $0.siteName) }
         return SavedMessage(
             author: message.author,
             text: message.text,
             time: message.time,
             way: message.way,
             files: files.isEmpty ? nil : files,
-            jobFiles: message.madeFiles.map { SavedJobFiles(job: $0.jobID, names: $0.names) }
+            jobFiles: message.madeFiles.map { SavedJobFiles(job: $0.jobID, names: $0.names) },
+            sources: sources.isEmpty ? nil : sources
         )
     }
 
@@ -104,7 +114,8 @@ nonisolated struct ChatFile: Sendable {
             files: (saved.files ?? []).map { file in
                 SentFile(id: UUID(), name: file.name, place: file.place.map { URL(filePath: $0) })
             },
-            madeFiles: saved.jobFiles.map { MadeFiles(jobID: $0.job, names: $0.names) }
+            madeFiles: saved.jobFiles.map { MadeFiles(jobID: $0.job, names: $0.names) },
+            sources: (saved.sources ?? []).compactMap { AnswerSource(address: $0.url, siteName: $0.name) }
         )
     }
 

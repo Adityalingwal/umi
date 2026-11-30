@@ -83,18 +83,20 @@ final class Conversation {
         return question.id
     }
 
-    func writeAnswer(_ text: String, to questionID: ChatMessage.ID) {
+    func writeAnswer(_ text: String, sources: [AnswerSource] = [], to questionID: ChatMessage.ID) {
         let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !answer.isEmpty, let index = messages.firstIndex(where: { $0.id == questionID }) else { return }
         let answerIndex = messages.index(after: index)
         if answerIndex < messages.endIndex, messages[answerIndex].isAnswer {
-            guard messages[answerIndex].text != answer else { return }
+            guard messages[answerIndex].text != answer || messages[answerIndex].sources != sources else { return }
             messages[answerIndex].text = answer
+            messages[answerIndex].sources = sources
             hasUnwrittenAnswer = true
         } else {
             let way = messages[index].way
             let message = ChatMessage(
-                id: UUID(), author: .umi, text: answer, time: .now, way: way, isFailureLine: false, files: []
+                id: UUID(), author: .umi, text: answer, time: .now, way: way, isFailureLine: false, files: [],
+                sources: sources
             )
             messages.insert(message, at: answerIndex)
             hasUnwrittenAnswer = true

@@ -21,6 +21,8 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     let files: [SentFile]
     // Set only on Umi's line about a job's end, which answers no question.
     var madeFiles: MadeFiles?
+    // The web pages an answer used, at most five.
+    var sources: [AnswerSource] = []
 
     var isAnswer: Bool {
         author == .umi && !isFailureLine && madeFiles == nil

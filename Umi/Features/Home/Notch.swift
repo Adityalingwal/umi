@@ -244,6 +244,15 @@ final class Notch {
         return true
     }
 
+    // A source's page opens in the browser through the system, as a click on a link does.
+    func openSource(_ source: AnswerSource) {
+        if workspace.open(source.address) {
+            logger.notice("A source page was handed to the system to open: \(source.address.absoluteString)")
+        } else {
+            logger.error("A source page could not be opened")
+        }
+    }
+
     // Opening the panel shows the job's end on its card, so the banner and the word go.
     private func open() {
         isOpen = true
