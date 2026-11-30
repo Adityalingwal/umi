@@ -72,6 +72,13 @@ struct ChatStoreLog {
         switch oldChat {
         case .takenInBefore:
             logger.notice("The old chat file was taken in at an earlier launch; it is not read again")
+        case .leftFromEarlier(let count, let isRemoved):
+            logger.notice("An old chat file was left from an earlier import: \(count, privacy: .public) messages")
+            if isRemoved {
+                logger.notice("The old chat file left from the earlier import was removed, not read again")
+            } else {
+                logger.error("The old chat file left from the earlier import could not be removed")
+            }
         case .noFile:
             logger.notice("There is no old chat file to take in")
         case .takenIn(let count, let isRemoved):
