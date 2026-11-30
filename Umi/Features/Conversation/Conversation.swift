@@ -33,7 +33,7 @@ final class Conversation {
     }
 
     var chats: [ChatSummary] {
-        shelf.summaries
+        shelf.summaries(alsoListing: currentChatID)
     }
 
     // Only the chat's own exchanges, each with the time its question was asked.

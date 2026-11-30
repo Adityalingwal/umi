@@ -19,9 +19,13 @@ final class ChatShelf {
         self.logger = logger
     }
 
-    // Newest activity first. An empty chat is not listed.
-    var summaries: [ChatSummary] {
-        let opened = opened.compactMap { ChatSummary(id: $0.key, messages: $0.value) }
+    // Newest activity first. Only kept chats are listed, and the current one once it holds a message; a chat whose
+    // only question got no answer, or only a failure line, is not.
+    func summaries(alsoListing currentChatID: UUID) -> [ChatSummary] {
+        let listed = opened.filter { chatID, messages in
+            chatID == currentChatID || messages.contains { $0.author == .umi && !$0.isFailureLine }
+        }
+        let opened = listed.compactMap { ChatSummary(id: $0.key, messages: $0.value) }
         return (opened + unopened.values).sorted {
             ($0.lastActivity, $0.id.uuidString) > ($1.lastActivity, $1.id.uuidString)
         }
