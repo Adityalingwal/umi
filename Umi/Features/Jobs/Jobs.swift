@@ -69,7 +69,7 @@ final class Jobs {
         isStarting = true
         defer { isStarting = false }
         if let refusal = await runner.refusal() {
-            return refused(refusal)
+            return log.notStarted(refusal)
         }
         guard !Task.isCancelled else {
             logger.notice("No job started: the question was stopped")
@@ -150,7 +150,7 @@ final class Jobs {
         let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
         switch await runner.prepare(jobID: id, copying: request.fileNames, from: offered) {
         case .success(let folder): prepared = folder
-        case .failure(let refusal): return refused(refusal)
+        case .failure(let refusal): return log.notStarted(refusal)
         }
         let launch = prepared.launch
         let task = JobInstructions.taskNaming(prepared.copies, after: request.task)
@@ -193,11 +193,6 @@ final class Jobs {
             await self?.follow(lines, of: process, jobID: id)
         }
         return .started(request)
-    }
-
-    private func refused(_ refusal: JobStart.Refusal) -> JobStart {
-        logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
-        return .refused(refusal)
     }
 
     private func follow(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) async {
