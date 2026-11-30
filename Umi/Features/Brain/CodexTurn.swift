@@ -39,14 +39,18 @@ struct CodexTurn {
         var pieces = 0
         var failure: BrainError?
         var items: [String: Int] = [:]
+        var gap = LookupGap()
         for await event in events where event.turnID == turnID {
             try Task.checkCancellation()
             switch event {
             case .text(_, let piece):
                 pieces += 1
-                continuation.yield(piece)
+                gap.pieces(for: piece).forEach { continuation.yield($0) }
             case .itemStarted(_, let type):
                 items[type, default: 0] += 1
+                if !Self.answerItemTypes.contains(type) {
+                    gap.toolStarted()
+                }
             case let .error(_, error, willRetry) where willRetry && error == .noInternet:
                 logger.error("Codex could not reach its server, stopping without retries")
                 interrupt(turnID)

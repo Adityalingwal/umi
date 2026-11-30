@@ -12,10 +12,11 @@ nonisolated enum CodexArguments {
 
     private static let fileStore = "cli_auth_credentials_store=\"file\""
 
+    // Web search, which also opens pages, is the one tool left on; no tool runs a command or reaches a file.
     private static let switches = [
         fileStore,
         "project_doc_max_bytes=0",
-        "web_search=\"disabled\"",
+        "web_search=\"live\"",
         "mcp_servers={}",
         "skills.include_instructions=false",
         "skills.bundled.enabled=false",
