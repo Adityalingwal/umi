@@ -1,12 +1,13 @@
-// What Clear chat and opening another chat do to the turn and the board.
+// What Clear chat and opening another chat do to the turn, the board and the field.
 enum ChatChanges {
-    // Clear chat stops a running answer; opening another chat leaves it running. Until each chat keeps its own files
-    // and drawing, both forget them; a drawing still being drawn goes on for its own chat.
+    // Clear chat stops a running answer; opening another chat leaves it running. Until each chat keeps its own files,
+    // drawing and half-typed text, both forget them; a drawing still being drawn goes on for its own chat.
     static func follow(
         _ chatClears: AsyncStream<Void>,
         of conversation: Conversation,
         turn: Turn,
-        board: Board
+        board: Board,
+        notch: Notch?
     ) async {
         await withDiscardingTaskGroup { group in
             group.addTask {
@@ -16,6 +17,7 @@ enum ChatChanges {
             }
             group.addTask {
                 for await _ in conversation.chatOpenings {
+                    await notch?.chatWasLeft()
                     await forgetLeftChat(turn: turn, board: board)
                 }
             }
