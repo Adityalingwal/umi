@@ -82,8 +82,7 @@ final class Jobs {
         }
         update(job.id) { $0.end(as: .stopped) }
         process.stop()
-        logger.notice("The job was stopped: its process \(process.processID, privacy: .public) was ended")
-        logger.notice("The job's process group was signalled: \(process.hasOwnProcessGroup, privacy: .public)")
+        log.stopped(process)
         return true
     }
 
@@ -120,23 +119,15 @@ final class Jobs {
 
     func report(of jobID: UUID) async -> JobReport? {
         guard let job = job(jobID), case .done = job.state else { return nil }
-        do {
-            let report = try await runner.report(jobID: jobID)
-            logger.notice("The job's report was read: \(report.blocks.count, privacy: .public) blocks")
-            return report
-        } catch {
-            logger.error("The job's report could not be read: \((error as NSError).code, privacy: .public)")
-            return nil
-        }
+        return await runner.readReport(jobID: jobID)
     }
 
     // At quit the job's process is ended, so no job outlives Umi.
     func stopAtQuit() {
         following?.cancel()
         guard let process else { return }
-        let processID = process.processID
         process.stop()
-        logger.notice("Umi quits: the job's process \(processID, privacy: .public) was ended")
+        log.stoppedAtQuit(process)
     }
 
     private func launch(_ request: JobRequest, offering offered: [JobUserFile]) async -> JobStart {
@@ -150,7 +141,7 @@ final class Jobs {
         let task = JobInstructions.taskNaming(prepared.copies, after: request.task)
         guard !Task.isCancelled else {
             logger.notice("No job started: the question was stopped while its folder was made")
-            await removeFolder(jobID: id)
+            await runner.removeUnusedFolder(jobID: id)
             return .cancelled
         }
         let process = JobProcess(launch: launch)
@@ -158,7 +149,7 @@ final class Jobs {
             try process.run()
         } catch {
             logger.error("No job started: Claude could not be started (\((error as NSError).code, privacy: .public))")
-            await removeFolder(jobID: id)
+            await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
         self.process = process
@@ -172,7 +163,7 @@ final class Jobs {
                 self.process = nil
             }
             logger.error("No job started: the task could not be sent (\((error as NSError).code, privacy: .public))")
-            await removeFolder(jobID: id)
+            await runner.removeUnusedFolder(jobID: id)
             return .refused(.couldNotStart)
         }
         all.insert(Job(id: id, name: request.name, task: task, startedAt: .now), at: 0)
@@ -187,14 +178,6 @@ final class Jobs {
     private func refused(_ refusal: JobStart.Refusal) -> JobStart {
         logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
         return .refused(refusal)
-    }
-
-    private func removeFolder(jobID: UUID) async {
-        do {
-            try await runner.removeFolder(jobID: jobID)
-        } catch {
-            logger.error("The unused job folder could not be removed: \((error as NSError).code, privacy: .public)")
-        }
     }
 
     private func follow(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) async {
@@ -237,7 +220,7 @@ final class Jobs {
             process.stop()
         case let .finished(result, refusedTools):
             log.refused(refusedTools)
-            ending.result = Self.oneLine(result)
+            ending.result = JobEnding.oneLine(result)
             process.endInput()
         case .failed(let refusedTools):
             log.refused(refusedTools)
@@ -286,16 +269,16 @@ final class Jobs {
         change(&all[index])
         savedJobs.save(all[index])
     }
-
-    // The job ends with a sentence for the voice; any text before it is not that line.
-    private static func oneLine(_ result: String) -> String {
-        let lines = result.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        return lines.last { !$0.isEmpty } ?? "The report is in the job's folder."
-    }
 }
 
 // What the job's stream said about how it ended, read once its output is over.
 private struct JobEnding {
     var failure: JobFailure?
     var result: String?
+
+    // The job ends with a sentence for the voice; any text before it is not that line.
+    static func oneLine(_ result: String) -> String {
+        let lines = result.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        return lines.last { !$0.isEmpty } ?? "The report is in the job's folder."
+    }
 }
