@@ -148,7 +148,12 @@ final class Board {
 
     // Another chat was opened while this chat's answer still draws: the drawing goes on, out of sight, and stays this
     // chat's until a drawing of another chat or the next opening of a chat with no answer running replaces it.
-    func hide() {
+    func chatOpenedWhileAnswering() {
+        if let chatID, draft != nil, isCurrentChat(chatID) {
+            window.show()
+            logger.notice("Board shown again: its drawing's chat was opened while it still draws")
+            return
+        }
         guard window.isShown else { return }
         window.hide()
         logger.notice("Board hidden: another chat was opened while an answer runs")

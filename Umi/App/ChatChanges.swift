@@ -26,7 +26,7 @@ enum ChatChanges {
     private static func forgetLeftChat(turn: Turn, board: Board) {
         turn.forgetFiles()
         guard !turn.isAnswering else {
-            board.hide()
+            board.chatOpenedWhileAnswering()
             return
         }
         board.forget()
