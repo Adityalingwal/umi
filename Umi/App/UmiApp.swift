@@ -173,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let cursorPanel = CursorPanel(cursor: cursor)
         let pointer = Self.makePointer()
         let screen = ScreenCapture.atLaunch(defaults: .standard, bundle: .main)
-        let board = Self.makeBoard()
+        let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
         turns = Task { [notchPanel = self.notchPanel] in
@@ -209,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    await Self.follow(chatClears, of: conversation, turn: turn, board: board)
+                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board)
                 }
                 group.addTask {
                     await JobEndings.follow(brain.jobs, into: conversation, notchPanel: notchPanel,
@@ -244,39 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    private static func makeBoard() -> Board {
+    private static func makeBoard(conversation: Conversation) -> Board {
         let content = BoardContent()
-        return Board(content: content, window: BoardWindow(content: content))
-    }
-
-    // Clear chat stops a running answer; opening another chat leaves it running. Until each chat keeps its own files
-    // and drawing, both forget them.
-    private static func follow(
-        _ chatClears: AsyncStream<Void>,
-        of conversation: Conversation,
-        turn: Turn,
-        board: Board
-    ) async {
-        await withDiscardingTaskGroup { group in
-            group.addTask {
-                for await _ in chatClears {
-                    await clearChat(turn: turn, board: board, conversation: conversation)
-                }
-            }
-            group.addTask {
-                for await _ in conversation.chatOpenings {
-                    await turn.forgetFiles()
-                    await board.forget()
-                }
-            }
+        return Board(content: content, window: BoardWindow(content: content)) { [weak conversation] chatID in
+            conversation?.currentChatID == chatID
         }
-    }
-
-    // A running answer stops exactly as Esc stops it, and first, so nothing it writes later finds its question.
-    private static func clearChat(turn: Turn, board: Board, conversation: Conversation) {
-        turn.escape()
-        turn.forgetFiles()
-        board.forget()
-        conversation.clear()
     }
 }

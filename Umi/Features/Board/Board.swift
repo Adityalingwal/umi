@@ -4,6 +4,8 @@ import OSLog
 final class Board {
     private let content: BoardContent
     private let window: BoardWindow
+    // A drawing of an answer still running in a chat that was left goes on for that chat, out of sight.
+    private let isCurrentChat: (UUID) -> Bool
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Board")
     private var lastComplete: Drawing?
     private var unfinished: Drawing?
@@ -11,9 +13,10 @@ final class Board {
     // The chat whose answers drew what the board holds: only that chat's questions are told about it or change it.
     private var chatID: UUID?
 
-    init(content: BoardContent, window: BoardWindow) {
+    init(content: BoardContent, window: BoardWindow, isCurrentChat: @escaping (UUID) -> Bool) {
         self.content = content
         self.window = window
+        self.isCurrentChat = isCurrentChat
     }
 
     var isDrawing: Bool {
@@ -44,7 +47,7 @@ final class Board {
         self.draft = draft
         content.startDrawing()
         window.setTitle(draft.title)
-        window.show()
+        show(forChat: chatID)
         logger.notice("Board opened for a new drawing, Drawing… shows")
     }
 
@@ -54,7 +57,7 @@ final class Board {
         draft = DrawingDraft(title: title, base: base)
         content.startEditing(base)
         window.setTitle(title)
-        window.show()
+        show(forChat: chatID)
         logger.notice("Board edits \(source, privacy: .public): \(base.marks.count, privacy: .public) marks stay")
     }
 
@@ -62,7 +65,7 @@ final class Board {
         guard self.chatID == chatID, let lastComplete else { throw DrawingError.noDiagram }
         content.show(lastComplete)
         window.setTitle(lastComplete.title)
-        window.show()
+        show(forChat: chatID)
         let count = lastComplete.marks.count
         logger.notice("Board shows the last complete drawing again: \(count, privacy: .public) marks")
     }
@@ -141,6 +144,22 @@ final class Board {
             logger.notice("Board keeps the stopped drawing for a correction: \(count, privacy: .public) marks")
         }
         end(because: "it was stopped")
+    }
+
+    // Another chat was opened while this chat's answer still draws: the drawing goes on, out of sight, and stays this
+    // chat's until a drawing of another chat or the next opening of a chat with no answer running replaces it.
+    func hide() {
+        guard window.isShown else { return }
+        window.hide()
+        logger.notice("Board hidden: another chat was opened while an answer runs")
+    }
+
+    private func show(forChat chatID: UUID) {
+        guard isCurrentChat(chatID) else {
+            logger.notice("Board kept hidden: its drawing's chat is not the open chat")
+            return
+        }
+        window.show()
     }
 
     // A drawing of another chat is never kept beside this chat's: only one answer runs at a time, so none is drawing.
