@@ -9,6 +9,8 @@ struct WindowColumn: View {
     @Environment(Conversation.self) private var conversation
     @Environment(Jobs.self) private var jobs
     @Environment(ChatSearch.self) private var search
+    // Kept here, so a search does not fold "Archived" again; it folds when the window closes.
+    @State private var isArchivedOpen = false
 
     var body: some View {
         @Bindable var notch = notch
@@ -25,7 +27,7 @@ struct WindowColumn: View {
                         let sections = ChatSections(conversation.chats, now: .now, calendar: .current)
                         ChatList(sections: sections)
                         JobList()
-                        ArchivedList(chats: sections.archived)
+                        ArchivedList(chats: sections.archived, isOpen: $isArchivedOpen)
                     case .found(let results):
                         SearchResultList(results: results)
                     case .failed:

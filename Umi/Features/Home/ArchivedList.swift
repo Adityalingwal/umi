@@ -4,7 +4,7 @@ import SwiftUI
 // folded again each time the window opens.
 struct ArchivedList: View {
     let chats: [ChatSummary]
-    @State private var isOpen = false
+    @Binding var isOpen: Bool
 
     var body: some View {
         if !chats.isEmpty {
