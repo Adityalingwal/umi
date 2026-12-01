@@ -140,7 +140,8 @@ final class ChatShelf {
         case .file(let place):
             return SentFile(id: fileID, name: file.name, place: place)
         case .pastedPicture(let picture):
-            let keptPicture = keepPicture(picture, sentAs: fileID, inChat: chatID)
+            // With no database nothing is kept after this run, so the picture is not written.
+            let keptPicture = database == nil ? nil : keepPicture(picture, sentAs: fileID, inChat: chatID)
             return SentFile(id: fileID, name: file.name, place: nil, keptPicture: keptPicture)
         }
     }

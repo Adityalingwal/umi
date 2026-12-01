@@ -8,6 +8,7 @@ struct ChatStoreLog {
     func opened(_ opening: ChatStore.Opening) {
         place(opening.place)
         oldChat(opening.oldChat)
+        leftPictures(opening.leftPictures)
         logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
         guard let chat = opening.current else {
             logger.notice("No kept chat was current at quit, so an empty chat is current")
@@ -63,6 +64,18 @@ struct ChatStoreLog {
             logger.error("The chats store could not be opened: \(Self.code(of: failure), privacy: .public)")
             logger.notice("The chats store file was left as it is")
             logger.notice("The chats start empty and are kept for this run only")
+        }
+    }
+
+    private func leftPictures(_ left: ChatStore.LeftPictures) {
+        switch left {
+        case .notLookedAt:
+            logger.notice("Pictures no kept message points to were not looked for: the store did not open as it was")
+        case .removed(let count):
+            logger.notice("Pictures no kept message points to were removed: \(count, privacy: .public)")
+        case .notRemoved(let error):
+            let code = Self.code(of: error)
+            logger.error("Pictures no kept message points to were not removed: \(code, privacy: .public)")
         }
     }
 

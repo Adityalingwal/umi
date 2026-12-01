@@ -8,6 +8,10 @@ nonisolated struct ChatStore: Sendable {
         case newFileAfterSettingAside(any Error)
         // Not opened, and the file left as it is (it may be busy): the chats are kept for this run only.
         case notOpened(any Error)
+
+        var isFile: Bool {
+            if case .file = self { true } else { false }
+        }
     }
 
     enum OldChat: Sendable {
@@ -18,12 +22,20 @@ nonisolated struct ChatStore: Sendable {
         case notRead
     }
 
+    enum LeftPictures: Sendable {
+        // After a store was set aside, or when it did not open, no row can be trusted to tell which pictures are kept.
+        case notLookedAt
+        case removed(Int)
+        case notRemoved(any Error)
+    }
+
     struct Opening: Sendable {
         let database: ChatDatabase?
         let chats: [ChatSummary]
         let current: ChatDatabase.SavedChat?
         let place: Place
         let oldChat: OldChat
+        let leftPictures: LeftPictures
     }
 
     static let fileName = "chats.sqlite"
@@ -112,7 +124,10 @@ nonisolated struct ChatStore: Sendable {
     }
 
     private func notOpened(failure: any Error) -> Opening {
-        Opening(database: nil, chats: [], current: nil, place: .notOpened(failure), oldChat: .notRead)
+        Opening(
+            database: nil, chats: [], current: nil, place: .notOpened(failure), oldChat: .notRead,
+            leftPictures: .notLookedAt
+        )
     }
 
     private func opening(_ opened: ChatDatabase.Opened, place: Place) -> Opening {
@@ -121,8 +136,34 @@ nonisolated struct ChatStore: Sendable {
             chats: opened.chats,
             current: opened.current,
             place: place,
-            oldChat: finishTakingIn(opened.oldChat)
+            oldChat: finishTakingIn(opened.oldChat),
+            leftPictures: place.isFile ? removeLeftPictures(keeping: opened.keptPictures) : .notLookedAt
         )
+    }
+
+    // A picture is written when a question takes it; if Umi stopped before that question was kept, no row points to
+    // it. Such pictures, and the chat folders they leave empty, go at the next plain opening.
+    private func removeLeftPictures(keeping kept: Set<String>) -> LeftPictures {
+        let fileManager = FileManager.default
+        let chats = folder.appending(path: Self.chatFoldersName)
+        guard fileManager.fileExists(atPath: chats.path) else { return .removed(0) }
+        do {
+            var removed = 0
+            for chat in try fileManager.contentsOfDirectory(atPath: chats.path) {
+                let chatFolder = chats.appending(path: chat)
+                for name in try fileManager.contentsOfDirectory(atPath: chatFolder.path)
+                where !kept.contains("\(Self.chatFoldersName)/\(chat)/\(name)") {
+                    try fileManager.removeItem(at: chatFolder.appending(path: name))
+                    removed += 1
+                }
+                if try fileManager.contentsOfDirectory(atPath: chatFolder.path).isEmpty {
+                    try fileManager.removeItem(at: chatFolder)
+                }
+            }
+            return .removed(removed)
+        } catch {
+            return .notRemoved(error)
+        }
     }
 
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.

@@ -39,6 +39,11 @@ nonisolated enum ChatRows {
         }
     }
 
+    // The kept pictures some kept message still points to.
+    static func keptPicturePaths(in database: Database) throws -> Set<String> {
+        Set(try String.fetchAll(database, sql: "SELECT keptPicture FROM sentFile WHERE keptPicture IS NOT NULL"))
+    }
+
     // Nil when the current chat was still empty at quit, and so was not kept.
     static func keptCurrentChatID(in database: Database) throws -> UUID? {
         try String.fetchOne(database, sql: """
