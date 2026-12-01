@@ -8,11 +8,13 @@ nonisolated struct ChatSummary: Identifiable, Equatable, Sendable {
     // The name the brain or the user gave, kept in the store; nil while the first words stand in.
     let givenName: String?
     let lastActivity: Date
+    private let firstWords: String
 
     init(id: UUID, firstWords text: String, givenName: String?, lastActivity: Date) {
         self.id = id
         self.givenName = givenName
-        name = givenName ?? ChatNames.oneLine(text) ?? ""
+        firstWords = ChatNames.oneLine(text) ?? ""
+        name = givenName ?? firstWords
         self.lastActivity = lastActivity
     }
 
@@ -22,5 +24,9 @@ nonisolated struct ChatSummary: Identifiable, Equatable, Sendable {
         guard let last = kept.map(\.time).max() else { return nil }
         let first = kept.first { $0.author == .user } ?? kept[0]
         self.init(id: id, firstWords: first.text, givenName: givenName, lastActivity: last)
+    }
+
+    func named(_ givenName: String?) -> ChatSummary {
+        ChatSummary(id: id, firstWords: firstWords, givenName: givenName, lastActivity: lastActivity)
     }
 }

@@ -56,6 +56,14 @@ nonisolated struct ChatDatabase: Sendable {
         }
     }
 
+    func setName(_ name: String?, chat: UUID) async throws {
+        do {
+            try await queue.write { database in try ChatRows.setName(name, ofChat: chat, in: database) }
+        } catch let error as DatabaseError {
+            throw ChatStoreError(error)
+        }
+    }
+
     func messages(ofChat chat: UUID) async throws -> [ChatMessage] {
         do {
             return try await queue.read { database in try ChatRows.messages(ofChat: chat, in: database) }

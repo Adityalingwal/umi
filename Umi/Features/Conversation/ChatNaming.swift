@@ -10,15 +10,15 @@ struct ChatNaming {
         shelf.needsName(chatID)
     }
 
-    // A name for a chat that has one already, or for a chat no longer here, is not used.
+    // Given once the answer that wrote it kept an exchange. A name for a chat that has one already, such as one the
+    // user gave while the answer ran, or for a chat no longer here, is not used.
     func nameByBrain(_ name: String, inChat chatID: UUID) {
         log.named(chatID, isUsed: shelf.nameByBrain(chatID, name))
     }
 
-    // A chat not opened in this run is read first, so its save writes its messages again with the new name.
-    func rename(_ chat: ChatSummary, to name: String) async {
-        guard await shelf.read(chat.id), shelf.rename(chat, to: name) else { return }
-        shelf.save(chat.id)
+    // Only the name changes in the store; the chat's messages are not read or written.
+    func rename(_ chat: ChatSummary, to name: String) {
+        guard shelf.rename(chat, to: name) else { return }
         log.renamed(chat.id)
     }
 }

@@ -29,7 +29,8 @@ final class ChatShelf {
         let opened = listed.compactMap { chatID, messages in
             ChatSummary(id: chatID, messages: messages, givenName: names.name(of: chatID))
         }
-        return (opened + unopened.values).sorted {
+        let unopened = unopened.values.map { $0.named(names.name(of: $0.id)) }
+        return (opened + unopened).sorted {
             ($0.lastActivity, $0.id.uuidString) > ($1.lastActivity, $1.id.uuidString)
         }
     }
@@ -66,15 +67,29 @@ final class ChatShelf {
         names.needsName(chatID)
     }
 
-    // Kept in memory until the chat is next saved, as the answer that named it is: a chat not kept yet has no row.
     func nameByBrain(_ chatID: UUID, _ name: String) -> Bool {
-        guard opened[chatID] != nil else { return false }
-        return names.nameByBrain(chatID, name)
+        guard opened[chatID] != nil, names.nameByBrain(chatID, name) else { return false }
+        writeName(of: chatID)
+        return true
     }
 
     func rename(_ chat: ChatSummary, to name: String) -> Bool {
-        guard opened[chat.id] != nil else { return false }
-        return names.rename(chat, to: name)
+        guard opened[chat.id] != nil || unopened[chat.id] != nil, names.rename(chat, to: name) else { return false }
+        writeName(of: chat.id)
+        return true
+    }
+
+    // Only the name is written, after the saves asked for before; a chat with no row yet gets it with its first save.
+    private func writeName(of chatID: UUID) {
+        let name = names.name(of: chatID)
+        guard let database else { return }
+        afterEarlierSaves { [logger] in
+            do {
+                try await database.setName(name, chat: chatID)
+            } catch {
+                logger.error("The chat's name could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
+        }
     }
 
     func change(_ chatID: UUID, _ change: (inout [ChatMessage]) -> Void) {

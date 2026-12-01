@@ -8,25 +8,19 @@ struct ChatRow: View {
     @Environment(Notch.self) private var notch
     @Environment(Conversation.self) private var conversation
     @State private var newName: String?
-    // Shown while the new name is being kept, so the old one does not flash back.
-    @State private var keptName: String?
 
     var body: some View {
         if let newName {
             RenameField(name: newName) { name in
                 self.newName = nil
                 guard let name else { return }
-                keptName = ChatNames.oneLine(name)
-                Task {
-                    await conversation.naming.rename(chat, to: name)
-                    keptName = nil
-                }
+                conversation.naming.rename(chat, to: name)
             }
         } else {
             ColumnRow(isSelected: isSelected, help: chat.name) {
                 Task { await notch.openChat(chat.id, of: conversation) }
             } content: {
-                Text(keptName ?? chat.name)
+                Text(chat.name)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
