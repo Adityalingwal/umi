@@ -157,9 +157,6 @@ final class ChatShelf {
         afterEarlierSaves { [store, logger] in
             do {
                 try await store.keep(picture, at: path)
-                #if DEBUG
-                logger.notice("A pasted picture was kept in its chat's folder: \(path, privacy: .public)")
-                #endif
                 logger.notice("A pasted picture sent with a question was kept in its chat's folder")
             } catch {
                 logger.error("A pasted picture could not be kept: \(ChatStoreLog.code(of: error), privacy: .public)")
