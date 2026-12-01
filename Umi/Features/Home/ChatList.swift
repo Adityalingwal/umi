@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The chats in the left column, by day, newest activity first. A click opens the chat and makes it current.
+// The chats in the left column, by day, newest activity first.
 struct ChatList: View {
     @Environment(Notch.self) private var notch
     @Environment(Conversation.self) private var conversation
@@ -14,17 +14,8 @@ struct ChatList: View {
         ForEach(days) { day in
             ColumnHeader(title: day.title)
             ForEach(day.chats) { chat in
-                ColumnRow(isSelected: isShown(chat), help: chat.name) {
-                    Task { await notch.openChat(chat.id, of: conversation) }
-                } content: {
-                    Text(chat.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .accessibilityLabel(chat.name)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                ChatRow(chat: chat, isSelected: isShown(chat))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
