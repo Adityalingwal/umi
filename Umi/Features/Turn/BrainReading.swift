@@ -222,7 +222,8 @@ private struct Asking {
 
 private struct AnswerStart {
     let picture: ScreenPicture
-    // Umi's own line about a file it cannot read, said before the brain's answer and kept in front of it.
+    // Umi's own line about a file it cannot read, said before the brain's answer and kept in front of it. With no
+    // text from the brain there is no answer to keep, so the line alone is never written as one.
     let line: String?
     // The files the question is asked with, so a job its answer starts can get a copy of those it names.
     let filesForJob: [JobUserFile]
@@ -230,8 +231,8 @@ private struct AnswerStart {
     let jobOfChat: UUID?
 
     func shown(_ answer: String) -> String {
-        guard let line else { return answer }
-        return answer.isEmpty ? line : line + " " + answer
+        guard let line, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return answer }
+        return line + " " + answer
     }
 
     func adding(_ newLine: String?) -> AnswerStart {
