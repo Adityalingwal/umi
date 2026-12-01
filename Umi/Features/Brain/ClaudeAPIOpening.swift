@@ -27,11 +27,11 @@ nonisolated struct ClaudeAPIOpening {
 
     // Held text never reaches the reader, so a fallback replays the question into a clean parser.
     // A mark is drawn at the first letter of its name and a job tag acts only once the answer ends;
-    // a drawing's first brace opens the board at once. A source, chat-name or new-chat tag is never shown, so the text
-    // after it decides.
+    // a drawing's first brace opens the board at once. A source, chat-name, next-step or new-chat tag is never shown,
+    // so the text after it decides.
     private static func reachesUser(_ text: Substring) -> Bool {
         let start = text.drop { $0.isWhitespace }
-        for tag in [sourceTag(at: start), nameTag(at: start), newChatTag(at: start)] {
+        for tag in [sourceTag(at: start), nameTag(at: start), nextStepTag(at: start), newChatTag(at: start)] {
             switch tag {
             case .unfinished: return false
             case .whole(let rest): return reachesUser(rest)
@@ -82,6 +82,13 @@ nonisolated struct ClaudeAPIOpening {
     private static func nameTag(at text: Substring) -> UnshownTag {
         guard text.lowercased().hasPrefix("<chat-name>") else { return .notOne }
         guard let closing = text.range(of: "</chat-name>", options: .caseInsensitive) else { return .unfinished }
+        return .whole(rest: text[closing.upperBound...])
+    }
+
+    // The answer reader's own form: "<next-step>" and everything up to its closing, however long, is never shown.
+    private static func nextStepTag(at text: Substring) -> UnshownTag {
+        guard text.lowercased().hasPrefix("<next-step>") else { return .notOne }
+        guard let closing = text.range(of: "</next-step>", options: .caseInsensitive) else { return .unfinished }
         return .whole(rest: text[closing.upperBound...])
     }
 
