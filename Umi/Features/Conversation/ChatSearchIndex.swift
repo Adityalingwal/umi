@@ -41,6 +41,8 @@ nonisolated enum ChatSearchIndex {
         }
         try database.execute(sql: "UPDATE chat SET searchKey = rowid")
         try database.create(index: "chat_on_searchKey", on: "chat", columns: ["searchKey"], options: .unique)
+        // Found chats are put newest activity first without reading each one's messages.
+        try database.create(index: "message_on_chatID_time", on: "message", columns: ["chatID", "time"])
         try create(in: database)
         try database.execute(sql: """
             INSERT INTO chatSearch (rowid, text)
