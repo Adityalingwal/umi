@@ -106,7 +106,11 @@ struct BrainReading {
     // was still being said (Esc, a new question), and are kept in memory only. The switch is read when they are shown.
     private func showNextSteps(_ steps: [String], after question: QuestionPlace) {
         logger.notice("The answer gave \(steps.count, privacy: .public) next steps")
-        guard !steps.isEmpty, !Task.isCancelled else { return }
+        guard !steps.isEmpty else { return }
+        guard !Task.isCancelled else {
+            logger.notice("The answer was stopped, so its next steps are not shown")
+            return
+        }
         conversation.showNextSteps(steps, after: question)
     }
 
