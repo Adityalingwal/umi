@@ -356,6 +356,7 @@ extension Conversation {
         if chatID != currentChatID {
             makeCurrent(chatID)
         }
+        questionChats.moveSpokenQuestion(from: question.chatID, to: chatID)
         save(chatID)
         ChatStoreLog(logger: logger).startedChat(chatID, from: question, request: request, takenFiles: files.count)
         return isSecondChat

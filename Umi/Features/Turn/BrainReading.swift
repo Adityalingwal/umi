@@ -70,28 +70,26 @@ struct BrainReading {
             voice.speak(line)
         }
         let asking = Asking(question: question, voice: voice, pointing: pointing)
-        let found = await withTaskGroup(of: AnswerAsks?.self) { group in
+        let asks = await withTaskGroup(of: AnswerAsks?.self) { group in
             group.addTask { await ask(brainQuestion, asking, from: start, offering: frontDocument) }
             group.addTask {
                 await follower.follow(voice, pointing: pointing)
                 return nil
             }
-            var asks: AnswerAsks?
-            for await found in group where asks == nil {
-                asks = found
+            var read: AnswerAsks?
+            for await found in group where read == nil {
+                read = found
             }
-            return asks ?? AnswerAsks()
+            return read ?? AnswerAsks()
         }
-        // Stopped while it was still being said (Esc, a cut voice, a new question): no new chat.
-        let asks = Task.isCancelled ? found.stopped : found
         guard voice.isSilent, !Task.isCancelled else { return asks }
         follower.endWithoutVoice(pointing: pointing)
         return asks
     }
 
     // A question that got no answer gives its files back and leaves the follow-up files as they were, and the name and
-    // the new chat its answer asked for are not used. A request made in a chat that held nothing before it stays in
-    // no chat, so its name is not used either.
+    // the new chat its answer asked for are not used. A request made in a chat that held nothing before it leaves that
+    // chat, so its name is not used either.
     func end(_ question: AskedQuestion, asks: AnswerAsks) {
         let isAnswered = conversation.endAnswer(to: question.place)
         files.end(question.place, isAnswered: isAnswered)
