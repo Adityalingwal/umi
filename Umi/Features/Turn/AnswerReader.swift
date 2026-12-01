@@ -23,7 +23,7 @@ struct AnswerReader {
     private var rawText = ""
     private var nameTags = ChatNameTagReader()
     private var newChatTags = NewChatTagReader()
-    // Not beside a job tag.
+    // Not when the brain cut the answer at its length limit, nor beside a job tag.
     private var mayStartNewChat = true
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
@@ -93,14 +93,19 @@ struct AnswerReader {
     mutating func read(_ answer: AsyncThrowingStream<String, any Error>) async throws {
         do {
             var isFirstPiece = true
-            for try await piece in answer {
-                try Task.checkCancellation()
-                if isFirstPiece {
-                    isFirstPiece = false
-                    logger.notice("The brain's first text arrived")
+            do {
+                for try await piece in answer {
+                    try Task.checkCancellation()
+                    if isFirstPiece {
+                        isFirstPiece = false
+                        logger.notice("The brain's first text arrived")
+                    }
+                    rawText += piece
+                    try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.add(piece))))))
                 }
-                rawText += piece
-                try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.add(piece))))))
+            } catch is BrainAnswerCut {
+                mayStartNewChat = false
+                logger.notice("The brain cut the answer at its length limit, so it starts no new chat")
             }
             try Task.checkCancellation()
             try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.finish())))))

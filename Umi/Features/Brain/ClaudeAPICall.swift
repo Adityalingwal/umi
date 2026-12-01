@@ -4,6 +4,7 @@ final class ClaudeAPICall {
     private var gap = LookupGap()
     var isStarted = false
     var isLate = false
+    var isCut = false
     var usage = ClaudeAPIUsage(nil)
 
     var hasReachedUser: Bool { opening.hasReachedUser }
