@@ -379,8 +379,10 @@ extension Conversation {
     }
 
     // The request is taken out of the chat that is now the new chat: back into the chat it was meant for, or not kept.
+    // Saved out of the new chat first: a message's id is kept in one chat's rows only.
     private func putBack(_ exchange: [ChatMessage], from chatID: UUID, into source: UUID?) {
         shelf.change(chatID) { $0.removeAll { message in exchange.contains { $0.id == message.id } } }
+        save(chatID)
         gap.stopCarrying(into: chatID)
         guard let source else {
             shelf.removeKeptPictures(at: exchange.flatMap(\.files).compactMap(\.keptPicture))
