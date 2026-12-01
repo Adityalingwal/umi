@@ -8,6 +8,10 @@ nonisolated struct ChatStore: Sendable {
         case newFileAfterSettingAside(any Error)
         // Not opened, and the file left as it is (it may be busy): the chats are kept for this run only.
         case notOpened(any Error)
+
+        var isFile: Bool {
+            if case .file = self { true } else { false }
+        }
     }
 
     enum OldChat: Sendable {
@@ -18,16 +22,28 @@ nonisolated struct ChatStore: Sendable {
         case notRead
     }
 
+    enum LeftPictures: Sendable {
+        // After a store was set aside, or when it did not open, no row can be trusted to tell which pictures are kept.
+        case notLookedAt
+        // A set-aside database beside the store may still point to pictures.
+        case setAsideStoreBeside
+        case removed(Int)
+        case notRemoved(any Error)
+    }
+
     struct Opening: Sendable {
         let database: ChatDatabase?
         let chats: [ChatSummary]
         let current: ChatDatabase.SavedChat?
         let place: Place
         let oldChat: OldChat
+        let leftPictures: LeftPictures
     }
 
     static let fileName = "chats.sqlite"
     static let setAsideName = "chats-unreadable.sqlite"
+    // One folder per chat inside it, for the pasted pictures sent in that chat.
+    private static let chatFoldersName = "Chats"
     private static let fileSuffixes = ["", "-journal", "-wal", "-shm"]
 
     private let folder: URL
@@ -50,12 +66,48 @@ nonisolated struct ChatStore: Sendable {
         }
     }
 
-    // Clear chat leaves no saved message on this Mac: also no set-aside database, no chat file an older build set
-    // aside, and no old chat file left beside the database (unreadable, or not removed after its import).
+    // The path a pasted picture sent in a chat is kept under, inside this folder; the database holds only this.
+    static func keptPicturePath(of fileID: UUID, inChat chatID: UUID, fileExtension: String) -> String {
+        "\(chatFoldersName)/\(chatID.uuidString)/\(fileID.uuidString).\(fileExtension)"
+    }
+
+    func place(ofKeptPicture path: String) -> URL {
+        folder.appending(path: path)
+    }
+
+    @concurrent
+    func keep(_ picture: Data, at path: String) async throws {
+        let place = self.place(ofKeptPicture: path)
+        let chatFolder = place.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: chatFolder, withIntermediateDirectories: true)
+        try picture.write(to: place, options: .atomic)
+    }
+
+    // A chat's folder goes when its last picture goes.
+    @concurrent
+    func removeKeptPictures(at paths: [String]) async throws {
+        let fileManager = FileManager.default
+        for path in paths {
+            let place = self.place(ofKeptPicture: path)
+            if fileManager.fileExists(atPath: place.path) {
+                try fileManager.removeItem(at: place)
+            }
+            let chatFolder = place.deletingLastPathComponent()
+            if fileManager.fileExists(atPath: chatFolder.path),
+               try fileManager.contentsOfDirectory(atPath: chatFolder.path).isEmpty {
+                try fileManager.removeItem(at: chatFolder)
+            }
+        }
+    }
+
+    // Clear chat leaves no saved message on this Mac: also no chat's folder with its kept pictures, no set-aside
+    // database, no chat file an older build set aside, and no old chat file left beside the database (unreadable, or
+    // not removed after its import).
     @concurrent
     func removeLeftovers() async throws {
         let fileManager = FileManager.default
         let names = Self.fileSuffixes.map { Self.setAsideName + $0 } + [OldChatFile.setAsideName, OldChatFile.name]
+            + [Self.chatFoldersName]
         for name in names {
             let leftover = folder.appending(path: name)
             guard fileManager.fileExists(atPath: leftover.path) else { continue }
@@ -74,7 +126,10 @@ nonisolated struct ChatStore: Sendable {
     }
 
     private func notOpened(failure: any Error) -> Opening {
-        Opening(database: nil, chats: [], current: nil, place: .notOpened(failure), oldChat: .notRead)
+        Opening(
+            database: nil, chats: [], current: nil, place: .notOpened(failure), oldChat: .notRead,
+            leftPictures: .notLookedAt
+        )
     }
 
     private func opening(_ opened: ChatDatabase.Opened, place: Place) -> Opening {
@@ -83,8 +138,54 @@ nonisolated struct ChatStore: Sendable {
             chats: opened.chats,
             current: opened.current,
             place: place,
-            oldChat: finishTakingIn(opened.oldChat)
+            oldChat: finishTakingIn(opened.oldChat),
+            leftPictures: place.isFile ? removeLeftPictures(keeping: opened.keptPictures) : .notLookedAt
         )
+    }
+
+    // A picture is written when a question takes it; if Umi stopped before that question was kept, no row points to
+    // it. Such pictures, and the chat folders they leave empty, go at the next plain opening. Only the picture files
+    // Umi writes are looked at, never a folder or anything else; and not while a set-aside database is beside the
+    // store, since its rows may still point to pictures.
+    private func removeLeftPictures(keeping kept: Set<String>) -> LeftPictures {
+        let fileManager = FileManager.default
+        let chats = folder.appending(path: Self.chatFoldersName)
+        guard !fileManager.fileExists(atPath: folder.appending(path: Self.setAsideName).path) else {
+            return .setAsideStoreBeside
+        }
+        guard fileManager.fileExists(atPath: chats.path) else { return .removed(0) }
+        do {
+            var removed = 0
+            for chatFolder in try entries(of: chats) where try isFolder(chatFolder) {
+                let chat = chatFolder.lastPathComponent
+                for picture in try entries(of: chatFolder) where try isWrittenPicture(picture)
+                    && !kept.contains("\(Self.chatFoldersName)/\(chat)/\(picture.lastPathComponent)") {
+                    try fileManager.removeItem(at: picture)
+                    removed += 1
+                }
+                if try entries(of: chatFolder).isEmpty {
+                    try fileManager.removeItem(at: chatFolder)
+                }
+            }
+            return .removed(removed)
+        } catch {
+            return .notRemoved(error)
+        }
+    }
+
+    private func entries(of folder: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey]
+        )
+    }
+
+    private func isFolder(_ entry: URL) throws -> Bool {
+        try entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+    }
+
+    private func isWrittenPicture(_ entry: URL) throws -> Bool {
+        try entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+            && ["png", "tiff"].contains(entry.pathExtension)
     }
 
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.

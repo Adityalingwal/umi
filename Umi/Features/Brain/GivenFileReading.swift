@@ -5,6 +5,8 @@ nonisolated enum GivenFileReading: Sendable {
         case tooManyPages = "too many pages"
         case tooMuchText = "too much text"
         case cannotOpen = "cannot open"
+        // The file was moved or deleted since it was given.
+        case notFound = "not found"
     }
 
     case read(GivenFile)

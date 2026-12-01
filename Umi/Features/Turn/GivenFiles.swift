@@ -1,10 +1,10 @@
 import Foundation
 import OSLog
 
-// The files questions are asked with, for this run only. A question that came with files is asked with those; any
-// other question with the files of the newest question of its own chat the user sees answered that came with files.
-// Each question's files are kept apart, so a question that ends late, unanswered or in a chat that was left, can never
-// hand its files to another question or another chat.
+// The files questions are asked with. A question that came with files is asked with those, as read when it was sent;
+// any other question with the files of the newest question of its own chat the user sees answered that came with
+// files, read again from where they are, also after a quit. A question's own files are kept apart until it ends, so a
+// question that ends late or unanswered can never hand them to another question or another chat.
 final class GivenFiles {
     struct CannotRead {
         let name: String
@@ -38,19 +38,20 @@ final class GivenFiles {
         let given: [Given]
         let cannotRead: [CannotRead]
         fileprivate let kinds: String
-    }
-
-    private struct Sent {
-        let order: Int
-        let chatID: UUID
-        let given: [Given]
+        // Each file's place and whether it was read, so its line is said once in its chat until it reads again.
+        fileprivate let outcomes: [(place: URL, isRead: Bool)]
     }
 
     private let reader = GivenFileReader()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
-    private var answered: [UUID: Sent] = [:]
-    private var unanswered: [ChatMessage.ID: Sent] = [:]
-    private var sentCount = 0
+    private var unanswered: [ChatMessage.ID: [Given]] = [:]
+    // A file whose line Umi already said in a chat in this run; said again there only once it was read in between.
+    private struct Said: Hashable {
+        let chatID: UUID
+        let place: URL
+    }
+
+    private var said: Set<Said> = []
 
     // Reads only; nothing changes until the question is sent.
     func read(_ waiting: [WaitingFile]) async -> Reading? {
@@ -63,52 +64,58 @@ final class GivenFiles {
                 readings.append((await reader.read(pastedPicture: data, named: file.name), nil))
             }
         }
-        return Reading(
-            given: readings.compactMap { reading, place in
-                guard case .read(let file) = reading else { return nil }
-                return Given(file: file, place: place)
-            },
-            cannotRead: readings.compactMap { reading, _ in
-                guard case let .cannotRead(name, _, problem) = reading else { return nil }
-                return CannotRead(name: name, problem: problem)
-            },
-            kinds: Self.describe(readings.map(\.reading))
-        )
+        return Self.reading(of: readings)
+    }
+
+    // The files of a later question, read again; a file that was moved or deleted is not found. Only a file whose line
+    // was not said yet in this chat in this run is in `cannotRead`, whatever the reason it cannot be read now.
+    func readAgain(_ sources: [SentFile.Source], inChat chatID: UUID) async -> Reading? {
+        guard !sources.isEmpty else { return nil }
+        var readings: [(reading: GivenFileReading, place: URL?)] = []
+        var origins: [URL] = []
+        for source in sources {
+            switch source {
+            case .file(let place):
+                readings.append((await reader.read(fileAt: place), place))
+                origins.append(place)
+            case .keptPicture(let place):
+                readings.append((await reader.read(keptPicture: place, named: SentFile.pastedPictureName), nil))
+                origins.append(place)
+            }
+        }
+        let reading = Self.reading(of: readings)
+        logger.notice("The chat's files were read again from where they are: \(reading.kinds, privacy: .public)")
+        let unsaid = zip(readings, origins).compactMap { read, origin -> CannotRead? in
+            guard case let .cannotRead(name, _, problem) = read.reading else {
+                said.remove(Said(chatID: chatID, place: origin))
+                return nil
+            }
+            let isNew = said.insert(Said(chatID: chatID, place: origin)).inserted
+            return isNew ? CannotRead(name: name, problem: problem) : nil
+        }
+        logger.notice("Files read again that Umi says it cannot read: \(unsaid.count, privacy: .public)")
+        return Reading(given: reading.given, cannotRead: unsaid, kinds: reading.kinds, outcomes: [])
     }
 
     // New files are this question's own, also when none of them can be read; the log names only their kinds.
     func use(_ reading: Reading?, for question: QuestionPlace) {
         guard let reading else { return }
-        sentCount += 1
-        unanswered[question.messageID] = Sent(order: sentCount, chatID: question.chatID, given: reading.given)
+        unanswered[question.messageID] = reading.given
+        for outcome in reading.outcomes {
+            let key = Said(chatID: question.chatID, place: outcome.place)
+            if outcome.isRead { said.remove(key) } else { said.insert(key) }
+        }
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
-    // A question still ending whose answer the user already sees counts as answered, in the order questions were sent.
-    func files(for question: QuestionPlace, hasAnswer: (QuestionPlace) -> Bool) -> [Given] {
-        if let own = unanswered[question.messageID] {
-            return own.given
-        }
-        let chatID = question.chatID
-        let answered = answered[chatID]
-        let shown = unanswered.filter { messageID, sent in
-            sent.chatID == chatID && messageID != question.messageID
-                && hasAnswer(QuestionPlace(chatID: chatID, messageID: messageID))
-        }.values.max { $0.order < $1.order }
-        guard let shown, shown.order > answered?.order ?? 0 else { return answered?.given ?? [] }
-        return shown.given
+    // Nil when the question came with no files of its own.
+    func ownFiles(of question: QuestionPlace) -> [Given]? {
+        unanswered[question.messageID]
     }
 
-    // An answered question's files go with the follow-ups, unless a newer answered question came with files.
     func end(_ question: QuestionPlace, isAnswered: Bool) {
-        guard let sent = unanswered.removeValue(forKey: question.messageID) else { return }
-        guard isAnswered else {
-            logger.notice("The question got no answer, so the follow-ups keep the files they had")
-            return
-        }
-        if sent.order > answered[sent.chatID]?.order ?? 0 {
-            answered[sent.chatID] = sent
-        }
+        guard unanswered.removeValue(forKey: question.messageID) != nil, !isAnswered else { return }
+        logger.notice("The question got no answer, so the follow-ups keep the files they had")
     }
 
     func logSent(_ files: [GivenFile]) {
@@ -119,11 +126,29 @@ final class GivenFiles {
         )
     }
 
+    // Clear chat: no question still being answered keeps its files.
     func forget() {
         unanswered = [:]
-        guard answered.values.contains(where: { !$0.given.isEmpty }) else { return }
-        answered = [:]
-        logger.notice("The files the conversation was asked with are forgotten")
+        said = []
+    }
+
+    private static func reading(of readings: [(reading: GivenFileReading, place: URL?)]) -> Reading {
+        Reading(
+            given: readings.compactMap { reading, place in
+                guard case .read(let file) = reading else { return nil }
+                return Given(file: file, place: place)
+            },
+            cannotRead: readings.compactMap { reading, _ in
+                guard case let .cannotRead(name, _, problem) = reading else { return nil }
+                return CannotRead(name: name, problem: problem)
+            },
+            kinds: describe(readings.map(\.reading)),
+            outcomes: readings.compactMap { reading, place in
+                guard let place else { return nil }
+                if case .read = reading { return (place, true) }
+                return (place, false)
+            }
+        )
     }
 
     private static func describe(_ readings: [GivenFileReading]) -> String {

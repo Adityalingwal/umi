@@ -15,6 +15,7 @@ nonisolated struct ChatDatabase: Sendable {
         let current: SavedChat?
         // What the old chat file held when this opening took it in; nil when an earlier opening did.
         let oldChat: OldChatFile.Reading?
+        let keptPictures: Set<String>
     }
 
     private let queue: DatabaseQueue
@@ -25,10 +26,16 @@ nonisolated struct ChatDatabase: Sendable {
             let queue = try DatabaseQueue(path: file.path, configuration: configuration)
             let reading = try queue.read(ChatSchema.isOldChatTakenIn) ? nil : oldChat.read()
             try ChatSchema.migrator(oldChat: reading ?? .noFile).migrate(queue)
-            let (chats, current) = try queue.read { database in
-                (try ChatRows.summaries(in: database), try currentChat(in: database))
+            let (chats, current, pictures) = try queue.read { database in
+                (
+                    try ChatRows.summaries(in: database), try currentChat(in: database),
+                    try ChatRows.keptPicturePaths(in: database)
+                )
             }
-            return Opened(database: ChatDatabase(queue: queue), chats: chats, current: current, oldChat: reading)
+            return Opened(
+                database: ChatDatabase(queue: queue), chats: chats, current: current, oldChat: reading,
+                keptPictures: pictures
+            )
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }

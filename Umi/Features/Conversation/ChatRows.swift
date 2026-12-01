@@ -39,6 +39,11 @@ nonisolated enum ChatRows {
         }
     }
 
+    // The kept pictures some kept message still points to.
+    static func keptPicturePaths(in database: Database) throws -> Set<String> {
+        Set(try String.fetchAll(database, sql: "SELECT keptPicture FROM sentFile WHERE keptPicture IS NOT NULL"))
+    }
+
     // Nil when the current chat was still empty at quit, and so was not kept.
     static func keptCurrentChatID(in database: Database) throws -> UUID? {
         try String.fetchOne(database, sql: """
@@ -65,6 +70,11 @@ nonisolated enum ChatRows {
             try database.cachedStatement(sql: """
                 INSERT INTO sentFile (id, messageID, position, name, place) VALUES (?, ?, ?, ?, ?)
                 """).execute(arguments: [file.id.uuidString, id, index, file.name, file.place?.path])
+            // Written apart: the old chat is taken in before this column exists, and it has no kept picture.
+            if let keptPicture = file.keptPicture {
+                try database.cachedStatement(sql: "UPDATE sentFile SET keptPicture = ? WHERE id = ?")
+                    .execute(arguments: [keptPicture, file.id.uuidString])
+            }
         }
         for (index, source) in message.sources.enumerated() {
             try database.cachedStatement(sql: """
@@ -85,7 +95,12 @@ nonisolated enum ChatRows {
         let chat = chatID.uuidString
         let files = try attachments("sentFile", ofChat: chat, database: database) { row in
             UUID(uuidString: row["id"]).map { id in
-                SentFile(id: id, name: row["name"], place: (row["place"] as String?).map { URL(filePath: $0) })
+                SentFile(
+                    id: id,
+                    name: row["name"],
+                    place: (row["place"] as String?).map { URL(filePath: $0) },
+                    keptPicture: row["keptPicture"]
+                )
             }
         }
         let sources = try attachments("answerSource", ofChat: chat, database: database) { row in

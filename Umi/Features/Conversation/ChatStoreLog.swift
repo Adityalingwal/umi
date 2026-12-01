@@ -8,6 +8,7 @@ struct ChatStoreLog {
     func opened(_ opening: ChatStore.Opening) {
         place(opening.place)
         oldChat(opening.oldChat)
+        leftPictures(opening.leftPictures)
         logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
         guard let chat = opening.current else {
             logger.notice("No kept chat was current at quit, so an empty chat is current")
@@ -34,6 +35,17 @@ struct ChatStoreLog {
         #endif
     }
 
+    // Counts only; the ids too in Debug builds, where proofs follow a chat across launches.
+    func kept(_ question: QuestionPlace, answer: ChatMessage, messageCount: Int) {
+        #if DEBUG
+        logger.notice("Kept an exchange in chat \(question.chatID, privacy: .public)")
+        logger.notice("Kept an exchange: question \(question.messageID, privacy: .public)")
+        logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
+        #endif
+        logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
+        logger.notice("The chat holds \(messageCount, privacy: .public) messages")
+    }
+
     // Only the error's domain and code: its description can hold a path or the file's text.
     nonisolated static func code(of error: any Error) -> String {
         let error = error as NSError
@@ -52,6 +64,20 @@ struct ChatStoreLog {
             logger.error("The chats store could not be opened: \(Self.code(of: failure), privacy: .public)")
             logger.notice("The chats store file was left as it is")
             logger.notice("The chats start empty and are kept for this run only")
+        }
+    }
+
+    private func leftPictures(_ left: ChatStore.LeftPictures) {
+        switch left {
+        case .notLookedAt:
+            logger.notice("Pictures no kept message points to were not looked for: the store did not open as it was")
+        case .setAsideStoreBeside:
+            logger.notice("Pictures no kept message points to were not looked for: a set-aside store is beside it")
+        case .removed(let count):
+            logger.notice("Pictures no kept message points to were removed: \(count, privacy: .public)")
+        case .notRemoved(let error):
+            let code = Self.code(of: error)
+            logger.error("Pictures no kept message points to were not removed: \(code, privacy: .public)")
         }
     }
 

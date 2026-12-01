@@ -1,17 +1,38 @@
 import Foundation
 import OSLog
 
+// Each chat keeps its own drawings for this run; only that chat's questions are told about them or change them.
 final class Board {
+    private struct ChatDrawings {
+        var lastComplete: Drawing?
+        var unfinished: Drawing?
+    }
+
     private let content: BoardContent
     private let window: BoardWindow
     // A drawing of an answer still running in a chat that was left goes on for that chat, out of sight.
     private let isCurrentChat: (UUID) -> Bool
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Board")
-    private var lastComplete: Drawing?
-    private var unfinished: Drawing?
+    private var drawings: [UUID: ChatDrawings] = [:]
     private var draft: DrawingDraft?
-    // The chat whose answers drew what the board holds: only that chat's questions are told about it or change it.
+    // The chat whose drawing the board holds, or draws now.
     private var chatID: UUID?
+
+    private var lastComplete: Drawing? {
+        get { chatID.flatMap { drawings[$0]?.lastComplete } }
+        set {
+            guard let chatID else { return }
+            drawings[chatID, default: ChatDrawings()].lastComplete = newValue
+        }
+    }
+
+    private var unfinished: Drawing? {
+        get { chatID.flatMap { drawings[$0]?.unfinished } }
+        set {
+            guard let chatID else { return }
+            drawings[chatID, default: ChatDrawings()].unfinished = newValue
+        }
+    }
 
     init(content: BoardContent, window: BoardWindow, isCurrentChat: @escaping (UUID) -> Bool) {
         self.content = content
@@ -23,9 +44,14 @@ final class Board {
         draft != nil
     }
 
+    // The board shows a chat's drawing only while it holds that chat's.
     func brief(forChat chatID: UUID) -> String? {
-        guard self.chatID == chatID else { return nil }
-        return BoardBrief.text(unfinished: unfinished, lastComplete: lastComplete, isShown: window.isShown)
+        let drawings = drawings[chatID]
+        return BoardBrief.text(
+            unfinished: drawings?.unfinished,
+            lastComplete: drawings?.lastComplete,
+            isShown: window.isShown && self.chatID == chatID
+        )
     }
 
     func expectDrawing(forChat chatID: UUID) {
@@ -52,7 +78,9 @@ final class Board {
     }
 
     func edit(_ title: String, forChat chatID: UUID) throws {
-        guard self.chatID == chatID, let base = unfinished ?? lastComplete else { throw DrawingError.noDiagram }
+        let drawings = drawings[chatID]
+        guard let base = drawings?.unfinished ?? drawings?.lastComplete else { throw DrawingError.noDiagram }
+        claim(for: chatID)
         let source = unfinished == nil ? "the last complete drawing" : "the drawing that was stopped"
         draft = DrawingDraft(title: title, base: base)
         content.startEditing(base)
@@ -62,7 +90,8 @@ final class Board {
     }
 
     func reopen(forChat chatID: UUID) throws {
-        guard self.chatID == chatID, let lastComplete else { throw DrawingError.noDiagram }
+        guard let lastComplete = drawings[chatID]?.lastComplete else { throw DrawingError.noDiagram }
+        claim(for: chatID)
         content.show(lastComplete)
         window.setTitle(lastComplete.title)
         show(forChat: chatID)
@@ -118,21 +147,21 @@ final class Board {
         end(because: "the answer ended before it was complete")
     }
 
-    func answerRead() {
-        guard draft?.isEdit != true, unfinished != nil else { return }
-        unfinished = nil
+    // Only the answering chat's stopped drawing is forgotten.
+    func answerRead(forChat chatID: UUID) {
+        guard draft?.isEdit != true, drawings[chatID]?.unfinished != nil else { return }
+        drawings[chatID]?.unfinished = nil
         logger.notice("Board forgets the stopped drawing: this answer did not edit it")
     }
 
-    // The brain no longer knows the chat, so a drawing on screen goes too.
+    // Clear chat: the brain no longer knows any chat, so a drawing on screen goes too.
     func forget() {
         draft = nil
-        unfinished = nil
-        lastComplete = nil
+        drawings = [:]
         chatID = nil
         content.clear()
         window.hide()
-        logger.notice("Board forgets its drawings: the chat was cleared or left")
+        logger.notice("Board forgets every chat's drawings: the chats were cleared")
     }
 
     func stop() {
@@ -146,9 +175,10 @@ final class Board {
         end(because: "it was stopped")
     }
 
-    // Another chat was opened while this chat's answer still draws: the drawing goes on, out of sight, and stays this
-    // chat's until a drawing of another chat or the next opening of a chat with no answer running replaces it.
-    func chatOpenedWhileAnswering() {
+    // Another chat was opened: the board hides, and every chat keeps its drawings. A drawing still being drawn goes on
+    // for its own chat, out of sight, and shows again if its chat is opened while it draws; an earlier drawing comes
+    // back only when asked for in its chat.
+    func chatOpened() {
         if let chatID, draft != nil, isCurrentChat(chatID) {
             window.show()
             logger.notice("Board shown again: its drawing's chat was opened while it still draws")
@@ -156,7 +186,7 @@ final class Board {
         }
         guard window.isShown else { return }
         window.hide()
-        logger.notice("Board hidden: another chat was opened while an answer runs")
+        logger.notice("Board hidden: another chat was opened")
     }
 
     private func show(forChat chatID: UUID) {
@@ -167,11 +197,9 @@ final class Board {
         window.show()
     }
 
-    // A drawing of another chat is never kept beside this chat's: only one answer runs at a time, so none is drawing.
+    // The board now holds this chat's drawing; the other chats keep theirs. Only one answer runs at a time, so no other
+    // chat is drawing.
     private func claim(for chatID: UUID) {
-        guard self.chatID != chatID else { return }
-        unfinished = nil
-        lastComplete = nil
         self.chatID = chatID
     }
 

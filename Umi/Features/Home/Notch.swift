@@ -13,7 +13,6 @@ final class Notch {
     private(set) var banner: Job?
     private(set) var endedWord: NotchWord?
     private(set) var windowContent = HomeContent.chat
-    var draft = ""
     private var windowPageBeforeSettings = HomeContent.chat
     private var isPanelFieldWanted = false
     private var isWindowFieldWanted = false
@@ -32,8 +31,9 @@ final class Notch {
         (questions, questionContinuation) = AsyncStream.makeStream(of: SentQuestion.self)
     }
 
-    var canSend: Bool {
-        !question.isEmpty
+    // The field's text is the current chat's half-typed text.
+    func canSend(in conversation: Conversation) -> Bool {
+        !question(in: conversation).isEmpty
     }
 
     func isFieldWanted(in place: AskPlace) -> Bool {
@@ -43,8 +43,8 @@ final class Notch {
         }
     }
 
-    private var question: String {
-        draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func question(in conversation: Conversation) -> String {
+        conversation.draft.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func pointerEntered() {
@@ -129,23 +129,16 @@ final class Notch {
         logger.notice("The chat window shows the chat")
     }
 
-    // The chat becomes current, so the notch shows it too. Until each chat keeps its own half-typed text, the field
-    // starts empty in another chat.
+    // The chat becomes current, so the notch shows it too, with its own half-typed text and waiting files.
     func openChat(_ chatID: UUID, of conversation: Conversation) async {
         windowContent = .chat
         logger.notice("The chat window shows a chat from its list")
-        if await conversation.open(chatID) {
-            draft = ""
-        }
+        await conversation.open(chatID)
     }
 
     // "+" and Command+N: the empty chat shows where it was asked for, with its field ready for typing.
     func startNewChat(in conversation: Conversation, from place: AskPlace) {
-        let before = conversation.currentChatID
         conversation.startNewChat()
-        if conversation.currentChatID != before {
-            draft = ""
-        }
         switch place {
         case .panel:
             panelContent = .chat
@@ -203,18 +196,15 @@ final class Notch {
         hold()
     }
 
-    // The half-typed text belongs to the chat that was left, also when the 30-minute rule left it.
-    func chatWasLeft() {
-        draft = ""
-    }
-
-    func send(from place: AskPlace, inChat chatID: UUID) {
-        let question = question
+    // The question goes to the chat it is typed in.
+    func send(from place: AskPlace, in conversation: Conversation) {
+        let question = question(in: conversation)
         guard !question.isEmpty else { return }
         if place == .panel {
             hold()
         }
-        draft = ""
+        conversation.draft = ""
+        let chatID = conversation.currentChatID
         questionContinuation.yield(SentQuestion(text: question, readsAloud: readsAloud, chatID: chatID))
         logger.notice("A typed question was sent")
     }
@@ -253,7 +243,7 @@ final class Notch {
         guard pasteboard.string(forType: .string) == nil,
               let picture = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else { return false }
         conversation.addWaitingFiles([.pastedPicture(picture)])
-        logger.notice("A picture was pasted into the chat; it is kept in memory only")
+        logger.notice("A picture was pasted into the chat; it waits in memory only")
         return true
     }
 

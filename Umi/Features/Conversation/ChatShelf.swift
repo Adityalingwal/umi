@@ -51,10 +51,12 @@ final class ChatShelf {
         opened[chatID] = opened[chatID] ?? []
     }
 
-    // An empty chat that was left is not listed and never was kept.
-    func putAwayIfEmpty(_ chatID: UUID) {
-        guard opened[chatID]?.isEmpty == true else { return }
+    // An empty chat that was left is not listed and never was kept. True when it was put away.
+    @discardableResult
+    func putAwayIfEmpty(_ chatID: UUID) -> Bool {
+        guard opened[chatID]?.isEmpty == true else { return false }
         opened[chatID] = nil
+        return true
     }
 
     func change(_ chatID: UUID, _ change: (inout [ChatMessage]) -> Void) {
@@ -129,6 +131,61 @@ final class ChatShelf {
                 logger.error("The saved chats could not be deleted: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
         }
+    }
+
+    // A file as a question takes it, with an id of its own. A pasted picture is written to its chat's folder then.
+    func send(_ file: WaitingFile, inChat chatID: UUID) -> SentFile {
+        let fileID = UUID()
+        switch file.source {
+        case .file(let place):
+            return SentFile(id: fileID, name: file.name, place: place)
+        case .pastedPicture(let picture):
+            // With no database nothing is kept after this run, so the picture is not written.
+            let keptPicture = database == nil ? nil : keepPicture(picture, sentAs: fileID, inChat: chatID)
+            return SentFile(id: fileID, name: file.name, place: nil, keptPicture: keptPicture)
+        }
+    }
+
+    func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
+        FollowUpFiles.files(before: question.messageID, in: opened[question.chatID] ?? []).compactMap(source(of:))
+    }
+
+    // Written before the question that takes it is saved, and in the same line as every save, so Clear chat always
+    // comes after it. Kept as it was pasted, a PNG or a TIFF.
+    private func keepPicture(_ picture: Data, sentAs fileID: UUID, inChat chatID: UUID) -> String {
+        let isPNG = picture.starts(with: [0x89, 0x50, 0x4E, 0x47])
+        let path = ChatStore.keptPicturePath(of: fileID, inChat: chatID, fileExtension: isPNG ? "png" : "tiff")
+        afterEarlierSaves { [store, logger] in
+            do {
+                try await store.keep(picture, at: path)
+                logger.notice("A pasted picture sent with a question was kept in its chat's folder")
+            } catch {
+                logger.error("A pasted picture could not be kept: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
+        }
+        return path
+    }
+
+    // The pictures of a question that got no answer: they wait again in memory only.
+    func removeKeptPictures(at paths: [String]) {
+        guard !paths.isEmpty else { return }
+        afterEarlierSaves { [store, logger] in
+            do {
+                try await store.removeKeptPictures(at: paths)
+                let count = paths.count
+                logger.notice("Kept pictures of a question with no answer were removed: \(count, privacy: .public)")
+            } catch {
+                logger.error("A kept picture could not be removed: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
+        }
+    }
+
+    // Nil for a picture pasted before pictures were kept.
+    private func source(of file: SentFile) -> SentFile.Source? {
+        if let place = file.place {
+            return .file(place)
+        }
+        return file.keptPicture.map { .keptPicture(store.place(ofKeptPicture: $0)) }
     }
 
     func saved() async {

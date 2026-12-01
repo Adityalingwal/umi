@@ -5,7 +5,7 @@ import OSLog
 @Observable
 final class Conversation {
     private(set) var currentChatID = UUID()
-    private var waiting: WaitingFiles
+    private var drafts: ChatDrafts
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
     @ObservationIgnored private let chatOpeningContinuation: AsyncStream<Void>.Continuation
     @ObservationIgnored private let shelf: ChatShelf
@@ -24,7 +24,7 @@ final class Conversation {
         shelf = ChatShelf(store: store, logger: logger)
         answers = ChatAnswers(shelf: shelf)
         gap = ChatGap(length: gapLength, logger: logger)
-        waiting = WaitingFiles(logger: logger)
+        drafts = ChatDrafts(logger: logger)
         (chatOpenings, chatOpeningContinuation) = AsyncStream.makeStream(of: Void.self)
     }
 
@@ -34,7 +34,13 @@ final class Conversation {
     }
 
     var waitingFiles: [WaitingFile] {
-        waiting.files
+        drafts.files.files(of: currentChatID)
+    }
+
+    // The field shows the current chat's half-typed text and writes into it.
+    var draft: String {
+        get { drafts.text(of: currentChatID) }
+        set { drafts.setText(newValue, of: currentChatID) }
     }
 
     var chats: [ChatSummary] {
@@ -62,6 +68,7 @@ final class Conversation {
             return
         }
         questionChats.loaded(replacing: currentChatID, with: current.id)
+        drafts.move(from: currentChatID, to: current.id)
         currentChatID = current.id
     }
 
@@ -98,11 +105,11 @@ final class Conversation {
     func addWaitingFiles(_ sources: [WaitingFile.Source]) {
         guard !sources.isEmpty else { return }
         gap.noteActivity(in: currentChatID)
-        waiting.add(sources)
+        drafts.files.add(sources, to: currentChatID)
     }
 
     func removeWaitingFile(_ id: WaitingFile.ID) {
-        waiting.remove(id)
+        drafts.files.remove(id, from: currentChatID)
     }
 
     // The 30-minute rule is judged at key-down, as the chat is; the new chat is made only when the words arrive, so a
@@ -144,7 +151,7 @@ final class Conversation {
     // The waiting files are taken only with a question's words, so a silent hold or Esc leaves them waiting. Each
     // file a question takes gets an id of its own: a file given back after a failed question may be sent again.
     // A spoken question goes to the chat current at key-down; when that chat is gone (cleared, or left while still
-    // empty), to the current chat. The waiting files belong to the current chat, so only a question there takes them.
+    // empty), to the current chat. A question takes the files waiting in its own chat.
     func addQuestionWithWaitingFiles(
         _ text: String,
         way: ChatMessage.Way,
@@ -152,11 +159,15 @@ final class Conversation {
         inChat askedChat: UUID? = nil
     ) -> (place: QuestionPlace, files: [WaitingFile]) {
         let chatID = askedChat.flatMap { shelf.messages(of: $0) == nil ? nil : $0 } ?? currentChatID
-        let files = takingFiles && chatID == currentChatID ? waiting.takeAll() : []
-        let sent = files.map { SentFile(id: UUID(), name: $0.sent.name, place: $0.sent.place) }
-        let place = addQuestion(text, way: way, files: sent, inChat: chatID)
-        waiting.hold(files, for: place.messageID)
+        let files = takingFiles ? drafts.files.takeAll(from: chatID) : []
+        let place = addQuestion(text, way: way, files: files.map { shelf.send($0, inChat: chatID) }, inChat: chatID)
+        drafts.files.hold(files, for: place.messageID, inChat: chatID)
         return (place, files)
+    }
+
+    // A later question in the chat reads these again from where they are; a pasted picture from its chat's folder.
+    func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
+        shelf.followUpFiles(for: question)
     }
 
     // A question goes to the current chat, or to the chat given, which stays its chat whatever is opened while it is
@@ -188,16 +199,12 @@ final class Conversation {
         logger.notice("A failure line shows under the typed question, for this run only")
     }
 
-    func hasAnswer(to question: QuestionPlace) -> Bool {
-        answers.hasAnswer(to: question)
-    }
-
     // True when the question got an answer and is kept; otherwise its files wait again for the next question.
     @discardableResult
     func endAnswer(to question: QuestionPlace) -> Bool {
         let chatID = question.chatID
         let ending = answers.end(question)
-        waiting.end(question.messageID, givingBack: ending.isUnanswered, isInOpenChat: chatID == currentChatID)
+        drafts.files.end(question.messageID, givingBack: ending.isUnanswered)
         switch ending {
         case .questionGone:
             return false
@@ -212,13 +219,7 @@ final class Conversation {
         case let .kept(answer, messageCount):
             save(chatID)
             gap.kept(chatID)
-            #if DEBUG
-            logger.notice("Kept an exchange in chat \(chatID, privacy: .public)")
-            logger.notice("Kept an exchange: question \(question.messageID, privacy: .public)")
-            logger.notice("Kept an exchange: answer \(answer.id, privacy: .public)")
-            #endif
-            logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
-            logger.notice("The chat holds \(messageCount, privacy: .public) messages")
+            ChatStoreLog(logger: logger).kept(question, answer: answer, messageCount: messageCount)
             return true
         }
     }
@@ -249,7 +250,7 @@ final class Conversation {
 
     // Every chat is deleted, and an empty chat is current.
     func clear() {
-        waiting.clear()
+        drafts.clear()
         chatsWithUnwrittenAnswers.removeAll()
         questionChats.cleared()
         gap.clear()
@@ -274,15 +275,14 @@ final class Conversation {
         await shelf.saved()
     }
 
-    // A chat made current is opened or started, which counts as activity in it. Until each chat keeps its own files,
-    // the files waiting for the next question are left with the chat.
+    // A chat made current is opened or started, which counts as activity in it. An empty chat that is left goes, with
+    // its waiting files and half-typed text.
     private func makeCurrent(_ chatID: UUID, isActivity: Bool = true) {
-        shelf.putAwayIfEmpty(currentChatID)
+        if shelf.putAwayIfEmpty(currentChatID) { drafts.forget(currentChatID) }
         currentChatID = chatID
         if isActivity {
             gap.noteActivity(in: chatID)
         }
-        waiting.leave()
         shelf.recordCurrent(chatID)
         chatOpeningContinuation.yield()
     }

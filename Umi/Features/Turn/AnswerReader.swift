@@ -98,7 +98,7 @@ struct AnswerReader {
             try Task.checkCancellation()
             try finish()
             guard !asksForDocument else { return }
-            board.answerRead()
+            board.answerRead(forChat: chatID)
         } catch {
             board.fail()
             throw error
