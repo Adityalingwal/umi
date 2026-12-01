@@ -15,6 +15,7 @@ nonisolated enum ChatSchema {
         }
         migrator.registerMigration("currentChat", migrate: createCurrentChat)
         migrator.registerMigration("keptPictures", migrate: addKeptPictures)
+        migrator.registerMigration("chatNames", migrate: addChatNames)
         return migrator
     }
 
@@ -64,6 +65,13 @@ nonisolated enum ChatSchema {
     private static func addKeptPictures(_ database: Database) throws {
         try database.alter(table: "sentFile") { table in
             table.add(column: "keptPicture", .text)
+        }
+    }
+
+    // The name the brain or the user gave a chat; a chat with none is listed by the first words of its first question.
+    private static func addChatNames(_ database: Database) throws {
+        try database.alter(table: "chat") { table in
+            table.add(column: "name", .text)
         }
     }
 

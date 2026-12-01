@@ -9,6 +9,7 @@ final class ChatShelf {
     private var opened: [UUID: [ChatMessage]] = [:]
     // The kept chats not opened yet in this run, as the store listed them.
     private var unopened: [UUID: ChatSummary] = [:]
+    private var names = ChatNames()
     @ObservationIgnored private let store: ChatStore
     @ObservationIgnored private var database: ChatDatabase?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -25,8 +26,11 @@ final class ChatShelf {
         let listed = opened.filter { chatID, messages in
             chatID == currentChatID || messages.contains { $0.author == .umi && !$0.isFailureLine }
         }
-        let opened = listed.compactMap { ChatSummary(id: $0.key, messages: $0.value) }
-        return (opened + unopened.values).sorted {
+        let opened = listed.compactMap { chatID, messages in
+            ChatSummary(id: chatID, messages: messages, givenName: names.name(of: chatID))
+        }
+        let unopened = unopened.values.map { $0.named(names.name(of: $0.id)) }
+        return (opened + unopened).sorted {
             ($0.lastActivity, $0.id.uuidString) > ($1.lastActivity, $1.id.uuidString)
         }
     }
@@ -37,6 +41,7 @@ final class ChatShelf {
         database = opening.database
         ChatStoreLog(logger: logger).opened(opening)
         unopened = Dictionary(opening.chats.map { ($0.id, $0) }) { first, _ in first }
+        names = ChatNames(opening.chats)
         guard let current = opening.current else { return nil }
         unopened[current.id] = nil
         opened[current.id] = current.messages
@@ -56,7 +61,37 @@ final class ChatShelf {
     func putAwayIfEmpty(_ chatID: UUID) -> Bool {
         guard opened[chatID]?.isEmpty == true else { return false }
         opened[chatID] = nil
+        names.forget(chatID)
         return true
+    }
+
+    func needsName(_ chatID: UUID) -> Bool {
+        names.needsName(chatID)
+    }
+
+    func nameByBrain(_ chatID: UUID, _ name: String) -> Bool {
+        guard opened[chatID] != nil, names.nameByBrain(chatID, name) else { return false }
+        writeName(of: chatID)
+        return true
+    }
+
+    func rename(_ chat: ChatSummary, to name: String) -> Bool {
+        guard opened[chat.id] != nil || unopened[chat.id] != nil, names.rename(chat, to: name) else { return false }
+        writeName(of: chat.id)
+        return true
+    }
+
+    // Only the name is written, after the saves asked for before; a chat with no row yet gets it with its first save.
+    private func writeName(of chatID: UUID) {
+        let name = names.name(of: chatID)
+        guard let database else { return }
+        afterEarlierSaves { [logger] in
+            do {
+                try await database.setName(name, chat: chatID)
+            } catch {
+                logger.error("The chat's name could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
+        }
     }
 
     func change(_ chatID: UUID, _ change: (inout [ChatMessage]) -> Void) {
@@ -88,10 +123,11 @@ final class ChatShelf {
     func save(_ chatID: UUID) {
         let kept = (opened[chatID] ?? []).filter { !$0.isFailureLine }
         let written = kept.contains { $0.author == .umi } ? kept : []
+        let name = names.name(of: chatID)
         guard let database else { return }
         afterEarlierSaves { [logger] in
             do {
-                try await database.write(written, chat: chatID)
+                try await database.write(written, name: name, chat: chatID)
             } catch {
                 logger.error("The chat could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
@@ -117,6 +153,7 @@ final class ChatShelf {
     func deleteAll(makingCurrent chatID: UUID) {
         opened = [chatID: []]
         unopened.removeAll()
+        names.removeAll()
         afterEarlierSaves { [store, database, logger] in
             do {
                 guard let database else {

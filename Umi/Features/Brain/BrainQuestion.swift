@@ -14,6 +14,8 @@ nonisolated struct BrainQuestion: Sendable {
     let givenFiles: [GivenFile]
     // Only for a spoken question: a typed one has no key-down at which the front window was noted.
     var frontDocument: FrontDocument?
+    // Only while the question's chat has no name, neither from the brain nor from the user.
+    let asksForChatName: Bool
     let askedAt = Date()
 
     var screenSizeText: String {
@@ -24,9 +26,15 @@ nonisolated struct BrainQuestion: Sendable {
         "Today is \(Self.dayAndTime(askedAt)) local time (\(TimeZone.current.identifier))."
     }
 
+    // The prompt's part on naming the chat looks for this line.
+    var chatNameText: String? {
+        asksForChatName ? "This chat has no name yet." : nil
+    }
+
     // After the pictures, in this order, on every road.
     var closingLines: [String] {
-        [screenSizeText, givenPicturesText, userMark?.text, frontDocument?.line, dateText, text].compactMap(\.self)
+        [screenSizeText, givenPicturesText, userMark?.text, frontDocument?.line, chatNameText, dateText, text]
+            .compactMap(\.self)
     }
 
     var documentTexts: [String] {

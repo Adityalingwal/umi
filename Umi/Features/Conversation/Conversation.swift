@@ -313,3 +313,10 @@ final class Conversation {
         shelf.save(chatID)
     }
 }
+
+// In its own extension, so the class's body stays within SwiftLint's length limit.
+extension Conversation {
+    var naming: ChatNaming {
+        ChatNaming(shelf: shelf, log: ChatStoreLog(logger: logger))
+    }
+}

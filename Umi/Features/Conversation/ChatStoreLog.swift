@@ -10,6 +10,8 @@ struct ChatStoreLog {
         oldChat(opening.oldChat)
         leftPictures(opening.leftPictures)
         logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
+        let named = opening.chats.count { $0.givenName != nil }
+        logger.notice("Kept chats with a name: \(named, privacy: .public)")
         guard let chat = opening.current else {
             logger.notice("No kept chat was current at quit, so an empty chat is current")
             return
@@ -44,6 +46,25 @@ struct ChatStoreLog {
         #endif
         logger.notice("Kept an exchange: \(answer.text.count, privacy: .public) answer characters")
         logger.notice("The chat holds \(messageCount, privacy: .public) messages")
+    }
+
+    // Never the name itself.
+    func named(_ chatID: UUID, isUsed: Bool) {
+        guard isUsed else {
+            logger.notice("The brain's name for the chat was not used: the chat has a name already, or is gone")
+            return
+        }
+        logger.notice("The brain named the chat")
+        #if DEBUG
+        logger.notice("The brain named chat \(chatID, privacy: .public)")
+        #endif
+    }
+
+    func renamed(_ chatID: UUID) {
+        logger.notice("The user renamed a chat")
+        #if DEBUG
+        logger.notice("The user renamed chat \(chatID, privacy: .public)")
+        #endif
     }
 
     // Only the error's domain and code: its description can hold a path or the file's text.

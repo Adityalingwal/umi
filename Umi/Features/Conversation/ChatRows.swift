@@ -21,6 +21,11 @@ nonisolated enum ChatRows {
         }
     }
 
+    // Written apart from the chat's row: the old chat is taken in before this column exists, and it has no name.
+    static func setName(_ name: String?, ofChat chatID: UUID, in database: Database) throws {
+        try database.execute(sql: "UPDATE chat SET name = ? WHERE id = ?", arguments: [name, chatID.uuidString])
+    }
+
     static func deleteAllChats(in database: Database) throws {
         try database.execute(sql: "DELETE FROM chat")
     }
@@ -28,14 +33,16 @@ nonisolated enum ChatRows {
     // Every kept chat with what the left column shows of it, newest activity first.
     static func summaries(in database: Database) throws -> [ChatSummary] {
         let rows = try Row.fetchAll(database, sql: """
-            SELECT chat.id,
+            SELECT chat.id, chat.name,
                 (SELECT text FROM message WHERE chatID = chat.id ORDER BY author != 'user', position LIMIT 1) AS first,
                 (SELECT MAX(time) FROM message WHERE chatID = chat.id) AS lastActivity
             FROM chat ORDER BY lastActivity DESC
             """)
         return rows.compactMap { row in
             guard let id = UUID(uuidString: row["id"]), let lastActivity: Date = row["lastActivity"] else { return nil }
-            return ChatSummary(id: id, firstWords: row["first"] ?? "", lastActivity: lastActivity)
+            return ChatSummary(
+                id: id, firstWords: row["first"] ?? "", givenName: row["name"], lastActivity: lastActivity
+            )
         }
     }
 
