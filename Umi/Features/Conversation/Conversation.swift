@@ -7,8 +7,7 @@ final class Conversation {
     private(set) var currentChatID = UUID()
     // These are not private: archiving and deleting a chat (ChatKeeping.swift) and the next steps use them too.
     var drafts: ChatDrafts
-    var nextStepBook = ChatNextSteps()
-    let nextStepSwitch: NextStepSwitch
+    let nextStepSwitch = NextStepSwitch(defaults: .standard)
     @ObservationIgnored let shelf: ChatShelf
     @ObservationIgnored var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
@@ -19,16 +18,9 @@ final class Conversation {
     // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
     @ObservationIgnored private var navigations = 0
     @ObservationIgnored let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "Umi",
-        category: "Conversation"
-    )
+        subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Conversation")
 
-    init(
-        store: ChatStore,
-        newChatAfter gapLength: TimeInterval = ChatGap.usualLength,
-        defaults: UserDefaults = .standard
-    ) {
-        nextStepSwitch = NextStepSwitch(defaults: defaults)
+    init(store: ChatStore, newChatAfter gapLength: TimeInterval = ChatGap.usualLength) {
         shelf = ChatShelf(store: store, logger: logger)
         answers = ChatAnswers(shelf: shelf)
         gap = ChatGap(length: gapLength, logger: logger)
@@ -41,10 +33,23 @@ final class Conversation {
         shelf.messages(of: currentChatID) ?? []
     }
 
+    var waitingFiles: [WaitingFile] {
+        drafts.files.files(of: currentChatID)
+    }
+
     // The field shows the current chat's half-typed text and writes into it.
     var draft: String {
         get { drafts.text(of: currentChatID) }
         set { drafts.setText(newValue, of: currentChatID) }
+    }
+
+    var chats: [ChatSummary] {
+        shelf.summaries(alsoListing: currentChatID)
+    }
+
+    // Only the chat's own exchanges, each with the time its question was asked.
+    func exchanges(inChat chatID: UUID) -> [Exchange] {
+        Exchange.latest(in: shelf.messages(of: chatID) ?? [])
     }
 
     // Only a chat the 30-minute rule started is told the last exchanges of the chat it started after, while it has
@@ -161,6 +166,11 @@ final class Conversation {
         return (place, files)
     }
 
+    // A later question in the chat reads these again from where they are; a pasted picture from its chat's folder.
+    func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
+        shelf.followUpFiles(for: question)
+    }
+
     // A question goes to the current chat, or to the chat given, which stays its chat whatever is opened while it is
     // answered.
     func addQuestion(
@@ -173,7 +183,7 @@ final class Conversation {
             id: UUID(), author: .user, text: text, time: .now, way: way, isFailureLine: false, files: files
         )
         let place = QuestionPlace(chatID: chatID ?? currentChatID, messageID: question.id)
-        nextStepBook.remove(fromChat: place.chatID)
+        drafts.nextSteps.remove(fromChat: place.chatID)
         shelf.add(question, to: place.chatID)
         gap.noteActivity(in: place.chatID)
         save(place.chatID)
@@ -243,7 +253,6 @@ final class Conversation {
     // Every chat is deleted, and an empty chat is current.
     func clear() {
         drafts.clear()
-        nextStepBook.removeAll()
         chatsWithUnwrittenAnswers.removeAll()
         questionChats.cleared()
         gap.clear()

@@ -28,7 +28,6 @@ extension Conversation {
             startNewChat(replacingCurrent: true)
         }
         drafts.forget(chatID)
-        nextStepBook.remove(fromChat: chatID)
         chatsWithUnwrittenAnswers.remove(chatID)
         shelf.delete(chatID)
     }
