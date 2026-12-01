@@ -40,9 +40,6 @@ struct WindowColumn: View {
         .background(.white.opacity(0.04))
         .animation(.easeOut(duration: 0.2), value: conversation.chats.map(\.id))
         .animation(.easeOut(duration: 0.2), value: jobs.all.map(\.id))
-        .task(id: search.text) {
-            await search.findResults()
-        }
     }
 }
 

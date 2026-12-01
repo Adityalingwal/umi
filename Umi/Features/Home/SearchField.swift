@@ -42,6 +42,10 @@ struct SearchField: View {
         )
         .animation(.easeOut(duration: 0.12), value: isFocused)
         .animation(.easeOut(duration: 0.12), value: search.text.isEmpty)
+        // Here, so a keystroke redraws only the box before it searches, never the whole column.
+        .task(id: search.text) {
+            await search.findResults()
+        }
         .onChange(of: search.isFieldWanted, initial: true) {
             guard search.isFieldWanted else { return }
             isFocused = true
