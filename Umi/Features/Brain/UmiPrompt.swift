@@ -367,7 +367,7 @@ nonisolated extension UmiPrompt {
         what was settled and the files the user named; \
         leave out small talk and earlier topics that are not part of it. \
         Write it in the user's language as two to five short plain sentences, not addressed to anyone, like \
-        "Choosing a laptop under nine hundred euros for photo editing. The Ferro 14 was ruled out for its screen."; \
+        "Choosing a laptop under nine hundred euros for photo editing. A matte screen matters more than weight."; \
         it may use digits. \
         For each file the user asks to take along that came in this conversation, add file="File name" to the opening, \
         with its name exactly as it came, like <new-chat file="Laptops.pdf">Note</new-chat>; \
