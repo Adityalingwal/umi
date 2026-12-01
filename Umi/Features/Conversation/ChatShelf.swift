@@ -183,6 +183,31 @@ final class ChatShelf {
         }
     }
 
+    // The files a new chat takes along from an earlier chat, each with an id of its own. A kept picture is copied into
+    // the new chat's folder, in the line of saves and so before the new chat is first saved; with no database nothing
+    // was kept, so a pasted picture has no file to take.
+    func takeAlong(_ files: [SentFile], toChat chatID: UUID) -> [SentFile] {
+        files.compactMap { file in
+            let fileID = UUID()
+            if let place = file.place {
+                return SentFile(id: fileID, name: file.name, place: place)
+            }
+            guard let picture = file.keptPicture, database != nil else { return nil }
+            let fileExtension = URL(filePath: picture).pathExtension
+            let path = ChatStore.keptPicturePath(of: fileID, inChat: chatID, fileExtension: fileExtension)
+            afterEarlierSaves { [store, logger] in
+                do {
+                    try await store.copyKeptPicture(from: picture, to: path)
+                    logger.notice("A kept picture was taken along into the new chat's folder")
+                } catch {
+                    let code = ChatStoreLog.code(of: error)
+                    logger.error("A kept picture could not be taken along: \(code, privacy: .public)")
+                }
+            }
+            return SentFile(id: fileID, name: file.name, place: nil, keptPicture: path)
+        }
+    }
+
     func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
         FollowUpFiles.files(before: question.messageID, in: opened[question.chatID] ?? []).compactMap(source(of:))
     }

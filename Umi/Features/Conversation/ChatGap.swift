@@ -42,11 +42,12 @@ struct ChatGap {
         activeAt[chatID] = .now
     }
 
-    // An empty chat takes the question whatever its age. The chat's saved questions count too, so the chat current at
-    // launch is judged by its newest question.
+    // An empty chat, or one holding only the note it started from, takes the question whatever its age. The chat's
+    // saved questions count too, so the chat current at launch is judged by its newest question.
     func startsNewChat(from chatID: UUID, messages: [ChatMessage], at time: Date) -> Bool {
         let asked = messages.filter { $0.author == .user }.map(\.time).max()
-        guard !messages.isEmpty, let lastActive = [activeAt[chatID], asked].compactMap(\.self).max() else {
+        guard messages.contains(where: { $0.note == nil }),
+              let lastActive = [activeAt[chatID], asked].compactMap(\.self).max() else {
             return false
         }
         let idle = time.timeIntervalSince(lastActive)
@@ -94,6 +95,16 @@ struct ChatGap {
               let previous = messages(link.previousChat) else { return [] }
         let beforeStart = previous.prefix { !($0.author == .user && $0.time >= link.startedAt) }
         return Array(Exchange.latest(in: Array(beforeStart)).suffix(Self.carriedCount))
+    }
+
+    // The chat a chat the 30-minute rule started came after.
+    func chat(startedBefore chatID: UUID) -> UUID? {
+        links[chatID]?.previousChat
+    }
+
+    // A chat the user asked to be a new chat while it held nothing yet gets nothing of the chat it started after.
+    mutating func stopCarrying(into chatID: UUID) {
+        links[chatID] = nil
     }
 
     mutating func clear() {

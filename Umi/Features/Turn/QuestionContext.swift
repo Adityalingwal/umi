@@ -1,11 +1,13 @@
 import Foundation
 
 // What a question is given from the chat it was asked in, and from no other chat: that chat's earlier exchanges, the
-// files its follow-ups are asked with, the job started from it in this run and its board drawing. The one exception: a
-// chat the 30-minute rule started is also given the last exchanges of the chat it started after.
+// files its follow-ups are asked with, the job started from it in this run, its board drawing and the note it started
+// from. The two exceptions: a chat the 30-minute rule started is also given the last exchanges of the chat it started
+// after, and the note a chat started from and the files it took along come from the chat where it was asked for.
 struct QuestionContext {
     let earlierExchanges: [Exchange]
     let previousChatExchanges: [Exchange]
+    let note: String?
     let files: [GivenFiles.Given]
     // Files of the chat's earlier question that cannot be read now (moved, deleted, grown too large); Umi says so in
     // one line, once per file in a run.
@@ -28,6 +30,7 @@ struct QuestionContext {
         filesNotRead = notRead
         earlierExchanges = conversation.exchanges(inChat: question.chatID)
         previousChatExchanges = conversation.previousChatExchanges(forChat: question.chatID)
+        note = conversation.note(ofChat: question.chatID)
         job = jobs.first { $0.chatID == question.chatID }
         boardBrief = board.brief(forChat: question.chatID)
     }

@@ -22,6 +22,9 @@ struct AnswerReader {
     private var undecidedText = ""
     private var rawText = ""
     private var nameTags = ChatNameTagReader()
+    private var newChatTags = NewChatTagReader()
+    // Not when the brain cut the answer at its length limit, nor beside a job tag.
+    private var mayStartNewChat = true
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
@@ -56,6 +59,11 @@ struct AnswerReader {
         nameTags.name
     }
 
+    // The new chat the answer asked for, acted on only once the answer has ended as it should.
+    var newChatRequest: NewChatRequest? {
+        mayStartNewChat ? newChatTags.request : nil
+    }
+
     // Whole chat-name tags beside the document-needed tag still let the answer ask for the document; a name tag
     // never closed does not.
     var asksForDocument: Bool {
@@ -85,17 +93,23 @@ struct AnswerReader {
     mutating func read(_ answer: AsyncThrowingStream<String, any Error>) async throws {
         do {
             var isFirstPiece = true
-            for try await piece in answer {
-                try Task.checkCancellation()
-                if isFirstPiece {
-                    isFirstPiece = false
-                    logger.notice("The brain's first text arrived")
+            do {
+                for try await piece in answer {
+                    try Task.checkCancellation()
+                    if isFirstPiece {
+                        isFirstPiece = false
+                        logger.notice("The brain's first text arrived")
+                    }
+                    rawText += piece
+                    try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.add(piece))))))
                 }
-                rawText += piece
-                try add(documentTags.add(jobTags.add(sourceTags.add(nameTags.add(piece)))))
+            } catch is BrainAnswerCut {
+                mayStartNewChat = false
+                logger.notice("The brain cut the answer at its length limit, so it starts no new chat")
             }
             try Task.checkCancellation()
-            try add(documentTags.add(jobTags.add(sourceTags.add(nameTags.finish()))))
+            try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.finish())))))
+            try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.finish()))))
             try add(documentTags.add(jobTags.add(sourceTags.finish())))
             try add(documentTags.add(jobTags.finish()))
             try add(documentTags.finish())
@@ -104,6 +118,7 @@ struct AnswerReader {
             if nameTagCount > 0 {
                 logger.notice("Chat-name tags taken out of the answer: \(nameTagCount, privacy: .public)")
             }
+            logNewChatTags()
             if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
                 logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
@@ -173,34 +188,6 @@ struct AnswerReader {
         voice.endText()
     }
 
-    // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.
-    private mutating func actOnJobTag() async {
-        jobTags.problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
-        guard let ask = jobTags.ask else { return }
-        guard case .drawing = form else {
-            guard let line = await line(after: ask), !Task.isCancelled else { return }
-            form = .spoken
-            readText += readText.isEmpty ? line : " " + line
-            voice.speak(line)
-            written(readText, sources)
-            return
-        }
-        logger.notice("A job tag in a drawing answer was dropped")
-    }
-
-    private func line(after ask: JobAsk) async -> String? {
-        switch ask {
-        case .start(let request):
-            return await jobs.start(request, offering: filesForJob).line
-        case .stop:
-            logger.notice("The answer asks to stop the job")
-            return ask.line(after: jobs.stop() ? .done : .noJobRunning)
-        case .message(let message, _):
-            logger.notice("The answer asks to pass a message to the job")
-            return ask.line(after: await jobs.send(message))
-        }
-    }
-
     private mutating func readDrawing(_ text: String) throws {
         drawing.add(text)
         try useReadyLines()
@@ -262,6 +249,55 @@ struct AnswerReader {
         logger.notice("The answer named \(named, privacy: .public) sources; \(shown, privacy: .public) show as chips")
         if dropped > 0 {
             logger.notice("Source tags dropped as never closed: \(dropped, privacy: .public)")
+        }
+    }
+}
+
+// In its own extension, so the struct's body stays within SwiftLint's length limit.
+extension AnswerReader {
+    private func logNewChatTags() {
+        let count = newChatTags.tagCount
+        if count > 0 {
+            logger.notice("New-chat tags taken out of the answer: \(count, privacy: .public)")
+        }
+        if newChatTags.hasUnfinishedTag {
+            logger.notice("A new-chat tag was never closed; it was taken out and asks for nothing")
+        }
+        if newChatTags.isNoteTooLong {
+            logger.notice("The new chat's note was too long to be a note, so the new chat starts empty")
+        }
+    }
+
+    // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.
+    private mutating func actOnJobTag() async {
+        jobTags.problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
+        guard newChatTags.tagCount == 0 || (jobTags.ask == nil && jobTags.problems.isEmpty) else {
+            mayStartNewChat = false
+            logger.notice("A job tag and a new-chat tag came in one answer, so neither acts")
+            return
+        }
+        guard let ask = jobTags.ask else { return }
+        guard case .drawing = form else {
+            guard let line = await line(after: ask), !Task.isCancelled else { return }
+            form = .spoken
+            readText += readText.isEmpty ? line : " " + line
+            voice.speak(line)
+            written(readText, sources)
+            return
+        }
+        logger.notice("A job tag in a drawing answer was dropped")
+    }
+
+    private func line(after ask: JobAsk) async -> String? {
+        switch ask {
+        case .start(let request):
+            return await jobs.start(request, offering: filesForJob).line
+        case .stop:
+            logger.notice("The answer asks to stop the job")
+            return ask.line(after: jobs.stop() ? .done : .noJobRunning)
+        case .message(let message, _):
+            logger.notice("The answer asks to pass a message to the job")
+            return ask.line(after: await jobs.send(message))
         }
     }
 }

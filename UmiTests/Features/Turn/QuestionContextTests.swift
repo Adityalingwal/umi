@@ -104,6 +104,66 @@ struct QuestionContextTests {
         try FileManager.default.removeItem(at: folder)
     }
 
+    @Test func aNewChatsNoteAndItsFilesReachOnlyTheNewChat() async throws {
+        let folder = URL.temporaryDirectory.appending(path: "umi-question-note-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let notes = folder.appending(path: "Harbor notes.txt")
+        try "Pier four opens at nine.".write(to: notes, atomically: true, encoding: .utf8)
+        let conversation = Conversation(store: ChatStore(folder: folder))
+        await conversation.load()
+
+        let chatA = conversation.currentChatID
+        conversation.addWaitingFiles([.file(notes)])
+        let (asked, waiting) = conversation.addQuestionWithWaitingFiles("Which pier?", way: .typed, takingFiles: true)
+        files.use(await files.read(waiting), for: asked)
+        answer(asked, with: "Pier four, at nine.", in: conversation)
+        conversation.startNewChat()
+        let inB = conversation.addQuestion("What is a good tea?", way: .typed)
+        answer(inB, with: "Mint tea.", in: conversation)
+        #expect(await conversation.open(chatA))
+        let request = conversation.addQuestion("Take this to a new chat with the notes.", way: .typed)
+        answer(request, with: "Started a new chat.", in: conversation)
+        let note = NewChatRequest(note: "Choosing a pier.", fileNames: ["Harbor notes.txt"])
+
+        #expect(conversation.startChat(askedIn: request, note))
+        let inN = conversation.addQuestion("When does it open?", way: .typed)
+        let contextN = await gathered(for: inN, in: conversation, jobs: [])
+
+        #expect(![chatA, inB.chatID].contains(inN.chatID))
+        #expect(contextN.note == "Choosing a pier.")
+        #expect(contextN.files.map(\.file.name) == ["Harbor notes.txt"])
+        #expect(contextN.earlierExchanges.isEmpty)
+        #expect(contextN.previousChatExchanges.isEmpty)
+
+        let againInA = conversation.addQuestion("And the second pier?", way: .typed, inChat: chatA)
+        let againInB = conversation.addQuestion("And a green one?", way: .typed, inChat: inB.chatID)
+        let contextB = await gathered(for: againInB, in: conversation, jobs: [])
+
+        #expect(await gathered(for: againInA, in: conversation, jobs: []).note == nil)
+        #expect(contextB.note == nil)
+        #expect(contextB.files.isEmpty)
+
+        answer(againInB, with: "Sencha.", in: conversation)
+        let empty = conversation.addQuestion("Start an empty new chat.", way: .typed, inChat: inB.chatID)
+        answer(empty, with: "New chat.", in: conversation)
+
+        #expect(conversation.startChat(askedIn: empty, NewChatRequest(note: nil, fileNames: ["Harbor notes.txt"])))
+        let inE = conversation.addQuestion("Anything here?", way: .typed)
+        let contextE = await gathered(for: inE, in: conversation, jobs: [])
+
+        #expect(![chatA, inN.chatID, inB.chatID].contains(inE.chatID))
+        #expect(contextE.note == nil)
+        #expect(contextE.files.isEmpty)
+        #expect(contextE.earlierExchanges.isEmpty && contextE.previousChatExchanges.isEmpty)
+        await conversation.saved()
+        try FileManager.default.removeItem(at: folder)
+    }
+
+    private func answer(_ question: QuestionPlace, with text: String, in conversation: Conversation) {
+        conversation.writeAnswer(text, to: question)
+        files.end(question, isAnswered: conversation.endAnswer(to: question))
+    }
+
     private func gathered(
         for question: QuestionPlace,
         in conversation: Conversation,

@@ -60,6 +60,32 @@ struct ChatStoreLog {
         #endif
     }
 
+    // Counts only, never the note's words or a file's name.
+    func startedChat(
+        _ chatID: UUID,
+        from question: QuestionPlace,
+        request: NewChatRequest,
+        files: (taken: Int, unclear: Int),
+        wentBack: Bool
+    ) {
+        let (hasNote, named) = (request.note != nil, request.fileNames.count)
+        logger.notice("The answer asked for a new chat: a note \(hasNote, privacy: .public)")
+        logger.notice("Files the note named: \(named, privacy: .public), taken along: \(files.taken, privacy: .public)")
+        if files.unclear > 0 {
+            logger.notice("File names two different files share, so none was taken: \(files.unclear, privacy: .public)")
+        }
+        if chatID != question.chatID {
+            logger.notice("A new chat was started at the user's request and is current; the request stays in its chat")
+        } else if wentBack {
+            logger.notice("The 30-minute rule's chat is the new chat; the request went back to the chat before it")
+        } else {
+            logger.notice("The request's chat held nothing before it: no second chat, and the request is not kept")
+        }
+        #if DEBUG
+        logger.notice("The new chat \(chatID, privacy: .public) started from chat \(question.chatID, privacy: .public)")
+        #endif
+    }
+
     func renamed(_ chatID: UUID) {
         logger.notice("The user renamed a chat")
         #if DEBUG

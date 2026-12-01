@@ -19,6 +19,13 @@ struct QuestionChats {
         spokenQuestionStartsNewChat = startingNewChat
     }
 
+    // A hold begun in a chat whose answer then started a new chat goes to the new chat, which is current now.
+    mutating func moveSpokenQuestion(from oldChat: UUID, to newChat: UUID) {
+        guard spokenQuestionChat == oldChat else { return }
+        spokenQuestionStart = newChat
+        spokenQuestionStartsNewChat = false
+    }
+
     mutating func loaded(replacing emptyChat: UUID, with restoredChat: UUID) {
         chatBeforeLoad = (emptyChat, restoredChat)
     }

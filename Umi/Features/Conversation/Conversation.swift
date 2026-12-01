@@ -319,4 +319,76 @@ extension Conversation {
     var naming: ChatNaming {
         ChatNaming(shelf: shelf, log: ChatStoreLog(logger: logger))
     }
+
+    // Only the note the chat itself started from.
+    func note(ofChat chatID: UUID) -> String? {
+        shelf.messages(of: chatID)?.first?.note?.text
+    }
+
+    // Once an answer that asked for a new chat kept its exchange in the chat it was asked in, the request stays there
+    // and the new chat, current now, holds only the note and the files it took along: nothing else of that chat, not
+    // even the 30-minute rule's carried exchanges. A chat that held nothing before the request is already the new
+    // chat: no second one is made. When the 30-minute rule started it for this very request, the request goes back to
+    // the chat it started after, which gives the files; otherwise the request is not kept. True when the request
+    // stays in the chat it was asked in.
+    func startChat(askedIn question: QuestionPlace, _ request: NewChatRequest) -> Bool {
+        guard let messages = shelf.messages(of: question.chatID),
+              let index = messages.firstIndex(where: { $0.id == question.messageID }),
+              index + 1 < messages.endIndex else { return true }
+        let exchange = [messages[index], messages[index + 1]]
+        let isSecondChat = messages[..<index].contains { !$0.isFailureLine }
+        let source = isSecondChat ? question.chatID : gap.chat(startedBefore: question.chatID).flatMap { chat in
+            shelf.messages(of: chat) == nil ? nil : chat
+        }
+        let chatID = isSecondChat ? UUID() : question.chatID
+        let offered = exchange[0].files.isEmpty
+            ? source.map { offeredFiles(inChat: $0, before: question) } ?? []
+            : exchange[0].files
+        let (files, unclear) = request.files(offered: offered)
+        let notedFiles = shelf.takeAlong(files, toChat: chatID)
+        if isSecondChat {
+            navigations += 1
+            shelf.start(chatID)
+        } else {
+            putBack(exchange, from: chatID, into: source)
+        }
+        if let note = request.note {
+            let noteMessage = ChatMessage(
+                id: UUID(), author: .umi, text: "", time: .now, way: exchange[0].way, isFailureLine: false,
+                files: notedFiles, note: ChatNote(id: UUID(), text: note)
+            )
+            shelf.change(chatID) { $0.append(noteMessage) }
+        }
+        if chatID != currentChatID {
+            makeCurrent(chatID)
+        }
+        questionChats.moveSpokenQuestion(from: question.chatID, to: chatID)
+        save(chatID)
+        let wentBack = source != nil && !isSecondChat
+        ChatStoreLog(logger: logger).startedChat(
+            chatID, from: question, request: request, files: (files.count, unclear), wentBack: wentBack
+        )
+        return isSecondChat
+    }
+
+    // The files the request was asked with: those of the newest answered question with files in the chat, or its note.
+    private func offeredFiles(inChat chatID: UUID, before question: QuestionPlace) -> [SentFile] {
+        let messages = shelf.messages(of: chatID) ?? []
+        guard chatID == question.chatID else { return FollowUpFiles.latest(in: messages) }
+        return FollowUpFiles.files(before: question.messageID, in: messages)
+    }
+
+    // The request is taken out of the chat that is now the new chat: back into the chat it was meant for, or not kept.
+    // Saved out of the new chat first: a message's id is kept in one chat's rows only.
+    private func putBack(_ exchange: [ChatMessage], from chatID: UUID, into source: UUID?) {
+        shelf.change(chatID) { $0.removeAll { message in exchange.contains { $0.id == message.id } } }
+        save(chatID)
+        gap.stopCarrying(into: chatID)
+        guard let source else {
+            shelf.removeKeptPictures(at: exchange.flatMap(\.files).compactMap(\.keptPicture))
+            return
+        }
+        shelf.change(source) { $0.append(contentsOf: exchange) }
+        save(source)
+    }
 }

@@ -10,7 +10,11 @@ struct ChatGroupView: View {
                 .foregroundStyle(.white.opacity(0.45))
                 .padding(.top, 6)
             ForEach(group.messages) { message in
-                ChatBubble(message: message)
+                if let note = message.note {
+                    ChatNoteCard(note: note, files: message.files)
+                } else {
+                    ChatBubble(message: message)
+                }
             }
         }
     }

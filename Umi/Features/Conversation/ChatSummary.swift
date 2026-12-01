@@ -18,12 +18,14 @@ nonisolated struct ChatSummary: Identifiable, Equatable, Sendable {
         self.lastActivity = lastActivity
     }
 
-    // A failure line is for this run only, so it is no activity of the kept chat.
+    // A failure line is for this run only, so it is no activity of the kept chat. A chat started from a note and not
+    // asked anything yet is listed by the note's first words.
     init?(id: UUID, messages: [ChatMessage], givenName: String?) {
         let kept = messages.filter { !$0.isFailureLine }
         guard let last = kept.map(\.time).max() else { return nil }
         let first = kept.first { $0.author == .user } ?? kept[0]
-        self.init(id: id, firstWords: first.text, givenName: givenName, lastActivity: last)
+        let firstWords = first.note?.text ?? first.text
+        self.init(id: id, firstWords: firstWords, givenName: givenName, lastActivity: last)
     }
 
     func named(_ givenName: String?) -> ChatSummary {

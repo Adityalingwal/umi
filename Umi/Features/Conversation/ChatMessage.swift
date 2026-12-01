@@ -23,8 +23,10 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     var madeFiles: MadeFiles?
     // The web pages an answer used, at most five.
     var sources: [AnswerSource] = []
+    // Set only on the first message of a chat started from an earlier chat; its files are the files taken along.
+    var note: ChatNote?
 
     var isAnswer: Bool {
-        author == .umi && !isFailureLine && madeFiles == nil
+        author == .umi && !isFailureLine && madeFiles == nil && note == nil
     }
 }

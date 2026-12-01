@@ -129,15 +129,13 @@ final class ClaudeAPI {
             call.toolStarted()
         case let .stopped(reason, usage):
             call.usage.update(with: usage)
-            logger.notice("Claude's API answer stopped for \(reason.rawValue, privacy: .public)")
-            switch reason {
-            case .refusal: throw ClaudeAPIProblem.refused
-            case .pauseTurn: throw ClaudeAPIProblem.paused
-            default: break
-            }
+            try stopped(for: reason, in: call)
         case .finished:
             call.finish()
             logUsage(call.usage, when: "for the answer")
+            if call.isCut {
+                throw BrainAnswerCut()
+            }
             return true
         case .failed(let kind):
             throw ClaudeAPIProblem.streamError(kind)
@@ -145,6 +143,17 @@ final class ClaudeAPI {
             break
         }
         return false
+    }
+
+    // An answer cut at its length limit still ends, with its text so far.
+    private func stopped(for reason: ClaudeAPIEvent.StopReason, in call: ClaudeAPICall) throws {
+        logger.notice("Claude's API answer stopped for \(reason.rawValue, privacy: .public)")
+        switch reason {
+        case .refusal: throw ClaudeAPIProblem.refused
+        case .pauseTurn: throw ClaudeAPIProblem.paused
+        case .maxTokens: call.isCut = true
+        default: break
+        }
     }
 
     // Only the error's type is kept; its body is never logged.

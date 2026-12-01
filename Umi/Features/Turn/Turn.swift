@@ -163,9 +163,9 @@ final class Turn {
                 let question = AskedQuestion(
                     place: place, way: .spoken, mark: looked.mark, files: waiting, frontDocument: looked.frontDocument
                 )
-                var chatName: String?
-                defer { reading.end(question, chatName: chatName) }
-                chatName = await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
+                var asks = AnswerAsks()
+                defer { reading.end(question, asks: asks) }
+                asks = await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
             case .silence:
                 cursorStage.hide()
                 pointing?.answerEnded()
@@ -192,13 +192,13 @@ final class Turn {
         voice: SpokenAnswer,
         pointing: Pointing?
     ) async {
-        var chatName: String?
+        var asks = AnswerAsks()
         defer {
             parts.release(voice)
             parts.release(picture)
-            reading.end(question, chatName: chatName)
+            reading.end(question, asks: asks)
         }
-        chatName = await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
+        asks = await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
     }
 
     private func stopWithoutScreen(voice: SpokenAnswer, showingUnder typedQuestion: QuestionPlace?) {

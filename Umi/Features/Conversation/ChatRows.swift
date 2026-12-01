@@ -34,7 +34,8 @@ nonisolated enum ChatRows {
     static func summaries(in database: Database) throws -> [ChatSummary] {
         let rows = try Row.fetchAll(database, sql: """
             SELECT chat.id, chat.name,
-                (SELECT text FROM message WHERE chatID = chat.id ORDER BY author != 'user', position LIMIT 1) AS first,
+                (SELECT COALESCE((SELECT note.text FROM note WHERE note.messageID = message.id), message.text)
+                    FROM message WHERE chatID = chat.id ORDER BY author != 'user', position LIMIT 1) AS first,
                 (SELECT MAX(time) FROM message WHERE chatID = chat.id) AS lastActivity
             FROM chat ORDER BY lastActivity DESC
             """)
@@ -90,6 +91,10 @@ nonisolated enum ChatRows {
                     source.id.uuidString, id, index, source.address.absoluteString, source.siteName
                 ])
         }
+        if let note = message.note {
+            try database.cachedStatement(sql: "INSERT INTO note (id, messageID, position, text) VALUES (?, ?, 0, ?)")
+                .execute(arguments: [note.id.uuidString, id, note.text])
+        }
         for (index, file) in (message.madeFiles?.files ?? []).enumerated() {
             try database.cachedStatement(sql: """
                 INSERT INTO madeFile (id, messageID, position, name) VALUES (?, ?, ?, ?)
@@ -118,6 +123,9 @@ nonisolated enum ChatRows {
         let madeFiles = try attachments("madeFile", ofChat: chat, database: database) { row in
             UUID(uuidString: row["id"]).map { MadeFiles.File(id: $0, name: row["name"]) }
         }
+        let notes = try attachments("note", ofChat: chat, database: database) { row in
+            UUID(uuidString: row["id"]).map { ChatNote(id: $0, text: row["text"]) }
+        }
         let rows = try Row.fetchAll(database, sql: """
             SELECT id, author, text, time, way, jobID FROM message WHERE chatID = ? ORDER BY position
             """, arguments: [chat])
@@ -133,7 +141,8 @@ nonisolated enum ChatRows {
                 id: id, author: author, text: row["text"], time: row["time"], way: way, isFailureLine: false,
                 files: files[key] ?? [],
                 madeFiles: jobID.map { MadeFiles(jobID: $0, files: madeFiles[key] ?? []) },
-                sources: sources[key] ?? []
+                sources: sources[key] ?? [],
+                note: notes[key]?.first
             )
         }
     }
