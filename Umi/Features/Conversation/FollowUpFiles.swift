@@ -19,3 +19,10 @@ enum FollowUpFiles {
         return asked.map { messages[$0].files } ?? []
     }
 }
+
+extension Conversation {
+    // A later question in the chat reads these again from where they are; a pasted picture from its chat's folder.
+    func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
+        shelf.followUpFiles(for: question)
+    }
+}

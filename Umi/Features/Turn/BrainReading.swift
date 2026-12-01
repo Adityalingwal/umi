@@ -95,8 +95,19 @@ struct BrainReading {
         files.end(question.place, isAnswered: isAnswered)
         guard isAnswered else { return }
         let staysInChat = asks.newChat.map { conversation.startChat(askedIn: question.place, $0) } ?? true
+        if asks.newChat == nil {
+            showNextSteps(asks.nextSteps, after: question.place)
+        }
         guard staysInChat, let chatName = asks.chatName else { return }
         conversation.naming.nameByBrain(chatName, inChat: question.place.chatID)
+    }
+
+    // The follow-up questions are shown only for an answer that ended as it should and was not stopped, even while it
+    // was still being said (Esc, a new question), and are kept in memory only. The switch is read when they are shown.
+    private func showNextSteps(_ steps: [String], after question: QuestionPlace) {
+        logger.notice("The answer gave \(steps.count, privacy: .public) next steps")
+        guard !steps.isEmpty, !Task.isCancelled else { return }
+        conversation.showNextSteps(steps, after: question)
     }
 
     private func makeBrainQuestion(
@@ -121,7 +132,8 @@ struct BrainReading {
             givenFiles: context.files.map(\.file),
             frontDocument: frontDocument?.offer,
             asksForChatName: conversation.naming.needsName(question.place.chatID),
-            chatNote: context.note
+            chatNote: context.note,
+            asksForNextSteps: conversation.nextStepSwitch.isOn
         )
     }
 
@@ -151,6 +163,8 @@ struct BrainReading {
         files.logSent(brainQuestion.givenFiles)
         let asksForName = brainQuestion.asksForChatName
         logger.notice("The question asks the brain to name its chat: \(asksForName, privacy: .public)")
+        let asksForSteps = brainQuestion.asksForNextSteps
+        logger.notice("The question asks the brain for next steps: \(asksForSteps, privacy: .public)")
         let offered = frontDocument?.kind ?? "none"
         logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
     }
@@ -225,7 +239,10 @@ struct BrainReading {
         }
         do {
             try await reader.read(answer)
-            return (reader.asksForDocument, AnswerAsks(chatName: reader.chatName, newChat: reader.newChatRequest))
+            let asks = AnswerAsks(
+                chatName: reader.chatName, newChat: reader.newChatRequest, nextSteps: reader.nextSteps
+            )
+            return (reader.asksForDocument, asks)
         } catch is CancellationError {
             return (false, AnswerAsks())
         } catch {

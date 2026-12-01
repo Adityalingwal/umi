@@ -330,6 +330,18 @@ extension Notch {
         }
     }
 
+    // A click on a suggestion asks it at once, in the chat it shows under, as a typed question; the half-typed text
+    // stays. Suggestions already taken by an earlier click ask nothing, so a double click asks once.
+    func askNextStep(_ question: String, in conversation: Conversation, from place: AskPlace) {
+        guard conversation.takeNextStep(question) else { return }
+        if place == .panel {
+            hold()
+        }
+        let chatID = conversation.currentChatID
+        questionContinuation.yield(SentQuestion(text: question, readsAloud: readsAloud, chatID: chatID))
+        logger.notice("A next step was asked as a typed question")
+    }
+
     func askToDelete(_ chat: ChatSummary) {
         chatToDelete = chat
         logger.notice("Delete asks first")

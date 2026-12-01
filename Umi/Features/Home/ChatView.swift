@@ -5,6 +5,7 @@ struct ChatView: View {
     private static let awayFromNewest = 40.0
 
     let jumpsToNewest: Bool
+    let place: AskPlace
     // Only the window's chat shows a search result's message.
     let shownMessage: ChatMessage.ID?
     @Environment(Notch.self) private var notch
@@ -24,6 +25,9 @@ struct ChatView: View {
                     VStack(spacing: 6) {
                         ForEach(ChatGroup.groups(of: conversation.messages)) { group in
                             ChatGroupView(group: group, litMessage: litMessage)
+                        }
+                        if !conversation.nextSteps.isEmpty {
+                            NextStepList(questions: conversation.nextSteps, place: place)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -53,6 +57,7 @@ struct ChatView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.15), value: isAwayFromNewest)
+                .animation(.easeOut(duration: 0.2), value: conversation.nextSteps)
                 .task(id: shownMessage) {
                     guard let shownMessage else { return }
                     show(shownMessage, with: proxy)

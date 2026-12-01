@@ -26,6 +26,10 @@ final class UmiSettings {
         logger.notice("Settings shows the \(page.title, privacy: .public) page")
     }
 
+    func nextStepsSwitched(isOn: Bool) {
+        logger.notice("Suggest next steps is now \(isOn ? "on" : "off", privacy: .public)")
+    }
+
     func deleteAllChats() {
         logger.notice("Delete all chats was confirmed in Settings")
         chatClearContinuation.yield()
