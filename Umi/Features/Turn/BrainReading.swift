@@ -28,14 +28,14 @@ struct BrainReading {
         self.stopped = stopped
     }
 
-    // The name the answer gave its chat, given to the chat only when the question ends with a kept exchange.
+    // The name and the new chat the answer asked for, used only when the question ends with a kept exchange.
     func answer(
         _ text: String,
         to question: AskedQuestion,
         picture: Task<ScreenPicture, any Error>,
         voice: SpokenAnswer,
         pointing: Pointing?
-    ) async -> String? {
+    ) async -> AnswerAsks {
         let reading = await files.read(question.files)
         let frontDocument = await question.frontDocument?.value
         let screen: ScreenPicture
@@ -43,19 +43,19 @@ struct BrainReading {
             screen = try await picture.value
             try Task.checkCancellation()
         } catch is CancellationError {
-            return nil
+            return AnswerAsks()
         } catch {
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled else { return AnswerAsks() }
             pointing?.stop()
             stopped(error, voice, question)
             await follower.followToEnd(voice, pointing: nil)
-            return nil
+            return AnswerAsks()
         }
         files.use(reading, for: question.place)
         let context = await QuestionContext(
             for: question.place, conversation: conversation, files: files, jobs: jobs.toldToQuestions, board: board
         )
-        guard !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return AnswerAsks() }
         let brainQuestion = makeBrainQuestion(
             text, for: question, screen: screen, context: context, frontDocument: frontDocument
         )
@@ -70,29 +70,34 @@ struct BrainReading {
             voice.speak(line)
         }
         let asking = Asking(question: question, voice: voice, pointing: pointing)
-        let chatName = await withTaskGroup(of: String?.self) { group in
+        let found = await withTaskGroup(of: AnswerAsks?.self) { group in
             group.addTask { await ask(brainQuestion, asking, from: start, offering: frontDocument) }
             group.addTask {
                 await follower.follow(voice, pointing: pointing)
                 return nil
             }
-            var name: String?
-            for await found in group where name == nil {
-                name = found
+            var asks: AnswerAsks?
+            for await found in group where asks == nil {
+                asks = found
             }
-            return name
+            return asks ?? AnswerAsks()
         }
-        guard voice.isSilent, !Task.isCancelled else { return chatName }
+        // Stopped while it was still being said (Esc, a cut voice, a new question): no new chat.
+        let asks = Task.isCancelled ? found.stopped : found
+        guard voice.isSilent, !Task.isCancelled else { return asks }
         follower.endWithoutVoice(pointing: pointing)
-        return chatName
+        return asks
     }
 
-    // A question that got no answer gives its files back and leaves the follow-up files as they were, and a name its
-    // answer wrote is not used.
-    func end(_ question: AskedQuestion, chatName: String?) {
+    // A question that got no answer gives its files back and leaves the follow-up files as they were, and the name and
+    // the new chat its answer asked for are not used. A request made in a chat that held nothing before it stays in
+    // no chat, so its name is not used either.
+    func end(_ question: AskedQuestion, asks: AnswerAsks) {
         let isAnswered = conversation.endAnswer(to: question.place)
         files.end(question.place, isAnswered: isAnswered)
-        guard isAnswered, let chatName else { return }
+        guard isAnswered else { return }
+        let staysInChat = asks.newChat.map { conversation.startChat(askedIn: question.place, $0) } ?? true
+        guard staysInChat, let chatName = asks.chatName else { return }
         conversation.naming.nameByBrain(chatName, inChat: question.place.chatID)
     }
 
@@ -117,7 +122,8 @@ struct BrainReading {
             },
             givenFiles: context.files.map(\.file),
             frontDocument: frontDocument?.offer,
-            asksForChatName: conversation.naming.needsName(question.place.chatID)
+            asksForChatName: conversation.naming.needsName(question.place.chatID),
+            chatNote: context.note
         )
     }
 
@@ -141,6 +147,7 @@ struct BrainReading {
         )
         let previous = context.previousChatExchanges.count
         logger.notice("From the previous chat the question gets \(previous, privacy: .public) exchanges")
+        logger.notice("The question gets the note its chat started from: \(context.note != nil, privacy: .public)")
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
         files.logSent(brainQuestion.givenFiles)
@@ -152,27 +159,27 @@ struct BrainReading {
 
     // #108's route: the brain first gets only the front window's document's name or kind, and gets its text, or a
     // page's address, in a second ask only when its whole answer was the document-needed tag.
-    // The name comes from the answer the user gets: the second ask's, else the first's.
+    // The name and the new chat come from the answer the user gets: the second ask's, else the first's.
     private func ask(
         _ brainQuestion: BrainQuestion,
         _ asking: Asking,
         from start: AnswerStart,
         offering frontDocument: FrontWindowDocument?
-    ) async -> String? {
+    ) async -> AnswerAsks {
         let first = await send(
             brain.answer(brainQuestion), asking, from: start, mayAskForDocument: frontDocument != nil
         )
-        guard first.asksForDocument, let frontDocument, !Task.isCancelled else { return first.chatName }
+        guard first.asksForDocument, let frontDocument, !Task.isCancelled else { return first.asks }
         var again = brainQuestion
         let line: String?
         (again.frontDocument, line) = await forSecondAsk(frontDocument)
-        guard !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return AnswerAsks() }
         if let line {
             asking.voice.speak(line)
         }
         logger.notice("The question goes to the brain again with the front window's document")
         let second = await send(brain.answer(again), asking, from: start.adding(line), mayAskForDocument: false)
-        return second.chatName ?? first.chatName
+        return first.asks.after(second.asks)
     }
 
     // A file is read whole as a file the user gave is, with its kinds and limits (#109); one that cannot be read gets
@@ -202,7 +209,7 @@ struct BrainReading {
         _ asking: Asking,
         from start: AnswerStart,
         mayAskForDocument: Bool
-    ) async -> (asksForDocument: Bool, chatName: String?) {
+    ) async -> (asksForDocument: Bool, asks: AnswerAsks) {
         let (conversation, question, voice, pointing) = (conversation, asking.question, asking.voice, asking.pointing)
         var reader = AnswerReader(
             voice: voice,
@@ -220,14 +227,14 @@ struct BrainReading {
         }
         do {
             try await reader.read(answer)
-            return (reader.asksForDocument, reader.chatName)
+            return (reader.asksForDocument, AnswerAsks(chatName: reader.chatName, newChat: reader.newChatRequest))
         } catch is CancellationError {
-            return (false, nil)
+            return (false, AnswerAsks())
         } catch {
-            guard !Task.isCancelled else { return (false, nil) }
+            guard !Task.isCancelled else { return (false, AnswerAsks()) }
             pointing?.stop()
             stopped(error, voice, question)
-            return (false, nil)
+            return (false, AnswerAsks())
         }
     }
 }

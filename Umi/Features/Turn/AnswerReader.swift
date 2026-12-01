@@ -22,6 +22,7 @@ struct AnswerReader {
     private var undecidedText = ""
     private var rawText = ""
     private var nameTags = ChatNameTagReader()
+    private var newChatTags = NewChatTagReader()
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
@@ -54,6 +55,11 @@ struct AnswerReader {
     // The name the answer gave its chat, whether or not one was asked for.
     var chatName: String? {
         nameTags.name
+    }
+
+    // The new chat the answer asked for, acted on only once the answer has ended as it should.
+    var newChatRequest: NewChatRequest? {
+        newChatTags.request
     }
 
     // Whole chat-name tags beside the document-needed tag still let the answer ask for the document; a name tag
@@ -92,10 +98,11 @@ struct AnswerReader {
                     logger.notice("The brain's first text arrived")
                 }
                 rawText += piece
-                try add(documentTags.add(jobTags.add(sourceTags.add(nameTags.add(piece)))))
+                try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.add(piece))))))
             }
             try Task.checkCancellation()
-            try add(documentTags.add(jobTags.add(sourceTags.add(nameTags.finish()))))
+            try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.finish())))))
+            try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.finish()))))
             try add(documentTags.add(jobTags.add(sourceTags.finish())))
             try add(documentTags.add(jobTags.finish()))
             try add(documentTags.finish())
@@ -104,6 +111,7 @@ struct AnswerReader {
             if nameTagCount > 0 {
                 logger.notice("Chat-name tags taken out of the answer: \(nameTagCount, privacy: .public)")
             }
+            logNewChatTags()
             if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
                 logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
@@ -262,6 +270,22 @@ struct AnswerReader {
         logger.notice("The answer named \(named, privacy: .public) sources; \(shown, privacy: .public) show as chips")
         if dropped > 0 {
             logger.notice("Source tags dropped as never closed: \(dropped, privacy: .public)")
+        }
+    }
+}
+
+// In its own extension, so the struct's body stays within SwiftLint's length limit.
+extension AnswerReader {
+    private func logNewChatTags() {
+        let count = newChatTags.tagCount
+        if count > 0 {
+            logger.notice("New-chat tags taken out of the answer: \(count, privacy: .public)")
+        }
+        if newChatTags.hasUnfinishedTag {
+            logger.notice("A new-chat tag was never closed, so it asks for no new chat")
+        }
+        if newChatTags.isNoteTooLong {
+            logger.notice("The new chat's note was too long to be a note, so the new chat starts empty")
         }
     }
 }
