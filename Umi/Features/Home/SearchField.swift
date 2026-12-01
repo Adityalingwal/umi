@@ -1,11 +1,9 @@
 import SwiftUI
 
-// The search box at the top of the left column. Esc empties it, and so does its "x"; Command+F gives it the focus with
-// its words selected.
+// The search box at the top of the left column. Esc empties it, and so does its "x"; Command+F gives it the focus.
 struct SearchField: View {
     @Environment(ChatSearch.self) private var search
     @FocusState private var isFocused: Bool
-    @State private var selection: TextSelection?
 
     var body: some View {
         @Bindable var search = search
@@ -14,12 +12,7 @@ struct SearchField: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.45))
                 .accessibilityHidden(true)
-            TextField(
-                "Search",
-                text: $search.text,
-                selection: $selection,
-                prompt: Text("Search").foregroundStyle(.white.opacity(0.4))
-            )
+            TextField("Search", text: $search.text, prompt: Text("Search").foregroundStyle(.white.opacity(0.4)))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundStyle(.white)
@@ -49,7 +42,6 @@ struct SearchField: View {
         .onChange(of: search.isFieldWanted, initial: true) {
             guard search.isFieldWanted else { return }
             isFocused = true
-            selection = TextSelection(range: search.text.startIndex..<search.text.endIndex)
             search.fieldTookFocus()
         }
     }
