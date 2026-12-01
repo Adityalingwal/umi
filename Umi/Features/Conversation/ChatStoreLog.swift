@@ -9,6 +9,9 @@ struct ChatStoreLog {
         place(opening.place)
         oldChat(opening.oldChat)
         leftPictures(opening.leftPictures)
+        if let build = opening.searchIndexBuild {
+            searchIndexBuilt(build)
+        }
         logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
         let named = opening.chats.count { $0.givenName != nil }
         logger.notice("Kept chats with a name: \(named, privacy: .public)")
@@ -112,6 +115,13 @@ struct ChatStoreLog {
             logger.notice("The chats store file was left as it is")
             logger.notice("The chats start empty and are kept for this run only")
         }
+    }
+
+    // Only at the launch whose opening built it.
+    private func searchIndexBuilt(_ build: ChatDatabase.SearchIndexBuild) {
+        let milliseconds = build.time / .milliseconds(1)
+        logger.notice("The search index was built: \(build.entries, privacy: .public) entries")
+        logger.notice("Building it took \(milliseconds, format: .fixed(precision: 1), privacy: .public) ms")
     }
 
     private func leftPictures(_ left: ChatStore.LeftPictures) {

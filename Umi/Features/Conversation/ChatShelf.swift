@@ -208,6 +208,13 @@ final class ChatShelf {
         }
     }
 
+    // Not in the line of saves: a search never waits for the saves asked for, only for a write already running. Nil
+    // when the store did not open, so no chat is kept to be found.
+    func search(_ query: ChatSearchQuery) async throws -> ChatSearchResults? {
+        guard let database else { return nil }
+        return try await database.search(query)
+    }
+
     func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
         FollowUpFiles.files(before: question.messageID, in: opened[question.chatID] ?? []).compactMap(source(of:))
     }
