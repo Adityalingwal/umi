@@ -5,6 +5,8 @@ nonisolated struct ClaudeAPIOpening {
     private static let longestTag = 400
     // As long as the longest source tag the answer reader waits for.
     private static let longestSourceTag = 1_000
+    // As long as the longest chat name the answer reader waits for.
+    private static let longestNameTag = 300
     private static let jobTags = ["job", "job-stop", "job-message"]
     private static let markTags = ["point", "box", "stroke", "arrow", "shape"]
 
@@ -27,13 +29,16 @@ nonisolated struct ClaudeAPIOpening {
 
     // Held text never reaches the reader, so a fallback replays the question into a clean parser.
     // A mark is drawn at the first letter of its name and a job tag acts only once the answer ends;
-    // a drawing's first brace opens the board at once. A source tag is never shown, so the text after it decides.
+    // a drawing's first brace opens the board at once. A source or chat-name tag is never shown, so the text after it
+    // decides.
     private static func reachesUser(_ text: Substring) -> Bool {
         let start = text.drop { $0.isWhitespace }
-        switch sourceTag(at: start) {
-        case .unfinished: return false
-        case .whole(let rest): return reachesUser(rest)
-        case .notOne: break
+        for tag in [sourceTag(at: start), nameTag(at: start)] {
+            switch tag {
+            case .unfinished: return false
+            case .whole(let rest): return reachesUser(rest)
+            case .notOne: continue
+            }
         }
         guard let first = start.first else { return false }
         guard first == "<" else { return true }
@@ -53,14 +58,14 @@ nonisolated struct ClaudeAPIOpening {
         return start[start.index(after: end)...].contains { !$0.isWhitespace }
     }
 
-    private enum SourceTag {
+    private enum UnshownTag {
         case notOne
         case unfinished
         case whole(rest: Substring)
     }
 
     // The answer reader's own form: "<source", a space, "url=", ended by "/>" or its closing within the bound.
-    private static func sourceTag(at text: Substring) -> SourceTag {
+    private static func sourceTag(at text: Substring) -> UnshownTag {
         guard text.prefixMatch(of: /<source\s+url\s*=/.ignoresCase()) != nil else { return .notOne }
         let isWithinBound = text.count <= longestSourceTag
         guard let openingEnd = tagEnd(in: text) else { return isWithinBound ? .unfinished : .notOne }
@@ -73,6 +78,17 @@ nonisolated struct ClaudeAPIOpening {
             return isWithinBound ? .unfinished : .notOne
         }
         return .whole(rest: afterOpening[closing.upperBound...])
+    }
+
+    // The answer reader's own form: "<chat-name>", ended by its closing within the bound.
+    private static func nameTag(at text: Substring) -> UnshownTag {
+        let opening = "<chat-name>"
+        guard text.lowercased().hasPrefix(opening) else { return .notOne }
+        let isWithinBound = text.count <= opening.count + longestNameTag
+        guard let closing = text.range(of: "</chat-name>", options: .caseInsensitive) else {
+            return isWithinBound ? .unfinished : .notOne
+        }
+        return .whole(rest: text[closing.upperBound...])
     }
 
     // A label may hold ">", so the tag ends at the first ">" outside quotes.

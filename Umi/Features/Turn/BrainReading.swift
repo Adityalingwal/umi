@@ -99,7 +99,8 @@ struct BrainReading {
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
             },
             givenFiles: context.files.map(\.file),
-            frontDocument: frontDocument?.offer
+            frontDocument: frontDocument?.offer,
+            asksForChatName: conversation.naming.needsName(question.place.chatID)
         )
     }
 
@@ -126,6 +127,8 @@ struct BrainReading {
         let hasMark = brainQuestion.userMark != nil
         logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
         files.logSent(brainQuestion.givenFiles)
+        let asksForName = brainQuestion.asksForChatName
+        logger.notice("The question asks the brain to name its chat: \(asksForName, privacy: .public)")
         let offered = frontDocument?.kind ?? "none"
         logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
     }
@@ -199,6 +202,9 @@ struct BrainReading {
         }
         do {
             try await reader.read(answer)
+            if let name = reader.chatName {
+                conversation.naming.nameByBrain(name, inChat: question.place.chatID)
+            }
             return reader.asksForDocument
         } catch is CancellationError {
             return false

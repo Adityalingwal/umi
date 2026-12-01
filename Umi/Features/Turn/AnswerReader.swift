@@ -21,6 +21,7 @@ struct AnswerReader {
     private var form = Form.undecided
     private var undecidedText = ""
     private var rawText = ""
+    private var nameTags = ChatNameTagReader()
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
@@ -50,8 +51,14 @@ struct AnswerReader {
         sourceTags.sources
     }
 
+    // The name the answer gave its chat, whether or not one was asked for.
+    var chatName: String? {
+        nameTags.name
+    }
+
+    // A chat-name tag beside the document-needed tag still lets the answer ask for the document.
     var asksForDocument: Bool {
-        mayAskForDocument && DocumentTagReader.isWholeAnswer(rawText)
+        mayAskForDocument && DocumentTagReader.isWholeAnswer(ChatNameTagReader.removingTags(from: rawText))
     }
 
     init(
@@ -84,13 +91,18 @@ struct AnswerReader {
                     logger.notice("The brain's first text arrived")
                 }
                 rawText += piece
-                try add(documentTags.add(jobTags.add(sourceTags.add(piece))))
+                try add(documentTags.add(jobTags.add(sourceTags.add(nameTags.add(piece)))))
             }
             try Task.checkCancellation()
+            try add(documentTags.add(jobTags.add(sourceTags.add(nameTags.finish()))))
             try add(documentTags.add(jobTags.add(sourceTags.finish())))
             try add(documentTags.add(jobTags.finish()))
             try add(documentTags.finish())
             logSources()
+            let nameTagCount = nameTags.tagCount
+            if nameTagCount > 0 {
+                logger.notice("Chat-name tags taken out of the answer: \(nameTagCount, privacy: .public)")
+            }
             if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
                 logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
