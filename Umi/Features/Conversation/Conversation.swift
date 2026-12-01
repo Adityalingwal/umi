@@ -5,12 +5,13 @@ import OSLog
 @Observable
 final class Conversation {
     private(set) var currentChatID = UUID()
-    private var drafts: ChatDrafts
+    // These three are not private: archiving and deleting a chat (ChatKeeping.swift) use them too.
+    var drafts: ChatDrafts
+    @ObservationIgnored let shelf: ChatShelf
+    @ObservationIgnored var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
     @ObservationIgnored private let chatOpeningContinuation: AsyncStream<Void>.Continuation
-    @ObservationIgnored private let shelf: ChatShelf
     @ObservationIgnored private let answers: ChatAnswers
-    @ObservationIgnored private var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored private var questionChats = QuestionChats()
     @ObservationIgnored private var gap: ChatGap
     // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
@@ -53,10 +54,10 @@ final class Conversation {
     }
 
     // Only a chat the 30-minute rule started is told the last exchanges of the chat it started after, while it has
-    // fewer than that many of its own.
+    // fewer than that many of its own; nothing is carried from an archived chat.
     func previousChatExchanges(forChat chatID: UUID) -> [Exchange] {
         gap.carriedExchanges(into: chatID, ownCount: exchanges(inChat: chatID).count) { [shelf] in
-            shelf.messages(of: $0)
+            shelf.marks(of: $0).isArchived ? nil : shelf.messages(of: $0)
         }
     }
 
@@ -89,9 +90,10 @@ final class Conversation {
         return true
     }
 
-    func startNewChat() {
+    // A chat that leaves the list (archived or deleted) is replaced even if it looks empty, so a new id is always made.
+    func startNewChat(replacingCurrent: Bool = false) {
         navigations += 1
-        guard !messages.isEmpty else {
+        guard replacingCurrent || !messages.isEmpty else {
             logger.notice("The current chat is still empty, so no second empty chat was made")
             return
         }
@@ -182,7 +184,7 @@ final class Conversation {
             id: UUID(), author: .user, text: text, time: .now, way: way, isFailureLine: false, files: files
         )
         let place = QuestionPlace(chatID: chatID ?? currentChatID, messageID: question.id)
-        shelf.change(place.chatID) { $0.append(question) }
+        shelf.add(question, to: place.chatID)
         gap.noteActivity(in: place.chatID)
         save(place.chatID)
         return place
@@ -239,7 +241,7 @@ final class Conversation {
             id: UUID(), author: .umi, text: text, time: .now, way: .spoken, isFailureLine: false, files: [],
             madeFiles: madeFiles
         )
-        shelf.change(chatID) { $0.append(line) }
+        shelf.add(line, to: chatID)
         gap.noteActivity(in: chatID)
         save(chatID)
         #if DEBUG
@@ -361,7 +363,7 @@ extension Conversation {
                 id: UUID(), author: .umi, text: "", time: .now, way: exchange[0].way, isFailureLine: false,
                 files: notedFiles, note: ChatNote(id: UUID(), text: note)
             )
-            shelf.change(chatID) { $0.append(noteMessage) }
+            shelf.add(noteMessage, to: chatID)
         }
         if chatID != currentChatID {
             makeCurrent(chatID)

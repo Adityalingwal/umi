@@ -1,15 +1,19 @@
 import SwiftUI
 
-// The window's left column: the search box and "+" for a new chat; below them the chats by day, then the jobs, or,
-// while the box holds a word, what the search found.
+// The window's left column: the search box and "+" for a new chat; below them the pinned chats, the chats by day, the
+// jobs and the archived chats, or, while the box holds a word, what the search found. A chat's Delete asks here first.
 struct WindowColumn: View {
     static let width = 200.0
 
+    @Environment(Notch.self) private var notch
     @Environment(Conversation.self) private var conversation
     @Environment(Jobs.self) private var jobs
     @Environment(ChatSearch.self) private var search
+    // Kept here, so a search does not fold "Archived" again; it folds when the window closes.
+    @State private var isArchivedOpen = false
 
     var body: some View {
+        @Bindable var notch = notch
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 SearchField()
@@ -20,8 +24,10 @@ struct WindowColumn: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     switch search.state {
                     case .off:
-                        ChatList()
+                        let sections = ChatSections(conversation.chats, now: .now, calendar: .current)
+                        ChatList(sections: sections)
                         JobList()
+                        ArchivedList(chats: sections.archived, isOpen: $isArchivedOpen)
                     case .found(let results):
                         SearchResultList(results: results)
                     case .failed:
@@ -39,7 +45,14 @@ struct WindowColumn: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.white.opacity(0.04))
         .animation(.easeOut(duration: 0.2), value: conversation.chats.map(\.id))
+        .animation(.easeOut(duration: 0.2), value: conversation.chats.map(\.marks))
         .animation(.easeOut(duration: 0.2), value: jobs.all.map(\.id))
+        .alert("Delete this chat?", isPresented: $notch.isAskingToDeleteChat, presenting: notch.chatToDelete) { chat in
+            Button("Delete", role: .destructive) { notch.delete(chat) }
+            Button("Cancel", role: .cancel) { notch.cancelDelete() }
+        } message: { _ in
+            Text("Its messages and pictures are deleted from this Mac. Its jobs stay. This cannot be undone.")
+        }
     }
 }
 

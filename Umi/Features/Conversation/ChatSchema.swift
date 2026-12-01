@@ -19,6 +19,7 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("chatNames", migrate: addChatNames)
         migrator.registerMigration("chatNotes", migrate: createNotes)
         migrator.registerMigration(searchIndex, migrate: ChatSearchIndex.build)
+        migrator.registerMigration("chatMarks", migrate: addChatMarks)
         return migrator
     }
 
@@ -86,6 +87,15 @@ nonisolated enum ChatSchema {
     private static func createNotes(_ database: Database) throws {
         try createAttachmentTable("note", database: database) { table in
             table.column("text", .text).notNull()
+        }
+    }
+
+    // What the left column shows beside a chat's name: the order it was pinned in, whether it is archived, and the dot.
+    private static func addChatMarks(_ database: Database) throws {
+        try database.alter(table: "chat") { table in
+            table.add(column: "pinOrder", .integer)
+            table.add(column: "isArchived", .boolean).notNull().defaults(to: false)
+            table.add(column: "hasDot", .boolean).notNull().defaults(to: false)
         }
     }
 

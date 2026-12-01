@@ -13,6 +13,9 @@ final class Notch {
     private(set) var banner: Job?
     private(set) var endedWord: NotchWord?
     private(set) var windowContent = HomeContent.chat
+    private(set) var isWindowOpen = false
+    // The chat whose Delete asks first; the alert shows while there is one.
+    private(set) var chatToDelete: ChatSummary?
     // A search result's message, which the window's chat brings into view once that chat is current.
     private(set) var messageToShow: MessageToShow?
     private var windowPageBeforeSettings = HomeContent.chat
@@ -20,6 +23,8 @@ final class Notch {
     private var isWindowFieldWanted = false
     @ObservationIgnored let questions: AsyncStream<SentQuestion>
     @ObservationIgnored private let questionContinuation: AsyncStream<SentQuestion>.Continuation
+    @ObservationIgnored let chatDeletions: AsyncStream<UUID>
+    @ObservationIgnored private let chatDeletionContinuation: AsyncStream<UUID>.Continuation
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private let workspace: NSWorkspace
     @ObservationIgnored private let defaults: UserDefaults
@@ -31,6 +36,7 @@ final class Notch {
         self.defaults = defaults
         readsAloud = defaults.object(forKey: Self.readAloudKey) as? Bool ?? true
         (questions, questionContinuation) = AsyncStream.makeStream(of: SentQuestion.self)
+        (chatDeletions, chatDeletionContinuation) = AsyncStream.makeStream(of: UUID.self)
     }
 
     // The field's text is the current chat's half-typed text.
@@ -101,10 +107,12 @@ final class Notch {
     }
 
     func windowOpened() {
+        isWindowOpen = true
         isWindowFieldWanted = windowContent == .chat
     }
 
     func windowClosed() {
+        isWindowOpen = false
         windowContent = .chat
     }
 
@@ -303,5 +311,39 @@ final class Notch {
         isHeld = false
         isPanelFieldWanted = false
         panelContent = .chat
+    }
+}
+
+// In its own extension, so the class's body stays within SwiftLint's length limit.
+extension Notch {
+    // The chat the open window shows: none while it is closed or shows a job's page or Settings.
+    func chatShownInWindow(of conversation: Conversation) -> UUID? {
+        isWindowOpen && windowContent == .chat ? conversation.currentChatID : nil
+    }
+
+    var isAskingToDeleteChat: Bool {
+        get { chatToDelete != nil }
+        set {
+            if !newValue {
+                chatToDelete = nil
+            }
+        }
+    }
+
+    func askToDelete(_ chat: ChatSummary) {
+        chatToDelete = chat
+        logger.notice("Delete asks first")
+    }
+
+    // The turn stops the chat's running answer before the chat goes.
+    func delete(_ chat: ChatSummary) {
+        chatToDelete = nil
+        logger.notice("The chat's delete was confirmed")
+        chatDeletionContinuation.yield(chat.id)
+    }
+
+    func cancelDelete() {
+        chatToDelete = nil
+        logger.notice("The chat's delete was cancelled")
     }
 }

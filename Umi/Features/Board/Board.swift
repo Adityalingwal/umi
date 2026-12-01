@@ -164,6 +164,17 @@ final class Board {
         logger.notice("Board forgets every chat's drawings: the chats were cleared")
     }
 
+    // A deleted chat's drawings go; the board closes when it held one of them.
+    func forget(chat chatID: UUID) {
+        drawings[chatID] = nil
+        guard self.chatID == chatID else { return }
+        draft = nil
+        self.chatID = nil
+        content.clear()
+        window.hide()
+        logger.notice("Board forgets a deleted chat's drawings")
+    }
+
     func stop() {
         guard let draft else { return }
         if !draft.isComplete, draft.revealedRows > 0 || !draft.isEdit && draft.isNamed {

@@ -33,10 +33,15 @@ private struct SearchResultRow: View {
             Task { await notch.openChat(result.chat.id, of: conversation, at: result.line?.messageID) }
         } content: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(MarkedLine.attributed(result.name, plain: .white.opacity(0.9), match: .white))
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 6) {
+                    Text(MarkedLine.attributed(result.name, plain: .white.opacity(0.9), match: .white))
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if isArchived {
+                        ArchivedLabel()
+                    }
+                }
                 if let line = result.line {
                     Text(MarkedLine.attributed(line.text, plain: .white.opacity(0.5), match: .white))
                         .font(.system(size: 12))
@@ -45,12 +50,29 @@ private struct SearchResultRow: View {
                 }
             }
         }
-        .accessibilityLabel(result.chat.name)
+        .accessibilityLabel(isArchived ? "\(result.chat.name), archived" : result.chat.name)
         .accessibilityValue(result.line?.text.plain ?? "")
     }
 
     private var isShown: Bool {
         notch.windowContent == .chat && conversation.currentChatID == result.chat.id
+    }
+
+    private var isArchived: Bool {
+        conversation.searching.isArchived(result.chat.id)
+    }
+}
+
+private struct ArchivedLabel: View {
+    var body: some View {
+        Text("Archived")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(.white.opacity(0.1), in: Capsule())
+            .fixedSize()
+            .accessibilityHidden(true)
     }
 }
 

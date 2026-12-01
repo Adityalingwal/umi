@@ -54,6 +54,7 @@ final class NotchPanel {
                 self?.jobWorkingChanged(to: isWorking)
             }
         }
+        followChatShownInWindow()
     }
 
     func stop() {
@@ -286,5 +287,17 @@ final class NotchPanel {
         guard window.isKeyWindow else { return }
         window.orderOut(nil)
         window.orderFrontRegardless()
+    }
+}
+
+extension NotchPanel {
+    // Here, since the panel lives as long as Umi: the window's chat is followed also while the window is closed, and
+    // on a Mac with no notched screen.
+    fileprivate func followChatShownInWindow() {
+        Task { [notch, conversation] in
+            for await shown in Observations({ notch.chatShownInWindow(of: conversation) }) {
+                conversation.windowShows(shown)
+            }
+        }
     }
 }

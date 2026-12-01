@@ -15,6 +15,11 @@ struct ChatStoreLog {
         logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
         let named = opening.chats.count { $0.givenName != nil }
         logger.notice("Kept chats with a name: \(named, privacy: .public)")
+        let pinned = opening.chats.count { $0.marks.isPinned }
+        let archived = opening.chats.count { $0.marks.isArchived }
+        let dotted = opening.chats.count { $0.marks.hasDot }
+        logger.notice("Kept chats pinned \(pinned, privacy: .public), archived \(archived, privacy: .public)")
+        logger.notice("Kept chats with the dot: \(dotted, privacy: .public)")
         guard let chat = opening.current else {
             logger.notice("No kept chat was current at quit, so an empty chat is current")
             return
@@ -86,6 +91,21 @@ struct ChatStoreLog {
         }
         #if DEBUG
         logger.notice("The new chat \(chatID, privacy: .public) started from chat \(question.chatID, privacy: .public)")
+        #endif
+    }
+
+    func marked(_ chatID: UUID, _ event: StaticString) {
+        logger.notice("\(event.description, privacy: .public)")
+        #if DEBUG
+        logger.notice("Its marks changed: chat \(chatID, privacy: .public)")
+        #endif
+    }
+
+    func deleted(_ chatID: UUID, hadFolder: Bool) {
+        logger.notice("A chat was deleted")
+        logger.notice("Its folder of kept pictures was removed: \(hadFolder, privacy: .public) (false: it had none)")
+        #if DEBUG
+        logger.notice("The deleted chat: \(chatID, privacy: .public)")
         #endif
     }
 
