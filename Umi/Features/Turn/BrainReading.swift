@@ -191,6 +191,7 @@ struct BrainReading {
         )
         guard first.asksForDocument, let frontDocument, !Task.isCancelled else { return first.asks }
         var again = brainQuestion
+        again.asksForNextSteps = conversation.nextStepSwitch.isOn
         let line: String?
         (again.frontDocument, line) = await forSecondAsk(frontDocument)
         guard !Task.isCancelled else { return AnswerAsks() }
