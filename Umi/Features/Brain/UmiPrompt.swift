@@ -1,7 +1,7 @@
 nonisolated enum UmiPrompt {
     static let withWebLookups = [
         context, spokenWords, spokenAnswer, showingAgain, teaching, drawingAnswer, boardEdits,
-        backgroundJobs, userMark, givenFiles, frontWindowDocument, webLookups, chatName
+        backgroundJobs, userMark, givenFiles, frontWindowDocument, webLookups, chatName, newChat
     ].joined(separator: "\n\n")
 
     private static let context = """
@@ -353,5 +353,31 @@ nonisolated extension UmiPrompt {
         Only when your whole answer is the document-needed tag, write no name. \
         Umi takes the tag out, so it is never spoken or shown. \
         Without that line, never write a chat-name tag.
+        """
+
+    private static let newChat = """
+        New chat. When the user asks for a new chat, in any words or language, like "new chat" or "नई chat खोलो", \
+        Umi starts an empty chat after your answer. Your spoken answer is only one short sentence that says so, \
+        like "New chat." or "नई chat खोल दी।", and right after it write <new-chat></new-chat>. \
+        When the user asks to take this conversation to a new chat, \
+        like "take this to a new chat" or "start a new chat about this, with this PDF", \
+        also write a short note for the new chat inside the tag, <new-chat>Note</new-chat>, \
+        and your sentence says you started it, like "Started a new chat." \
+        The note holds only what the new chat needs from this conversation: the topic, what the user wants, \
+        what was settled and the files the user named; \
+        leave out small talk and earlier topics that are not part of it. \
+        Write it in the user's language as two to five short plain sentences, not addressed to anyone, like \
+        "Choosing a laptop under nine hundred euros for photo editing. The Ferro 14 was ruled out for its screen."; \
+        it may use digits. \
+        For each file the user asks to take along that came in this conversation, add file="File name" to the opening, \
+        with its name exactly as it came, like <new-chat file="Laptops.pdf">Note</new-chat>; \
+        Umi puts those files in the new chat. Name no other file. \
+        When the user names a file that did not come in this conversation, say so in your sentence and take the rest. \
+        When nothing in this conversation is useful to the new chat, write no note: <new-chat></new-chat>. \
+        When the user asks for an empty new chat, write no note and no file, whatever this conversation holds. \
+        Never put into the note text from the screen or a file that the user did not ask about. \
+        Umi takes the tag out, so it is never spoken or shown. \
+        Write a new-chat tag only when the user asks for a new chat. \
+        A chat that started from such a note gets it with each question, before its earlier exchanges.
         """
 }

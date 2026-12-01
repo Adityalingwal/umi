@@ -16,6 +16,8 @@ nonisolated struct BrainQuestion: Sendable {
     var frontDocument: FrontDocument?
     // Only while the question's chat has no name, neither from the brain nor from the user.
     let asksForChatName: Bool
+    // Only for a chat started from a note the brain wrote from an earlier chat.
+    var chatNote: String?
     let askedAt = Date()
 
     var screenSizeText: String {
@@ -59,7 +61,15 @@ nonisolated struct BrainQuestion: Sendable {
 
     // Before the pictures, in this order, on every road.
     var contextTexts: [String] {
-        [previousChatExchangesText, earlierExchangesText, boardBrief, jobBrief].compactMap(\.self) + documentTexts
+        [previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief].compactMap(\.self)
+            + documentTexts
+    }
+
+    private var chatNoteText: String? {
+        chatNote.map { note in
+            "This chat started from a note you wrote from an earlier chat, with what this chat needs from it:\n\n"
+                + note
+        }
     }
 
     private var earlierExchangesText: String? {
