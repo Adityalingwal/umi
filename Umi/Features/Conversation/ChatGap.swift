@@ -97,6 +97,11 @@ struct ChatGap {
         return Array(Exchange.latest(in: Array(beforeStart)).suffix(Self.carriedCount))
     }
 
+    // The chat a chat the 30-minute rule started came after.
+    func chat(startedBefore chatID: UUID) -> UUID? {
+        links[chatID]?.previousChat
+    }
+
     // A chat the user asked to be a new chat while it held nothing yet gets nothing of the chat it started after.
     mutating func stopCarrying(into chatID: UUID) {
         links[chatID] = nil

@@ -6,7 +6,12 @@ import Foundation
 enum FollowUpFiles {
     static func files(before questionID: ChatMessage.ID, in messages: [ChatMessage]) -> [SentFile] {
         guard let question = messages.firstIndex(where: { $0.id == questionID }) else { return [] }
-        let asked = messages[..<question].indices.reversed().first { index in
+        return latest(in: Array(messages[..<question]))
+    }
+
+    // The files a next question after these messages would be asked with.
+    static func latest(in messages: [ChatMessage]) -> [SentFile] {
+        let asked = messages.indices.reversed().first { index in
             let message = messages[index]
             let isAnswered = message.author == .user && index + 1 < messages.endIndex && messages[index + 1].isAnswer
             return !message.files.isEmpty && (isAnswered || message.note != nil)

@@ -16,20 +16,22 @@ nonisolated struct NewChatRequest: Equatable, Sendable {
         self.fileNames = self.note == nil ? [] : fileNames
     }
 
-    // The newest file of each name (case aside) among the chat's answered questions and its own note; a name the chat
-    // has no file of is left out.
-    func files(in messages: [ChatMessage]) -> [SentFile] {
-        let offered = messages.indices.reversed().flatMap { index -> [SentFile] in
-            let message = messages[index]
-            let isAnswered = index + 1 < messages.endIndex && messages[index + 1].isAnswer
-            return message.note != nil || (message.author == .user && isAnswered) ? message.files : []
-        }
+    // Of the files the request was asked with, the one each name (case aside) means. A name that two different files
+    // share, such as two pasted pictures, is not clear, so it takes none of them; a name of no file takes nothing.
+    func files(offered: [SentFile]) -> (taken: [SentFile], unclear: Int) {
         var taken: [SentFile] = []
+        var unclear = 0
         for name in fileNames {
-            guard let file = offered.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }),
-                  !taken.contains(where: { $0.id == file.id }) else { continue }
-            taken.append(file)
+            let named = offered.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            let places = Set(named.map { $0.place?.path ?? $0.keptPicture ?? $0.id.uuidString })
+            guard places.count < 2 else {
+                unclear += 1
+                continue
+            }
+            if let file = named.first, !taken.contains(where: { $0.id == file.id }) {
+                taken.append(file)
+            }
         }
-        return taken
+        return (taken, unclear)
     }
 }
