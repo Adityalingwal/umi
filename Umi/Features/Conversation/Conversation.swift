@@ -90,9 +90,10 @@ final class Conversation {
         return true
     }
 
-    func startNewChat() {
+    // A chat that leaves the list (archived or deleted) is replaced even if it looks empty, so a new id is always made.
+    func startNewChat(replacingCurrent: Bool = false) {
         navigations += 1
-        guard !messages.isEmpty else {
+        guard replacingCurrent || !messages.isEmpty else {
             logger.notice("The current chat is still empty, so no second empty chat was made")
             return
         }

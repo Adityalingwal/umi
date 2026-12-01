@@ -14,7 +14,7 @@ extension Conversation {
     func archive(_ chatID: UUID) {
         guard shelf.mark(chatID, { $0.archive($1) }, logging: "A chat was archived") else { return }
         if chatID == currentChatID {
-            startNewChat()
+            startNewChat(replacingCurrent: true)
         }
     }
 
@@ -25,7 +25,7 @@ extension Conversation {
     // A running answer in it was stopped first, so nothing of it is written after. Its jobs keep their own folders.
     func delete(_ chatID: UUID) {
         if chatID == currentChatID {
-            startNewChat()
+            startNewChat(replacingCurrent: true)
         }
         drafts.forget(chatID)
         chatsWithUnwrittenAnswers.remove(chatID)
