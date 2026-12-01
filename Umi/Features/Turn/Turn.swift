@@ -65,7 +65,7 @@ final class Turn {
         parts.speaking != nil || board.isDrawing
     }
 
-    // Clear chat and opening another chat also forget the files, so no later question is asked with them.
+    // Clear chat also forgets the files of a question still being answered.
     func forgetFiles() {
         files.forget()
     }

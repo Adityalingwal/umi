@@ -11,7 +11,8 @@ struct SentFileChip: View {
     var body: some View {
         if file.place == nil {
             SentFileLabel(file: file, isMissing: false, isHovered: false)
-                .help("A pasted picture is not kept, so it can't be opened")
+                .help("A pasted picture can't be opened")
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(file.name)
         } else {
             Button {

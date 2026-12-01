@@ -4,7 +4,7 @@ import Foundation
 nonisolated struct WaitingFile: Identifiable, Sendable {
     enum Source: Sendable {
         case file(URL)
-        // Kept only in memory: a pasted picture is never written anywhere.
+        // Kept only in memory while it waits; it is written to its chat's folder only once a question is sent with it.
         case pastedPicture(Data)
     }
 

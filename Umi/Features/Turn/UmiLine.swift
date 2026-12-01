@@ -20,6 +20,7 @@ enum UmiLine {
         case .tooManyPages: "\(file.name) is longer than a hundred pages, too long for me to read"
         case .tooMuchText: "\(file.name) has too much text for me to read"
         case .cannotOpen: "I couldn't open \(file.name)"
+        case .notFound: "I couldn't find \(file.name) where it was"
         }
     }
 
