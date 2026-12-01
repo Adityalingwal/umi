@@ -8,7 +8,7 @@ struct GeneralPage: View {
         @Bindable var nextSteps = conversation.nextStepSwitch
         SettingsPageLayout(page: .general) {
             SettingsGroup {
-                SettingsRow(title: "Suggest next steps", detail: "Questions to ask next show under the answer.") {
+                SettingsRow(title: "Suggest next steps", detail: "Follow-up questions under the answer.") {
                     Toggle("Suggest next steps", isOn: $nextSteps.isOn)
                         .labelsHidden()
                         .toggleStyle(.switch)
