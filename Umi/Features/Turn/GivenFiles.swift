@@ -132,11 +132,6 @@ final class GivenFiles {
         said = []
     }
 
-    // A deleted chat's files are never named in it again.
-    func forget(chat chatID: UUID) {
-        said = said.filter { $0.chatID != chatID }
-    }
-
     private static func reading(of readings: [(reading: GivenFileReading, place: URL?)]) -> Reading {
         Reading(
             given: readings.compactMap { reading, place in

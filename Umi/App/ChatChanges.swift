@@ -41,7 +41,6 @@ enum ChatChanges {
     // The same order for one chat: its running answer stops first.
     private static func deleteChat(_ chatID: UUID, turn: Turn, board: Board, conversation: Conversation) {
         turn.stopAnswer(inChat: chatID)
-        turn.forgetFiles(ofChat: chatID)
         board.forget(chat: chatID)
         conversation.delete(chatID)
     }

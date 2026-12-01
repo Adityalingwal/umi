@@ -282,10 +282,6 @@ extension Turn {
         logger.notice("The chat being answered is deleted, so its answer stops")
         escape()
     }
-
-    func forgetFiles(ofChat chatID: UUID) {
-        files.forget(chat: chatID)
-    }
 }
 
 // What a hold looked at when Right Option went down, kept for its answer.
