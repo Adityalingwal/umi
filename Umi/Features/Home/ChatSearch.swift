@@ -62,10 +62,12 @@ final class ChatSearch {
     // Command+F.
     func wantField() {
         isFieldWanted = true
+        logger.notice("Command+F asks for the search box")
     }
 
     func fieldTookFocus() {
         isFieldWanted = false
+        logger.notice("The search box took the keyboard focus")
     }
 
     private func log(_ results: ChatSearchResults, words: Int, since typed: ContinuousClock.Instant) {
