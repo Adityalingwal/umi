@@ -103,10 +103,14 @@ struct BrainReading {
     }
 
     // The follow-up questions are shown only for an answer that ended as it should and was not stopped, even while it
-    // was still being said (Esc, a new question), and are kept in memory only. The switch is read when they are shown.
+    // was still being said (Esc, a new question), and only while the switch is on; they are kept in memory only.
     private func showNextSteps(_ steps: [String], after question: QuestionPlace) {
         logger.notice("The answer gave \(steps.count, privacy: .public) next steps")
         guard !steps.isEmpty else { return }
+        guard conversation.nextStepSwitch.isOn else {
+            logger.notice("The switch is off, so the answer's next steps are not kept")
+            return
+        }
         guard !Task.isCancelled else {
             logger.notice("The answer was stopped, so its next steps are not shown")
             return
