@@ -1,9 +1,9 @@
 import Foundation
 
 // Takes the new-chat tag out of an answer's text as it streams, so it is never spoken or shown, and keeps what the
-// first tag asked for: an empty new chat, or one that starts from the tag's note with the files it names. Once an
+// first whole tag asked for: an empty new chat, or one that starts from the tag's note with the files it names. Once an
 // opening is seen, everything up to its closing, or to the end of the answer, is kept out of the answer; a tag never
-// closed asks for nothing.
+// closed asks for nothing, and does not undo a whole tag before it.
 nonisolated struct NewChatTagReader {
     private static let opening = "<new-chat"
     private static let closing = "</new-chat>"
@@ -11,12 +11,8 @@ nonisolated struct NewChatTagReader {
     private(set) var tagCount = 0
     private(set) var hasUnfinishedTag = false
     private(set) var isNoteTooLong = false
-    private var firstRequest: NewChatRequest?
+    private(set) var request: NewChatRequest?
     private var buffer = ""
-
-    var request: NewChatRequest? {
-        hasUnfinishedTag ? nil : firstRequest
-    }
 
     mutating func add(_ piece: String) -> String {
         buffer += piece
@@ -55,7 +51,7 @@ nonisolated struct NewChatTagReader {
 
     private mutating func read(_ tag: Substring) {
         tagCount += 1
-        guard firstRequest == nil, let openingEnd = Self.openingEnd(in: tag) else { return }
+        guard request == nil, let openingEnd = Self.openingEnd(in: tag) else { return }
         let attributes = tag[..<openingEnd]
         let fileNames = attributes.matches(of: /\bfile\s*=\s*"([^"]*)"/.ignoresCase())
             .map { String($0.output.1) }
@@ -65,7 +61,7 @@ nonisolated struct NewChatTagReader {
             .map { String(content[..<$0.lowerBound]) }
         let length = note?.trimmingCharacters(in: .whitespacesAndNewlines).count ?? 0
         isNoteTooLong = length > NewChatRequest.longestNote
-        firstRequest = NewChatRequest(note: note, fileNames: fileNames)
+        request = NewChatRequest(note: note, fileNames: fileNames)
     }
 
     // "<new-chat" followed by a space, a line break, ">" or "/".
