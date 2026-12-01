@@ -83,6 +83,16 @@ nonisolated struct ChatStore: Sendable {
         try picture.write(to: place, options: .atomic)
     }
 
+    // A pasted picture taken along to a new chat is copied into that chat's own folder, so the earlier chat's going
+    // never takes it away.
+    @concurrent
+    func copyKeptPicture(from path: String, to newPath: String) async throws {
+        let fileManager = FileManager.default
+        let place = self.place(ofKeptPicture: newPath)
+        try fileManager.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fileManager.copyItem(at: self.place(ofKeptPicture: path), to: place)
+    }
+
     // A chat's folder goes when its last picture goes.
     @concurrent
     func removeKeptPictures(at paths: [String]) async throws {

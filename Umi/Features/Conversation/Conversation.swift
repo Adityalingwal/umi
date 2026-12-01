@@ -319,4 +319,45 @@ extension Conversation {
     var naming: ChatNaming {
         ChatNaming(shelf: shelf, log: ChatStoreLog(logger: logger))
     }
+
+    // Only the note the chat itself started from.
+    func note(ofChat chatID: UUID) -> String? {
+        shelf.messages(of: chatID)?.first?.note?.text
+    }
+
+    // Once an answer that asked for a new chat kept its exchange in the chat it was asked in, the request stays there
+    // and the new chat, current now, holds only the note and the files it took along: nothing else of that chat, not
+    // even the 30-minute rule's carried exchanges. A chat that held nothing before the request is already the new
+    // chat: no second one is made, and the request is not kept in it. True when the request stays in its chat.
+    func startChat(askedIn question: QuestionPlace, _ request: NewChatRequest) -> Bool {
+        guard let messages = shelf.messages(of: question.chatID),
+              let index = messages.firstIndex(where: { $0.id == question.messageID }),
+              index + 1 < messages.endIndex else { return true }
+        let files = request.files(in: messages)
+        let isSecondChat = messages[..<index].contains { !$0.isFailureLine }
+        let chatID = isSecondChat ? UUID() : question.chatID
+        let notedFiles = shelf.takeAlong(files, toChat: chatID)
+        if isSecondChat {
+            navigations += 1
+            shelf.start(chatID)
+        } else {
+            let request = [messages[index], messages[index + 1]]
+            shelf.change(chatID) { $0.removeAll { message in request.contains { $0.id == message.id } } }
+            shelf.removeKeptPictures(at: request.flatMap(\.files).compactMap(\.keptPicture))
+            gap.stopCarrying(into: chatID)
+        }
+        if let note = request.note {
+            let noteMessage = ChatMessage(
+                id: UUID(), author: .umi, text: "", time: .now, way: messages[index].way, isFailureLine: false,
+                files: notedFiles, note: ChatNote(id: UUID(), text: note)
+            )
+            shelf.change(chatID) { $0.append(noteMessage) }
+        }
+        if chatID != currentChatID {
+            makeCurrent(chatID)
+        }
+        save(chatID)
+        ChatStoreLog(logger: logger).startedChat(chatID, from: question, request: request, takenFiles: files.count)
+        return isSecondChat
+    }
 }

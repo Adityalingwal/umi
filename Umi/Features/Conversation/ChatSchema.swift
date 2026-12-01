@@ -16,6 +16,7 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("currentChat", migrate: createCurrentChat)
         migrator.registerMigration("keptPictures", migrate: addKeptPictures)
         migrator.registerMigration("chatNames", migrate: addChatNames)
+        migrator.registerMigration("chatNotes", migrate: createNotes)
         return migrator
     }
 
@@ -72,6 +73,13 @@ nonisolated enum ChatSchema {
     private static func addChatNames(_ database: Database) throws {
         try database.alter(table: "chat") { table in
             table.add(column: "name", .text)
+        }
+    }
+
+    // The note a chat started from, attached to that chat's first message, whose sent files are the files taken along.
+    private static func createNotes(_ database: Database) throws {
+        try createAttachmentTable("note", database: database) { table in
+            table.column("text", .text).notNull()
         }
     }
 
