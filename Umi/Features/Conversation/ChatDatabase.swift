@@ -54,11 +54,13 @@ nonisolated struct ChatDatabase: Sendable {
         }
     }
 
-    // A deleted chat's words, file names and addresses would otherwise stay readable in the file's freed pages.
+    // A deleted chat's words, file names and addresses would otherwise stay readable in the file's freed pages. The
+    // search index's migration needs its text function on the connection.
     private static var configuration: Configuration {
         var configuration = Configuration()
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA secure_delete = ON")
+            database.add(function: ChatSearchIndex.searchableFunction)
         }
         return configuration
     }

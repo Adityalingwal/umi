@@ -1,9 +1,9 @@
 import Foundation
 
-// What the user typed in the search box, as the words the index looks for. Words are split where the index's
-// tokenizer splits them (at anything but a letter, a number, a mark or a private-use character), so each word is one
-// term; the last one is a prefix, also with a space after it. Each word is quoted, so nothing typed is read as the
-// index's own query syntax.
+// What the user typed in the search box, as the words the index looks for, in the index's own form of text. Words are
+// split where the index's tokenizer splits them (at anything but a letter, a number, a mark or a private-use
+// character), so each word is one term; the last one is a prefix, also with a space after it. Each word is quoted, so
+// nothing typed is read as the index's own query syntax.
 nonisolated struct ChatSearchQuery: Equatable, Sendable {
     let words: [String]
 
@@ -11,7 +11,7 @@ nonisolated struct ChatSearchQuery: Equatable, Sendable {
     init?(_ text: String) {
         var words: [String] = []
         var word = ""
-        for scalar in text.unicodeScalars {
+        for scalar in ChatSearchIndex.searchable(text).unicodeScalars {
             if Self.isWordPart(scalar) {
                 word.unicodeScalars.append(scalar)
             } else if !word.isEmpty {

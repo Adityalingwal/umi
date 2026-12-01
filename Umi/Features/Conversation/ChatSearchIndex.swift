@@ -7,6 +7,17 @@ import GRDB
 nonisolated enum ChatSearchIndex {
     private static let lowBits: Int64 = 0xFFFF_FFFF
 
+    // The one form of text the index holds and a query looks for: NFC, so one letter typed two ways (a Devanagari
+    // nukta letter such as U+0958, or U+0915 with U+093C) is one word.
+    static func searchable(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping
+    }
+
+    // The same, for the migration's SQL; registered on every connection.
+    static let searchableFunction = DatabaseFunction("umiSearchable", argumentCount: 1, pure: true) { values in
+        String.fromDatabaseValue(values[0]).map(searchable)
+    }
+
     static func searchKey(ofEntry rowID: Int64) -> Int64 {
         rowID >> 32
     }
@@ -46,11 +57,12 @@ nonisolated enum ChatSearchIndex {
         try create(in: database)
         try database.execute(sql: """
             INSERT INTO chatSearch (rowid, text)
-            SELECT (chat.searchKey << 32) + message.position + 1, \(indexedText) FROM message
+            SELECT (chat.searchKey << 32) + message.position + 1, umiSearchable(\(indexedText)) FROM message
             JOIN chat ON chat.id = message.chatID WHERE \(indexedText) != ''
             """)
         try database.execute(sql: """
-            INSERT INTO chatSearch (rowid, text) SELECT searchKey << 32, name FROM chat WHERE name IS NOT NULL
+            INSERT INTO chatSearch (rowid, text)
+            SELECT searchKey << 32, umiSearchable(name) FROM chat WHERE name IS NOT NULL
             """)
         // Every way a chat's row goes takes its entries with it.
         try database.execute(sql: """
@@ -78,7 +90,7 @@ nonisolated enum ChatSearchIndex {
             let text: String = row["text"]
             let position: Int64 = row["position"]
             guard !text.isEmpty else { continue }
-            wanted[first + position + 1] = text
+            wanted[first + position + 1] = searchable(text)
         }
         var indexed: [Int64: String] = [:]
         for row in try Row.fetchAll(database, sql: "SELECT rowid, text FROM chatSearch WHERE rowid BETWEEN ? AND ?",
