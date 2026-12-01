@@ -2,11 +2,10 @@ import Foundation
 
 // What the user typed in the search box, as the words the index looks for. Words are split where the index's
 // tokenizer splits them (at anything but a letter, a number, a mark or a private-use character), so each word is one
-// term; the last one is a prefix while it is still being typed. Each word is quoted, so nothing typed is read as the
+// term; the last one is a prefix, also with a space after it. Each word is quoted, so nothing typed is read as the
 // index's own query syntax.
 nonisolated struct ChatSearchQuery: Equatable, Sendable {
     let words: [String]
-    let isLastWordPrefix: Bool
 
     // Nil when the text holds no word, such as only spaces or punctuation.
     init?(_ text: String) {
@@ -20,7 +19,6 @@ nonisolated struct ChatSearchQuery: Equatable, Sendable {
                 word = ""
             }
         }
-        isLastWordPrefix = !word.isEmpty
         if !word.isEmpty {
             words.append(word)
         }
@@ -40,7 +38,7 @@ nonisolated struct ChatSearchQuery: Equatable, Sendable {
 
     private func match(ofWordAt index: Int) -> String {
         let quoted = "\"\(words[index])\""
-        return index == words.count - 1 && isLastWordPrefix ? quoted + "*" : quoted
+        return index == words.count - 1 ? quoted + "*" : quoted
     }
 
     private static func isWordPart(_ scalar: Unicode.Scalar) -> Bool {
