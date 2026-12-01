@@ -13,10 +13,14 @@ nonisolated struct ChatNameTagReader {
     private(set) var tagCount = 0
     private(set) var hasUnfinishedTag = false
     private var buffer = ""
+    // What stands in a tag's place: nothing in the answer, a line break in the document check.
+    private var tagStandIn = ""
 
-    // The answer as the brain wrote it, less its whole chat-name tags; nil when a tag was never closed.
+    // The answer as the brain wrote it, each whole chat-name tag a line break, so the halves of a tag around one never
+    // join; nil when a tag was never closed.
     static func removingTags(from text: String) -> String? {
         var reader = ChatNameTagReader()
+        reader.tagStandIn = "\n"
         let rest = reader.add(text) + reader.finish()
         return reader.hasUnfinishedTag ? nil : rest
     }
@@ -45,6 +49,7 @@ nonisolated struct ChatNameTagReader {
                 return passed
             }
             read(rest[..<close.lowerBound])
+            passed += tagStandIn
             buffer = String(rest[close.upperBound...])
         }
         let kept = Self.possibleTagStart(atEndOf: buffer)
