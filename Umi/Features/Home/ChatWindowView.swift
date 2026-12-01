@@ -49,9 +49,12 @@ private struct WindowTopRow: View {
 }
 
 private struct WindowChat: View {
+    @Environment(Notch.self) private var notch
+    @Environment(Conversation.self) private var conversation
+
     var body: some View {
         VStack(spacing: 0) {
-            ChatView(jumpsToNewest: true)
+            ChatView(jumpsToNewest: true, shownMessage: shownMessage)
             VStack(alignment: .leading, spacing: 0) {
                 WaitingFilesRow()
                 HStack(spacing: 8) {
@@ -62,6 +65,11 @@ private struct WindowChat: View {
             .padding(12)
         }
         .modifier(FileDropArea(place: .window))
+    }
+
+    private var shownMessage: ChatMessage.ID? {
+        guard let message = notch.messageToShow, message.chatID == conversation.currentChatID else { return nil }
+        return message.messageID
     }
 }
 

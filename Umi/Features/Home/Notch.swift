@@ -13,6 +13,8 @@ final class Notch {
     private(set) var banner: Job?
     private(set) var endedWord: NotchWord?
     private(set) var windowContent = HomeContent.chat
+    // A search result's message, which the window's chat brings into view once that chat is current.
+    private(set) var messageToShow: MessageToShow?
     private var windowPageBeforeSettings = HomeContent.chat
     private var isPanelFieldWanted = false
     private var isWindowFieldWanted = false
@@ -129,15 +131,23 @@ final class Notch {
         logger.notice("The chat window shows the chat")
     }
 
-    // The chat becomes current, so the notch shows it too, with its own half-typed text and waiting files.
-    func openChat(_ chatID: UUID, of conversation: Conversation) async {
+    // The chat becomes current, so the notch shows it too, with its own half-typed text and waiting files. From a
+    // search result, the window's chat then shows that message.
+    func openChat(_ chatID: UUID, of conversation: Conversation, at messageID: UUID? = nil) async {
         windowContent = .chat
-        logger.notice("The chat window shows a chat from its list")
+        messageToShow = messageID.map { MessageToShow(chatID: chatID, messageID: $0) }
+        let from = messageID == nil ? "its list" : "a search result"
+        logger.notice("The chat window shows a chat from \(from, privacy: .public)")
         await conversation.open(chatID)
+    }
+
+    func messageShown() {
+        messageToShow = nil
     }
 
     // "+" and Command+N: the empty chat shows where it was asked for, with its field ready for typing.
     func startNewChat(in conversation: Conversation, from place: AskPlace) {
+        messageToShow = nil
         conversation.startNewChat()
         switch place {
         case .panel:
