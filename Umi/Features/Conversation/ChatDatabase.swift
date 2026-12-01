@@ -98,9 +98,11 @@ nonisolated struct ChatDatabase: Sendable {
     // Read apart from the line of saves, though it waits for a write already running.
     func search(_ query: ChatSearchQuery) async throws -> ChatSearchResults {
         do {
-            let start = ContinuousClock.now
-            let (found, shown) = try await queue.read { database in try ChatSearchRows.search(query, in: database) }
-            return ChatSearchResults(foundCount: found, shown: shown, storeTime: start.duration(to: .now))
+            return try await queue.read { database in
+                let start = ContinuousClock.now
+                let (found, shown) = try ChatSearchRows.search(query, in: database)
+                return ChatSearchResults(foundCount: found, shown: shown, storeTime: start.duration(to: .now))
+            }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }

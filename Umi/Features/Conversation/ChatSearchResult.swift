@@ -4,7 +4,7 @@ import Foundation
 nonisolated struct ChatSearchResults: Equatable, Sendable {
     let foundCount: Int
     let shown: [ChatSearchResult]
-    // How long the store took, waiting behind a save included.
+    // How long the store took to read them, once its turn came.
     let storeTime: Duration
 }
 
