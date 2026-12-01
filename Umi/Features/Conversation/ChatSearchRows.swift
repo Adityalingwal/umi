@@ -55,6 +55,8 @@ nonisolated enum ChatSearchRows {
     }
 
     // Only a name that matched: a chat listed by its first words shows them unmarked, and its line shows the match.
+    // "+rowid" keeps the index from running the match once per entry asked for, which a three-letter last word makes
+    // slow; the match runs once and the entries are picked from it.
     private static func markedNames(
         of keys: [Int64],
         query: ChatSearchQuery,
@@ -63,7 +65,7 @@ nonisolated enum ChatSearchRows {
         let entries = keys.map(ChatSearchIndex.nameEntry(ofChat:))
         let rows = try Row.fetchAll(database, sql: """
             SELECT rowid, highlight(chatSearch, 0, ?, ?) AS marked FROM chatSearch
-            WHERE chatSearch MATCH ? AND rowid IN (\(placeholders(entries.count)))
+            WHERE chatSearch MATCH ? AND +rowid IN (\(placeholders(entries.count)))
             """, arguments: StatementArguments(markers + [query.anyWordMatch] + entries))
         var names: [Int64: MarkedText] = [:]
         for row in rows {
@@ -90,7 +92,7 @@ nonisolated enum ChatSearchRows {
         guard !best.isEmpty else { return [:] }
         let rows = try Row.fetchAll(database, sql: """
             SELECT rowid, snippet(chatSearch, 0, ?, ?, '…', \(lineWords)) AS marked FROM chatSearch
-            WHERE chatSearch MATCH ? AND rowid IN (\(placeholders(best.count)))
+            WHERE chatSearch MATCH ? AND +rowid IN (\(placeholders(best.count)))
             """, arguments: StatementArguments(markers + [query.anyWordMatch] + best))
         var lines: [Int64: ChatSearchResult.Line] = [:]
         for row in rows {
