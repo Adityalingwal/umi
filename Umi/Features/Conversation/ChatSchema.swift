@@ -4,6 +4,7 @@ import GRDB
 // The tables of the chats store, made and changed by migrations that each run once per database file.
 nonisolated enum ChatSchema {
     private static let oldChatImport = "importOldChat"
+    private static let searchIndex = "chatSearch"
 
     // The old chat is taken in by a migration, so it is written once, in the same transaction that records it.
     static func migrator(oldChat: OldChatFile.Reading) -> DatabaseMigrator {
@@ -17,11 +18,16 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("keptPictures", migrate: addKeptPictures)
         migrator.registerMigration("chatNames", migrate: addChatNames)
         migrator.registerMigration("chatNotes", migrate: createNotes)
+        migrator.registerMigration(searchIndex, migrate: ChatSearchIndex.build)
         return migrator
     }
 
     static func isOldChatTakenIn(_ database: Database) throws -> Bool {
         try DatabaseMigrator().appliedIdentifiers(database).contains(oldChatImport)
+    }
+
+    static func isSearchIndexBuilt(_ database: Database) throws -> Bool {
+        try DatabaseMigrator().appliedIdentifiers(database).contains(searchIndex)
     }
 
     private static func createTables(_ database: Database) throws {

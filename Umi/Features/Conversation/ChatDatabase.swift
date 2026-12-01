@@ -16,6 +16,14 @@ nonisolated struct ChatDatabase: Sendable {
         // What the old chat file held when this opening took it in; nil when an earlier opening did.
         let oldChat: OldChatFile.Reading?
         let keptPictures: Set<String>
+        // Nil when an earlier opening built it.
+        let searchIndexBuild: SearchIndexBuild?
+    }
+
+    struct SearchIndexBuild: Sendable {
+        let entries: Int
+        // The whole migration step of this opening, which on a kept store is only the index's.
+        let time: Duration
     }
 
     private let queue: DatabaseQueue
@@ -25,27 +33,34 @@ nonisolated struct ChatDatabase: Sendable {
         do {
             let queue = try DatabaseQueue(path: file.path, configuration: configuration)
             let reading = try queue.read(ChatSchema.isOldChatTakenIn) ? nil : oldChat.read()
+            let buildsSearchIndex = try !queue.read(ChatSchema.isSearchIndexBuilt)
+            let migrationStart = ContinuousClock.now
             try ChatSchema.migrator(oldChat: reading ?? .noFile).migrate(queue)
-            let (chats, current, pictures) = try queue.read { database in
+            let migrationTime = migrationStart.duration(to: .now)
+            let (chats, current, pictures, entries) = try queue.read { database in
                 (
                     try ChatRows.summaries(in: database), try currentChat(in: database),
-                    try ChatRows.keptPicturePaths(in: database)
+                    try ChatRows.keptPicturePaths(in: database),
+                    buildsSearchIndex ? try ChatSearchIndex.entryCount(in: database) : 0
                 )
             }
             return Opened(
                 database: ChatDatabase(queue: queue), chats: chats, current: current, oldChat: reading,
-                keptPictures: pictures
+                keptPictures: pictures,
+                searchIndexBuild: buildsSearchIndex ? SearchIndexBuild(entries: entries, time: migrationTime) : nil
             )
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }
     }
 
-    // A deleted chat's words, file names and addresses would otherwise stay readable in the file's freed pages.
+    // A deleted chat's words, file names and addresses would otherwise stay readable in the file's freed pages. The
+    // search index's migration needs its text function on the connection.
     private static var configuration: Configuration {
         var configuration = Configuration()
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA secure_delete = ON")
+            database.add(function: ChatSearchIndex.searchableFunction)
         }
         return configuration
     }
@@ -57,6 +72,7 @@ nonisolated struct ChatDatabase: Sendable {
                 try ChatRows.replace(messages, ofChat: chat, in: database)
                 guard !messages.isEmpty else { return }
                 try ChatRows.setName(name, ofChat: chat, in: database)
+                try ChatSearchIndex.update(chat: chat, in: database)
             }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
@@ -65,7 +81,10 @@ nonisolated struct ChatDatabase: Sendable {
 
     func setName(_ name: String?, chat: UUID) async throws {
         do {
-            try await queue.write { database in try ChatRows.setName(name, ofChat: chat, in: database) }
+            try await queue.write { database in
+                try ChatRows.setName(name, ofChat: chat, in: database)
+                try ChatSearchIndex.update(chat: chat, in: database)
+            }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }
@@ -74,6 +93,19 @@ nonisolated struct ChatDatabase: Sendable {
     func messages(ofChat chat: UUID) async throws -> [ChatMessage] {
         do {
             return try await queue.read { database in try ChatRows.messages(ofChat: chat, in: database) }
+        } catch let error as DatabaseError {
+            throw ChatStoreError(error)
+        }
+    }
+
+    // Read apart from the line of saves, though it waits for a write already running.
+    func search(_ query: ChatSearchQuery) async throws -> ChatSearchResults {
+        do {
+            return try await queue.read { database in
+                let start = ContinuousClock.now
+                let (found, shown) = try ChatSearchRows.search(query, in: database)
+                return ChatSearchResults(foundCount: found, shown: shown, storeTime: start.duration(to: .now))
+            }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }
@@ -91,6 +123,7 @@ nonisolated struct ChatDatabase: Sendable {
     func deleteAllChats(makingCurrent chat: UUID) async throws {
         do {
             try await queue.write { database in
+                try ChatSearchIndex.empty(in: database)
                 try ChatRows.deleteAllChats(in: database)
                 try ChatRows.setCurrentChat(chat, in: database)
             }

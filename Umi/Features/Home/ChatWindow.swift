@@ -3,6 +3,7 @@ import AppKit
 final class ChatWindow: NSWindow {
     var pastesFiles: () -> Bool = { false }
     var startsNewChat: () -> Void = {}
+    var findsInChats: () -> Void = {}
 
     // Umi has no main menu, so the window takes the standard window keys itself.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -11,6 +12,9 @@ final class ChatWindow: NSWindow {
             return true
         case "n":
             startsNewChat()
+            return true
+        case "f":
+            findsInChats()
             return true
         case "w":
             performClose(nil)

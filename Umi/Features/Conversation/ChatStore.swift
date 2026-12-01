@@ -38,6 +38,7 @@ nonisolated struct ChatStore: Sendable {
         let place: Place
         let oldChat: OldChat
         let leftPictures: LeftPictures
+        let searchIndexBuild: ChatDatabase.SearchIndexBuild?
     }
 
     static let fileName = "chats.sqlite"
@@ -138,7 +139,7 @@ nonisolated struct ChatStore: Sendable {
     private func notOpened(failure: any Error) -> Opening {
         Opening(
             database: nil, chats: [], current: nil, place: .notOpened(failure), oldChat: .notRead,
-            leftPictures: .notLookedAt
+            leftPictures: .notLookedAt, searchIndexBuild: nil
         )
     }
 
@@ -149,7 +150,8 @@ nonisolated struct ChatStore: Sendable {
             current: opened.current,
             place: place,
             oldChat: finishTakingIn(opened.oldChat),
-            leftPictures: place.isFile ? removeLeftPictures(keeping: opened.keptPictures) : .notLookedAt
+            leftPictures: place.isFile ? removeLeftPictures(keeping: opened.keptPictures) : .notLookedAt,
+            searchIndexBuild: opened.searchIndexBuild
         )
     }
 

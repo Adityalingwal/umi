@@ -62,7 +62,9 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
     }
 
     // A window kept ordered out is left behind on one Space once a full-screen Space closes, so each open makes one.
+    // The search lives with its window: a window opened again starts with an empty box.
     private func makeWindow() -> ChatWindow {
+        let search = ChatSearch(conversation: conversation)
         let window = ChatWindow(
             contentRect: CGRect(origin: .zero, size: Self.firstSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -75,9 +77,12 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        window.contentView = hostingView()
-        window.pastesFiles = { [notch, conversation] in notch.pasteFiles(into: conversation, in: .window) }
+        window.contentView = hostingView(search: search)
+        window.pastesFiles = { [notch, conversation] in
+            !search.isFieldFocused && notch.pasteFiles(into: conversation, in: .window)
+        }
         window.startsNewChat = { [notch, conversation] in notch.startNewChat(in: conversation, from: .window) }
+        window.findsInChats = { search.wantField() }
         window.delegate = self
         window.center()
         window.setFrameUsingName(Self.frameName)
@@ -87,13 +92,14 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
         return window
     }
 
-    private func hostingView() -> NSView {
+    private func hostingView(search: ChatSearch) -> NSView {
         let hostingView = NSHostingView(
             rootView: ChatWindowView()
                 .environment(notch)
                 .environment(conversation)
                 .environment(jobs)
                 .environment(settings)
+                .environment(search)
         )
         hostingView.sizingOptions = [.minSize]
         return hostingView

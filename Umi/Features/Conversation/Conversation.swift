@@ -320,6 +320,10 @@ extension Conversation {
         ChatNaming(shelf: shelf, log: ChatStoreLog(logger: logger))
     }
 
+    var searching: ChatSearching {
+        ChatSearching(shelf: shelf)
+    }
+
     // Only the note the chat itself started from.
     func note(ofChat chatID: UUID) -> String? {
         shelf.messages(of: chatID)?.first?.note?.text
