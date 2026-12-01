@@ -54,7 +54,7 @@ private struct WindowChat: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ChatView(jumpsToNewest: true, shownMessage: shownMessage)
+            ChatView(jumpsToNewest: true, place: .window, shownMessage: shownMessage)
             VStack(alignment: .leading, spacing: 0) {
                 WaitingFilesRow()
                 HStack(spacing: 8) {

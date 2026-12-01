@@ -2,10 +2,18 @@ import SwiftUI
 
 struct GeneralPage: View {
     @Environment(UmiSettings.self) private var settings
+    @Environment(Conversation.self) private var conversation
 
     var body: some View {
+        @Bindable var nextSteps = conversation.nextStepSwitch
         SettingsPageLayout(page: .general) {
             SettingsGroup {
+                SettingsRow(title: "Suggest next steps", detail: "Follow-up questions under the answer.") {
+                    Toggle("Suggest next steps", isOn: $nextSteps.isOn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .onChange(of: nextSteps.isOn) { settings.nextStepsSwitched(isOn: nextSteps.isOn) }
+                }
                 DeleteAllChatsRow()
                 SettingsRow(title: "Version", detail: nil) {
                     Text(settings.version)

@@ -22,6 +22,8 @@ struct AnswerReader {
     private var undecidedText = ""
     private var rawText = ""
     private var nameTags = ChatNameTagReader()
+    private var nextStepTags = NextStepTagReader()
+    private var wasCut = false
     private var newChatTags = NewChatTagReader()
     // Not when the brain cut the answer at its length limit, nor beside a job tag.
     private var mayStartNewChat = true
@@ -59,6 +61,12 @@ struct AnswerReader {
         nameTags.name
     }
 
+    // The follow-up questions the answer wrote, none when the brain cut the answer; shown only once the answer ended as
+    // it should, and never spoken or saved.
+    var nextSteps: [String] {
+        wasCut ? [] : nextStepTags.steps
+    }
+
     // The new chat the answer asked for, acted on only once the answer has ended as it should.
     var newChatRequest: NewChatRequest? {
         mayStartNewChat ? newChatTags.request : nil
@@ -67,7 +75,8 @@ struct AnswerReader {
     // Whole chat-name tags beside the document-needed tag still let the answer ask for the document; a name tag
     // never closed does not.
     var asksForDocument: Bool {
-        mayAskForDocument && ChatNameTagReader.removingTags(from: rawText).map(DocumentTagReader.isWholeAnswer) == true
+        mayAskForDocument && ChatNameTagReader.removingTags(from: rawText)
+            .flatMap(NextStepTagReader.removingTags).map(DocumentTagReader.isWholeAnswer) == true
     }
 
     init(
@@ -101,24 +110,22 @@ struct AnswerReader {
                         logger.notice("The brain's first text arrived")
                     }
                     rawText += piece
-                    try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.add(piece))))))
+                    try add(through(nameTags.add(piece)))
                 }
             } catch is BrainAnswerCut {
                 mayStartNewChat = false
+                wasCut = true
                 logger.notice("The brain cut the answer at its length limit, so it starts no new chat")
             }
             try Task.checkCancellation()
-            try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nameTags.finish())))))
-            try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.finish()))))
-            try add(documentTags.add(jobTags.add(sourceTags.finish())))
-            try add(documentTags.add(jobTags.finish()))
-            try add(documentTags.finish())
+            try finishTagReaders()
             logSources()
             let nameTagCount = nameTags.tagCount
             if nameTagCount > 0 {
                 logger.notice("Chat-name tags taken out of the answer: \(nameTagCount, privacy: .public)")
             }
             logNewChatTags()
+            logNextSteps()
             if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
                 logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
@@ -131,6 +138,21 @@ struct AnswerReader {
             board.fail()
             throw error
         }
+    }
+
+    // Each reader takes its tags out of what the one before it let through.
+    private mutating func through(_ afterName: String) -> String {
+        documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nextStepTags.add(afterName)))))
+    }
+
+    // Each reader's last held text goes on through the readers after it.
+    private mutating func finishTagReaders() throws {
+        try add(through(nameTags.finish()))
+        try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nextStepTags.finish())))))
+        try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.finish()))))
+        try add(documentTags.add(jobTags.add(sourceTags.finish())))
+        try add(documentTags.add(jobTags.finish()))
+        try add(documentTags.finish())
     }
 
     private mutating func add(_ piece: String) throws {
@@ -255,6 +277,16 @@ struct AnswerReader {
 
 // In its own extension, so the struct's body stays within SwiftLint's length limit.
 extension AnswerReader {
+    private func logNextSteps() {
+        let count = nextStepTags.tagCount
+        if count > 0 {
+            logger.notice("Next-step tags taken out of the answer: \(count, privacy: .public)")
+        }
+        if nextStepTags.hasUnfinishedTag {
+            logger.notice("A next-step tag was never closed; it was taken out and gives no question")
+        }
+    }
+
     private func logNewChatTags() {
         let count = newChatTags.tagCount
         if count > 0 {

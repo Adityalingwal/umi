@@ -5,8 +5,9 @@ import OSLog
 @Observable
 final class Conversation {
     private(set) var currentChatID = UUID()
-    // These three are not private: archiving and deleting a chat (ChatKeeping.swift) use them too.
+    // These are not private: archiving and deleting a chat (ChatKeeping.swift) and the next steps use them too.
     var drafts: ChatDrafts
+    let nextStepSwitch = NextStepSwitch(defaults: .standard)
     @ObservationIgnored let shelf: ChatShelf
     @ObservationIgnored var chatsWithUnwrittenAnswers: Set<UUID> = []
     @ObservationIgnored let chatOpenings: AsyncStream<Void>
@@ -16,10 +17,8 @@ final class Conversation {
     @ObservationIgnored private var gap: ChatGap
     // Each opening, "New chat" and Clear chat counts, so an opening that waits for its read never beats a later one.
     @ObservationIgnored private var navigations = 0
-    @ObservationIgnored private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "Umi",
-        category: "Conversation"
-    )
+    @ObservationIgnored let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Conversation")
 
     init(store: ChatStore, newChatAfter gapLength: TimeInterval = ChatGap.usualLength) {
         shelf = ChatShelf(store: store, logger: logger)
@@ -184,6 +183,7 @@ final class Conversation {
             id: UUID(), author: .user, text: text, time: .now, way: way, isFailureLine: false, files: files
         )
         let place = QuestionPlace(chatID: chatID ?? currentChatID, messageID: question.id)
+        drafts.nextSteps.remove(fromChat: place.chatID)
         shelf.add(question, to: place.chatID)
         gap.noteActivity(in: place.chatID)
         save(place.chatID)
