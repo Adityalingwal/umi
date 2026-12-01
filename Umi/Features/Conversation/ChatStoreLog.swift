@@ -101,16 +101,8 @@ struct ChatStoreLog {
         #endif
     }
 
-    // Counts only: what the chat's rows held, what is left of them, and whether it had a folder.
-    func deleted(_ chatID: UUID, _ deletion: ChatDeletion, hadFolder: Bool) {
-        let (messages, entries) = deletion.held
-        logger.notice(
-            "A chat was deleted: \(messages, privacy: .public) messages, \(entries, privacy: .public) search entries"
-        )
-        let (leftMessages, leftEntries) = deletion.left
-        logger.notice(
-            "Left of it: \(leftMessages, privacy: .public) messages, \(leftEntries, privacy: .public) search entries"
-        )
+    func deleted(_ chatID: UUID, hadFolder: Bool) {
+        logger.notice("A chat was deleted")
         logger.notice("Its folder of kept pictures was removed: \(hadFolder, privacy: .public) (false: it had none)")
         #if DEBUG
         logger.notice("The deleted chat: \(chatID, privacy: .public)")

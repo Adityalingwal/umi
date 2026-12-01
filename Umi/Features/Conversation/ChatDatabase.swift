@@ -99,9 +99,9 @@ nonisolated struct ChatDatabase: Sendable {
         }
     }
 
-    func delete(chat: UUID) async throws -> ChatDeletion {
+    func delete(chat: UUID) async throws {
         do {
-            return try await queue.write { database in try ChatRows.deleteChat(chat, in: database) }
+            try await queue.write { database in try ChatRows.deleteChat(chat, in: database) }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }

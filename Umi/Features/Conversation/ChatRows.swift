@@ -39,16 +39,9 @@ nonisolated enum ChatRows {
     }
 
     // Its messages and everything attached to them go with its row (the foreign keys), and its search entries (a
-    // trigger). What it held and what is left of it are counted for the log.
-    static func deleteChat(_ chatID: UUID, in database: Database) throws -> ChatDeletion {
-        let chat = chatID.uuidString
-        let countMessages = { try Int.fetchOne(database, sql: "SELECT count(*) FROM message WHERE chatID = ?",
-                                               arguments: [chat]) ?? 0 }
-        let key = try ChatSearchIndex.searchKey(ofKeptChat: chatID, in: database)
-        let countEntries = { try key.map { try ChatSearchIndex.entryCount(ofChat: $0, in: database) } ?? 0 }
-        let held = (messages: try countMessages(), searchEntries: try countEntries())
-        try database.execute(sql: "DELETE FROM chat WHERE id = ?", arguments: [chat])
-        return ChatDeletion(held: held, left: (try countMessages(), try countEntries()))
+    // trigger).
+    static func deleteChat(_ chatID: UUID, in database: Database) throws {
+        try database.execute(sql: "DELETE FROM chat WHERE id = ?", arguments: [chatID.uuidString])
     }
 
     // Every kept chat with what the left column shows of it, newest activity first.

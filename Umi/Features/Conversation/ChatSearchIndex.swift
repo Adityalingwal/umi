@@ -76,17 +76,6 @@ nonisolated enum ChatSearchIndex {
         try Int.fetchOne(database, sql: "SELECT count(*) FROM chatSearch") ?? 0
     }
 
-    // Read before a chat's row goes, so its entries can still be counted after.
-    static func searchKey(ofKeptChat chatID: UUID, in database: Database) throws -> Int64? {
-        try Int64.fetchOne(database, sql: "SELECT searchKey FROM chat WHERE id = ?", arguments: [chatID.uuidString])
-    }
-
-    static func entryCount(ofChat searchKey: Int64, in database: Database) throws -> Int {
-        let first = nameEntry(ofChat: searchKey)
-        let sql = "SELECT count(*) FROM chatSearch WHERE rowid BETWEEN ? AND ?"
-        return try Int.fetchOne(database, sql: sql, arguments: [first, first + lowBits]) ?? 0
-    }
-
     // Only the entries whose text changed are written: a save writes the chat's every message again, and a deleted
     // entry costs more than a kept one. A chat with no row is not kept, and its entries went with its row.
     static func update(chat chatID: UUID, in database: Database) throws {

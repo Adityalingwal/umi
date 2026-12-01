@@ -342,9 +342,9 @@ extension ChatShelf {
         guard let database else { return }
         afterEarlierSaves { [store, logger] in
             do {
-                let deletion = try await database.delete(chat: chatID)
+                try await database.delete(chat: chatID)
                 let hadFolder = try await store.removeFolder(ofChat: chatID)
-                ChatStoreLog(logger: logger).deleted(chatID, deletion, hadFolder: hadFolder)
+                ChatStoreLog(logger: logger).deleted(chatID, hadFolder: hadFolder)
             } catch {
                 logger.error("The chat could not be deleted: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
