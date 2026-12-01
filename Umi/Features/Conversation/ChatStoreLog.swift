@@ -9,6 +9,8 @@ struct ChatStoreLog {
         place(opening.place)
         oldChat(opening.oldChat)
         logger.notice("Kept chats in the store: \(opening.chats.count, privacy: .public)")
+        let named = opening.chats.count { $0.givenName != nil }
+        logger.notice("Kept chats with a name: \(named, privacy: .public)")
         guard let chat = opening.current else {
             logger.notice("No kept chat was current at quit, so an empty chat is current")
             return
@@ -31,6 +33,25 @@ struct ChatStoreLog {
         for (index, message) in messages.enumerated() {
             logger.notice("Saved message \(index + 1, privacy: .public): \(message.id, privacy: .public)")
         }
+        #endif
+    }
+
+    // Never the name itself.
+    func named(_ chatID: UUID, isUsed: Bool) {
+        guard isUsed else {
+            logger.notice("The brain's name for the chat was not used: the chat has a name already, or is gone")
+            return
+        }
+        logger.notice("The brain named the chat")
+        #if DEBUG
+        logger.notice("The brain named chat \(chatID, privacy: .public)")
+        #endif
+    }
+
+    func renamed(_ chatID: UUID) {
+        logger.notice("The user renamed a chat")
+        #if DEBUG
+        logger.notice("The user renamed chat \(chatID, privacy: .public)")
         #endif
     }
 

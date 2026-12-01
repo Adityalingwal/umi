@@ -14,6 +14,7 @@ nonisolated enum ChatSchema {
             try ChatRows.replace(messages, ofChat: UUID(), in: database)
         }
         migrator.registerMigration("currentChat", migrate: createCurrentChat)
+        migrator.registerMigration("chatNames", migrate: addChatNames)
         return migrator
     }
 
@@ -56,6 +57,13 @@ nonisolated enum ChatSchema {
             table.column("chatID", .text).notNull()
         }
         try database.execute(sql: "INSERT INTO currentChat (chatID) SELECT id FROM chat ORDER BY created DESC LIMIT 1")
+    }
+
+    // The name the brain or the user gave a chat; a chat with none is listed by the first words of its first question.
+    private static func addChatNames(_ database: Database) throws {
+        try database.alter(table: "chat") { table in
+            table.add(column: "name", .text)
+        }
     }
 
     private static func createAttachmentTable(

@@ -43,9 +43,14 @@ nonisolated struct ChatDatabase: Sendable {
         return configuration
     }
 
-    func write(_ messages: [ChatMessage], chat: UUID) async throws {
+    // The chat's name goes in the same transaction; a chat with no message is not kept, and has no row to name.
+    func write(_ messages: [ChatMessage], name: String?, chat: UUID) async throws {
         do {
-            try await queue.write { database in try ChatRows.replace(messages, ofChat: chat, in: database) }
+            try await queue.write { database in
+                try ChatRows.replace(messages, ofChat: chat, in: database)
+                guard !messages.isEmpty else { return }
+                try ChatRows.setName(name, ofChat: chat, in: database)
+            }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }
