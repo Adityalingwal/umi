@@ -65,11 +65,6 @@ final class Turn {
         parts.speaking != nil || board.isDrawing
     }
 
-    // Clear chat also forgets the files of a question still being answered.
-    func forgetFiles() {
-        files.forget()
-    }
-
     func escape() {
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
@@ -84,6 +79,7 @@ final class Turn {
             return
         }
         let (placed, taken) = conversation.addTypedQuestion(text, inChat: chatID, takingFiles: screen.isAllowed)
+        parts.questionChat = placed.chatID
         let question = AskedQuestion(place: placed, way: .typed, mark: nil, files: taken, frontDocument: nil)
         logger.notice("A typed question came: \(text.count, privacy: .public) characters")
         let speaking = speaker.typedAnswer(readsAloud: readsAloud)
@@ -160,6 +156,7 @@ final class Turn {
             case .words(let text):
                 logger.notice("Heard \(text.count, privacy: .public) characters")
                 let (place, waiting) = conversation.addSpokenQuestion(text)
+                parts.questionChat = place.chatID
                 let question = AskedQuestion(
                     place: place, way: .spoken, mark: looked.mark, files: waiting, frontDocument: looked.frontDocument
                 )
@@ -269,6 +266,25 @@ final class Turn {
         parts.stop()
         board.stop()
         cursorStage.hide()
+    }
+}
+
+// In its own extension, so the class's body stays within SwiftLint's length limit.
+extension Turn {
+    // Clear chat also forgets the files of a question still being answered.
+    func forgetFiles() {
+        files.forget()
+    }
+
+    // Deleting a chat stops its answer exactly as Esc does; an answer in another chat goes on.
+    func stopAnswer(inChat chatID: UUID) {
+        guard parts.questionChat == chatID else { return }
+        logger.notice("The chat being answered is deleted, so its answer stops")
+        escape()
+    }
+
+    func forgetFiles(ofChat chatID: UUID) {
+        files.forget(chat: chatID)
     }
 }
 

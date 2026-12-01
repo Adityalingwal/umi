@@ -1,3 +1,5 @@
+import Foundation
+
 final class TurnParts {
     var hearing: HoldHearing?
     var picture: Task<ScreenPicture, any Error>?
@@ -6,6 +8,8 @@ final class TurnParts {
     var speaking: SpokenAnswer?
     var pointing: Pointing?
     var trail: TrailDrawing?
+    // The chat of the question being answered, once its words are in; it goes with the answer's voice.
+    var questionChat: UUID?
 
     func release(_ hearing: HoldHearing) {
         if self.hearing === hearing {
@@ -29,6 +33,7 @@ final class TurnParts {
         voice.stop()
         if speaking === voice {
             speaking = nil
+            questionChat = nil
         }
     }
 
@@ -47,5 +52,6 @@ final class TurnParts {
         pointing = nil
         trail?.stop()
         trail = nil
+        questionChat = nil
     }
 }
