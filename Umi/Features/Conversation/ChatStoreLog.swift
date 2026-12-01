@@ -71,6 +71,8 @@ struct ChatStoreLog {
         switch left {
         case .notLookedAt:
             logger.notice("Pictures no kept message points to were not looked for: the store did not open as it was")
+        case .setAsideStoreBeside:
+            logger.notice("Pictures no kept message points to were not looked for: a set-aside store is beside it")
         case .removed(let count):
             logger.notice("Pictures no kept message points to were removed: \(count, privacy: .public)")
         case .notRemoved(let error):

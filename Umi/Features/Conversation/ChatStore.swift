@@ -25,6 +25,8 @@ nonisolated struct ChatStore: Sendable {
     enum LeftPictures: Sendable {
         // After a store was set aside, or when it did not open, no row can be trusted to tell which pictures are kept.
         case notLookedAt
+        // A set-aside database beside the store may still point to pictures.
+        case setAsideStoreBeside
         case removed(Int)
         case notRemoved(any Error)
     }
@@ -142,21 +144,26 @@ nonisolated struct ChatStore: Sendable {
     }
 
     // A picture is written when a question takes it; if Umi stopped before that question was kept, no row points to
-    // it. Such pictures, and the chat folders they leave empty, go at the next plain opening.
+    // it. Such pictures, and the chat folders they leave empty, go at the next plain opening. Only the picture files
+    // Umi writes are looked at, never a folder or anything else; and not while a set-aside database is beside the
+    // store, since its rows may still point to pictures.
     private func removeLeftPictures(keeping kept: Set<String>) -> LeftPictures {
         let fileManager = FileManager.default
         let chats = folder.appending(path: Self.chatFoldersName)
+        guard !fileManager.fileExists(atPath: folder.appending(path: Self.setAsideName).path) else {
+            return .setAsideStoreBeside
+        }
         guard fileManager.fileExists(atPath: chats.path) else { return .removed(0) }
         do {
             var removed = 0
-            for chat in try fileManager.contentsOfDirectory(atPath: chats.path) {
-                let chatFolder = chats.appending(path: chat)
-                for name in try fileManager.contentsOfDirectory(atPath: chatFolder.path)
-                where !kept.contains("\(Self.chatFoldersName)/\(chat)/\(name)") {
-                    try fileManager.removeItem(at: chatFolder.appending(path: name))
+            for chatFolder in try entries(of: chats) where try isFolder(chatFolder) {
+                let chat = chatFolder.lastPathComponent
+                for picture in try entries(of: chatFolder) where try isWrittenPicture(picture)
+                    && !kept.contains("\(Self.chatFoldersName)/\(chat)/\(picture.lastPathComponent)") {
+                    try fileManager.removeItem(at: picture)
                     removed += 1
                 }
-                if try fileManager.contentsOfDirectory(atPath: chatFolder.path).isEmpty {
+                if try entries(of: chatFolder).isEmpty {
                     try fileManager.removeItem(at: chatFolder)
                 }
             }
@@ -164,6 +171,21 @@ nonisolated struct ChatStore: Sendable {
         } catch {
             return .notRemoved(error)
         }
+    }
+
+    private func entries(of folder: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey]
+        )
+    }
+
+    private func isFolder(_ entry: URL) throws -> Bool {
+        try entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+    }
+
+    private func isWrittenPicture(_ entry: URL) throws -> Bool {
+        try entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+            && ["png", "tiff"].contains(entry.pathExtension)
     }
 
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.
