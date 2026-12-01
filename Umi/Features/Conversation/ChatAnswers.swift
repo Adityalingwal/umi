@@ -55,12 +55,6 @@ struct ChatAnswers {
         }
     }
 
-    // An answer the user sees, not a failure line; it is kept when the question ends.
-    func hasAnswer(to question: QuestionPlace) -> Bool {
-        guard let index = index(of: question), let messages = shelf.messages(of: question.chatID) else { return false }
-        return index + 1 < messages.endIndex && messages[index + 1].isAnswer
-    }
-
     // A question with no answer text is taken out of its chat; one with an answer or a failure line stays. The
     // pictures a question with no answer kept go: they wait again, in memory only.
     func end(_ question: QuestionPlace) -> Ending {

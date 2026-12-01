@@ -199,10 +199,6 @@ final class Conversation {
         logger.notice("A failure line shows under the typed question, for this run only")
     }
 
-    func hasAnswer(to question: QuestionPlace) -> Bool {
-        answers.hasAnswer(to: question)
-    }
-
     // True when the question got an answer and is kept; otherwise its files wait again for the next question.
     @discardableResult
     func endAnswer(to question: QuestionPlace) -> Bool {
