@@ -47,7 +47,7 @@ final class ChatShelf {
         ChatStoreLog(logger: logger).opened(opening)
         unopened = Dictionary(opening.chats.map { ($0.id, $0) }) { first, _ in first }
         names = ChatNames(opening.chats)
-        marks = ChatMarkBook(opening.chats)
+        marks = ChatMarkBook(opening.chats, shownChat: marks.shownChat)
         guard let current = opening.current else { return nil }
         unopened[current.id] = nil
         opened[current.id] = current.messages

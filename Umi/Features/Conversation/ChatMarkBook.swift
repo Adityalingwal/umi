@@ -12,9 +12,10 @@ nonisolated struct ChatMarkBook {
 
     private var marks: [UUID: ChatMarks]
     // Nil while the window is closed or shows a job's page or Settings.
-    private var shownChat: UUID?
+    private(set) var shownChat: UUID?
 
-    init(_ chats: [ChatSummary] = []) {
+    init(_ chats: [ChatSummary] = [], shownChat: UUID? = nil) {
+        self.shownChat = shownChat
         marks = Dictionary(chats.map { ($0.id, $0.marks) }) { first, _ in first }
     }
 
