@@ -42,11 +42,12 @@ struct ChatGap {
         activeAt[chatID] = .now
     }
 
-    // A chat not asked anything yet (empty, or holding only the note it started from) takes the question whatever its
-    // age. The chat's saved questions count too, so the chat current at launch is judged by its newest question.
+    // An empty chat, or one holding only the note it started from, takes the question whatever its age. The chat's
+    // saved questions count too, so the chat current at launch is judged by its newest question.
     func startsNewChat(from chatID: UUID, messages: [ChatMessage], at time: Date) -> Bool {
         let asked = messages.filter { $0.author == .user }.map(\.time).max()
-        guard asked != nil, let lastActive = [activeAt[chatID], asked].compactMap(\.self).max() else {
+        guard messages.contains(where: { $0.note == nil }),
+              let lastActive = [activeAt[chatID], asked].compactMap(\.self).max() else {
             return false
         }
         let idle = time.timeIntervalSince(lastActive)
