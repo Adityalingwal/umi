@@ -26,9 +26,13 @@ final class UmiSettings {
         logger.notice("Settings shows the \(page.title, privacy: .public) page")
     }
 
-    func clearChat() {
-        logger.notice("Clear chat was confirmed in Settings")
+    func deleteAllChats() {
+        logger.notice("Delete all chats was confirmed in Settings")
         chatClearContinuation.yield()
+    }
+
+    func deleteAllChatsCancelled() {
+        logger.notice("Delete all chats was cancelled in Settings")
     }
 
     func quit() {
