@@ -117,6 +117,10 @@ struct QuestionContextTests {
         let (asked, waiting) = conversation.addQuestionWithWaitingFiles("Which pier?", way: .typed, takingFiles: true)
         files.use(await files.read(waiting), for: asked)
         answer(asked, with: "Pier four, at nine.", in: conversation)
+        conversation.startNewChat()
+        let inB = conversation.addQuestion("What is a good tea?", way: .typed)
+        answer(inB, with: "Mint tea.", in: conversation)
+        #expect(await conversation.open(chatA))
         let request = conversation.addQuestion("Take this to a new chat with the notes.", way: .typed)
         answer(request, with: "Started a new chat.", in: conversation)
         let note = NewChatRequest(note: "Choosing a pier.", fileNames: ["Harbor notes.txt"])
@@ -125,25 +129,22 @@ struct QuestionContextTests {
         let inN = conversation.addQuestion("When does it open?", way: .typed)
         let contextN = await gathered(for: inN, in: conversation, jobs: [])
 
-        #expect(inN.chatID != chatA)
+        #expect(![chatA, inB.chatID].contains(inN.chatID))
         #expect(contextN.note == "Choosing a pier.")
         #expect(contextN.files.map(\.file.name) == ["Harbor notes.txt"])
         #expect(contextN.earlierExchanges.isEmpty)
         #expect(contextN.previousChatExchanges.isEmpty)
 
         let againInA = conversation.addQuestion("And the second pier?", way: .typed, inChat: chatA)
+        let againInB = conversation.addQuestion("And a green one?", way: .typed, inChat: inB.chatID)
+        let contextB = await gathered(for: againInB, in: conversation, jobs: [])
 
         #expect(await gathered(for: againInA, in: conversation, jobs: []).note == nil)
-
-        conversation.startNewChat()
-        let inB = conversation.addQuestion("What were we choosing?", way: .typed)
-        let contextB = await gathered(for: inB, in: conversation, jobs: [])
-
         #expect(contextB.note == nil)
         #expect(contextB.files.isEmpty)
 
-        answer(inB, with: "Nothing yet.", in: conversation)
-        let empty = conversation.addQuestion("Start an empty new chat.", way: .typed)
+        answer(againInB, with: "Sencha.", in: conversation)
+        let empty = conversation.addQuestion("Start an empty new chat.", way: .typed, inChat: inB.chatID)
         answer(empty, with: "New chat.", in: conversation)
 
         #expect(conversation.startChat(askedIn: empty, NewChatRequest(note: nil, fileNames: ["Harbor notes.txt"])))
