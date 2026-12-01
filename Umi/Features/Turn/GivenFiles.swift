@@ -38,15 +38,20 @@ final class GivenFiles {
         let given: [Given]
         let cannotRead: [CannotRead]
         fileprivate let kinds: String
-        // The places of the files that could not be read, so their line is not said again in this run.
-        fileprivate let unreadPlaces: [URL]
+        // Each file's place and whether it was read, so its line is said once in its chat until it reads again.
+        fileprivate let outcomes: [(place: URL, isRead: Bool)]
     }
 
     private let reader = GivenFileReader()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var unanswered: [ChatMessage.ID: [Given]] = [:]
-    // The files whose line Umi already said in this run; a file is said again only once it was read in between.
-    private var said: Set<URL> = []
+    // A file whose line Umi already said in a chat in this run; said again there only once it was read in between.
+    private struct Said: Hashable {
+        let chatID: UUID
+        let place: URL
+    }
+
+    private var said: Set<Said> = []
 
     // Reads only; nothing changes until the question is sent.
     func read(_ waiting: [WaitingFile]) async -> Reading? {
@@ -63,8 +68,8 @@ final class GivenFiles {
     }
 
     // The files of a later question, read again; a file that was moved or deleted is not found. Only a file whose line
-    // was not said yet in this run is in `cannotRead`, whatever the reason it cannot be read now.
-    func readAgain(_ sources: [SentFile.Source]) async -> Reading? {
+    // was not said yet in this chat in this run is in `cannotRead`, whatever the reason it cannot be read now.
+    func readAgain(_ sources: [SentFile.Source], inChat chatID: UUID) async -> Reading? {
         guard !sources.isEmpty else { return nil }
         var readings: [(reading: GivenFileReading, place: URL?)] = []
         var origins: [URL] = []
@@ -82,20 +87,24 @@ final class GivenFiles {
         logger.notice("The chat's files were read again from where they are: \(reading.kinds, privacy: .public)")
         let unsaid = zip(readings, origins).compactMap { read, origin -> CannotRead? in
             guard case let .cannotRead(name, _, problem) = read.reading else {
-                said.remove(origin)
+                said.remove(Said(chatID: chatID, place: origin))
                 return nil
             }
-            return said.insert(origin).inserted ? CannotRead(name: name, problem: problem) : nil
+            let isNew = said.insert(Said(chatID: chatID, place: origin)).inserted
+            return isNew ? CannotRead(name: name, problem: problem) : nil
         }
         logger.notice("Files read again that Umi says it cannot read: \(unsaid.count, privacy: .public)")
-        return Reading(given: reading.given, cannotRead: unsaid, kinds: reading.kinds, unreadPlaces: [])
+        return Reading(given: reading.given, cannotRead: unsaid, kinds: reading.kinds, outcomes: [])
     }
 
     // New files are this question's own, also when none of them can be read; the log names only their kinds.
     func use(_ reading: Reading?, for question: QuestionPlace) {
         guard let reading else { return }
         unanswered[question.messageID] = reading.given
-        said.formUnion(reading.unreadPlaces)
+        for outcome in reading.outcomes {
+            let key = Said(chatID: question.chatID, place: outcome.place)
+            if outcome.isRead { said.remove(key) } else { said.insert(key) }
+        }
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
@@ -134,9 +143,10 @@ final class GivenFiles {
                 return CannotRead(name: name, problem: problem)
             },
             kinds: describe(readings.map(\.reading)),
-            unreadPlaces: readings.compactMap { reading, place in
-                guard case .cannotRead = reading else { return nil }
-                return place
+            outcomes: readings.compactMap { reading, place in
+                guard let place else { return nil }
+                if case .read = reading { return (place, true) }
+                return (place, false)
             }
         )
     }

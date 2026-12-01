@@ -20,7 +20,7 @@ struct QuestionContext {
         var notRead: [GivenFiles.CannotRead] = []
         if given == nil {
             await conversation.saved()
-            let again = await files.readAgain(conversation.followUpFiles(for: question))
+            let again = await files.readAgain(conversation.followUpFiles(for: question), inChat: question.chatID)
             given = again?.given
             notRead = again?.cannotRead ?? []
         }
