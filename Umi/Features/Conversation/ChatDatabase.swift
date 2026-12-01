@@ -40,7 +40,8 @@ nonisolated struct ChatDatabase: Sendable {
             let (chats, current, pictures, entries) = try queue.read { database in
                 (
                     try ChatRows.summaries(in: database), try currentChat(in: database),
-                    try ChatRows.keptPicturePaths(in: database), try ChatSearchIndex.entryCount(in: database)
+                    try ChatRows.keptPicturePaths(in: database),
+                    buildsSearchIndex ? try ChatSearchIndex.entryCount(in: database) : 0
                 )
             }
             return Opened(
