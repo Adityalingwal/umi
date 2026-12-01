@@ -320,9 +320,8 @@ extension Conversation {
         ChatNaming(shelf: shelf, log: ChatStoreLog(logger: logger))
     }
 
-    // Nil when the chats store did not open.
-    func searchChats(_ query: ChatSearchQuery) async throws -> ChatSearchResults? {
-        try await shelf.search(query)
+    var searching: ChatSearching {
+        ChatSearching(shelf: shelf)
     }
 
     // Only the note the chat itself started from.

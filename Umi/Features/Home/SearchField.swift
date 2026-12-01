@@ -3,6 +3,7 @@ import SwiftUI
 // The search box at the top of the left column. Esc empties it, and so does its "x"; Command+F gives it the focus.
 struct SearchField: View {
     @Environment(ChatSearch.self) private var search
+    @Environment(Conversation.self) private var conversation
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -38,6 +39,10 @@ struct SearchField: View {
         // Here, so a keystroke redraws only the box before it searches, never the whole column.
         .task(id: search.text) {
             await search.findResults()
+        }
+        // Clear chat empties the box, so no deleted chat's name or line stays, and a search still running is dropped.
+        .onChange(of: conversation.searching.clearCount) {
+            search.clear()
         }
         .onChange(of: search.isFieldWanted, initial: true) {
             guard search.isFieldWanted else { return }

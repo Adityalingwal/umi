@@ -10,6 +10,8 @@ final class ChatShelf {
     // The kept chats not opened yet in this run, as the store listed them.
     private var unopened: [UUID: ChatSummary] = [:]
     private var names = ChatNames()
+    // Each Clear chat counts, so what shows saved chats' words apart from the list can let them go.
+    private(set) var clearCount = 0
     @ObservationIgnored private let store: ChatStore
     @ObservationIgnored private var database: ChatDatabase?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -154,6 +156,7 @@ final class ChatShelf {
         opened = [chatID: []]
         unopened.removeAll()
         names.removeAll()
+        clearCount += 1
         afterEarlierSaves { [store, database, logger] in
             do {
                 guard let database else {

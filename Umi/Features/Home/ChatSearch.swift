@@ -36,7 +36,7 @@ final class ChatSearch {
             return
         }
         do {
-            guard let results = try await conversation.searchChats(query) else {
+            guard let results = try await conversation.searching.search(query) else {
                 logger.error("Search could not run: the chats store is not open")
                 state = .failed
                 return
@@ -53,7 +53,7 @@ final class ChatSearch {
         }
     }
 
-    // Esc in the box: the column lists the chats again.
+    // Esc in the box, its "x", or Clear chat: the column lists the chats again.
     func clear() {
         text = ""
         state = .off
