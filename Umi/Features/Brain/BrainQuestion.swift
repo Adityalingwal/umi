@@ -18,6 +18,8 @@ nonisolated struct BrainQuestion: Sendable {
     let asksForChatName: Bool
     // Only for a chat started from a note the brain wrote from an earlier chat.
     var chatNote: String?
+    // Only while the "Suggest next steps" switch in Settings is on.
+    var asksForNextSteps = false
     let askedAt = Date()
 
     var screenSizeText: String {
@@ -33,10 +35,19 @@ nonisolated struct BrainQuestion: Sendable {
         asksForChatName ? "This chat has no name yet." : nil
     }
 
+    // Not part of the system prompt, which a running Claude or Codex keeps from its start: with the switch off, nothing
+    // about next steps is ever sent.
+    var nextStepsText: String? {
+        asksForNextSteps ? UmiPrompt.nextSteps : nil
+    }
+
     // After the pictures, in this order, on every road.
     var closingLines: [String] {
-        [screenSizeText, givenPicturesText, userMark?.text, frontDocument?.line, chatNameText, dateText, text]
-            .compactMap(\.self)
+        let lines: [String?] = [
+            screenSizeText, givenPicturesText, userMark?.text, frontDocument?.line, chatNameText, nextStepsText,
+            dateText, text
+        ]
+        return lines.compactMap(\.self)
     }
 
     var documentTexts: [String] {

@@ -380,4 +380,16 @@ nonisolated extension UmiPrompt {
         Write a new-chat tag only when the user asks for a new chat. \
         A chat that started from such a note gets it with each question, before its earlier exchanges.
         """
+
+    // Sent with a question, never in the system prompt: with the switch off, no sentence about next steps is sent.
+    static let nextSteps = """
+        Next steps. Also write up to three short follow-up questions the user may want to ask next, \
+        at the very end of your answer, after everything else, each as <next-step>Question</next-step>, one per line. \
+        Write each one the way the user would ask it, in the user's language, written the way spoken words are \
+        written, as a question or request of at most ten words, about what they are talking about. \
+        Write none when nothing useful follows, when your answer is only a short line like a greeting, \
+        or when it started a new chat or started, stopped or messaged a job. \
+        Only when your whole answer is the document-needed tag, write none. \
+        Umi takes the tags out, so they are never spoken or shown in your answer.
+        """
 }
