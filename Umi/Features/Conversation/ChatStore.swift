@@ -111,6 +111,15 @@ nonisolated struct ChatStore: Sendable {
         }
     }
 
+    // A deleted chat's folder goes whole, with every picture kept in it. True when there was one.
+    @concurrent
+    func removeFolder(ofChat chatID: UUID) async throws -> Bool {
+        let chatFolder = folder.appending(path: Self.chatFoldersName).appending(path: chatID.uuidString)
+        guard FileManager.default.fileExists(atPath: chatFolder.path) else { return false }
+        try FileManager.default.removeItem(at: chatFolder)
+        return true
+    }
+
     // Clear chat leaves no saved message on this Mac: also no chat's folder with its kept pictures, no set-aside
     // database, no chat file an older build set aside, and no old chat file left beside the database (unreadable, or
     // not removed after its import).

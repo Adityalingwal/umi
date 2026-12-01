@@ -26,14 +26,35 @@ nonisolated enum ChatRows {
         try database.execute(sql: "UPDATE chat SET name = ? WHERE id = ?", arguments: [name, chatID.uuidString])
     }
 
+    // Written apart from the chat's row too, for the same reason as the name.
+    static func setMarks(_ marks: ChatMarks, ofChat chatID: UUID, in database: Database) throws {
+        try database.execute(
+            sql: "UPDATE chat SET pinOrder = ?, isArchived = ?, hasDot = ? WHERE id = ?",
+            arguments: [marks.pinOrder, marks.isArchived, marks.hasDot, chatID.uuidString]
+        )
+    }
+
     static func deleteAllChats(in database: Database) throws {
         try database.execute(sql: "DELETE FROM chat")
+    }
+
+    // Its messages and everything attached to them go with its row (the foreign keys), and its search entries (a
+    // trigger). What it held and what is left of it are counted for the log.
+    static func deleteChat(_ chatID: UUID, in database: Database) throws -> ChatDeletion {
+        let chat = chatID.uuidString
+        let countMessages = { try Int.fetchOne(database, sql: "SELECT count(*) FROM message WHERE chatID = ?",
+                                               arguments: [chat]) ?? 0 }
+        let key = try ChatSearchIndex.searchKey(ofKeptChat: chatID, in: database)
+        let countEntries = { try key.map { try ChatSearchIndex.entryCount(ofChat: $0, in: database) } ?? 0 }
+        let held = (messages: try countMessages(), searchEntries: try countEntries())
+        try database.execute(sql: "DELETE FROM chat WHERE id = ?", arguments: [chat])
+        return ChatDeletion(held: held, left: (try countMessages(), try countEntries()))
     }
 
     // Every kept chat with what the left column shows of it, newest activity first.
     static func summaries(in database: Database) throws -> [ChatSummary] {
         let rows = try Row.fetchAll(database, sql: """
-            SELECT chat.id, chat.name,
+            SELECT chat.id, chat.name, chat.pinOrder, chat.isArchived, chat.hasDot,
                 (SELECT COALESCE((SELECT note.text FROM note WHERE note.messageID = message.id), message.text)
                     FROM message WHERE chatID = chat.id ORDER BY author != 'user', position LIMIT 1) AS first,
                 (SELECT MAX(time) FROM message WHERE chatID = chat.id) AS lastActivity
@@ -41,8 +62,9 @@ nonisolated enum ChatRows {
             """)
         return rows.compactMap { row in
             guard let id = UUID(uuidString: row["id"]), let lastActivity: Date = row["lastActivity"] else { return nil }
+            let marks = ChatMarks(pinOrder: row["pinOrder"], isArchived: row["isArchived"], hasDot: row["hasDot"])
             return ChatSummary(
-                id: id, firstWords: row["first"] ?? "", givenName: row["name"], lastActivity: lastActivity
+                id: id, firstWords: row["first"] ?? "", givenName: row["name"], lastActivity: lastActivity, marks: marks
             )
         }
     }

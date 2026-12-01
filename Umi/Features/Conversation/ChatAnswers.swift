@@ -73,6 +73,7 @@ struct ChatAnswers {
             shelf.removeKeptPictures(at: pictures)
             return .failureLine
         }
+        shelf.landed(answer, in: question.chatID)
         return .kept(answer: answer, messageCount: messages.count)
     }
 

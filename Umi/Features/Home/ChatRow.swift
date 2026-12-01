@@ -1,10 +1,10 @@
 import SwiftUI
 
-// A chat's row in the left column. A click opens the chat; "Rename" in its menu puts its name in a field in place,
-// where Return keeps the new name, a click elsewhere too, and Esc leaves the name as it was.
+// A chat's row in the left column. A click opens the chat. Its menu pins or unpins it, renames it, archives or restores
+// it, and deletes it after asking. "Rename" puts its name in a field in place, where Return keeps the new name, a click
+// elsewhere too, and Esc leaves the name as it was. The dot shows that something new landed in it.
 struct ChatRow: View {
     let chat: ChatSummary
-    let isSelected: Bool
     @Environment(Notch.self) private var notch
     @Environment(Conversation.self) private var conversation
     @State private var newName: String?
@@ -17,25 +17,75 @@ struct ChatRow: View {
                 conversation.naming.rename(chat, to: name)
             }
         } else {
-            ColumnRow(isSelected: isSelected, help: chat.name) {
+            ColumnRow(isSelected: isShown, help: chat.name) {
                 Task { await notch.openChat(chat.id, of: conversation) }
             } content: {
-                Text(chat.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 6) {
+                    Text(chat.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    if chat.marks.hasDot {
+                        NewDot()
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: chat.marks.hasDot)
             }
             .contextMenu {
-                Button("Rename") { startRenaming() }
+                Button(chat.marks.isPinned ? "Unpin" : "Pin", action: togglePin)
+                Button("Rename", action: startRenaming)
+                Button(chat.marks.isArchived ? "Restore" : "Archive", action: toggleArchive)
+                Divider()
+                Button("Delete…", role: .destructive, action: askToDelete)
             }
             .accessibilityLabel(chat.name)
-            .accessibilityAction(named: "Rename") { startRenaming() }
+            .accessibilityValue(chat.marks.hasDot ? "New" : "")
+            .accessibilityAction(named: chat.marks.isPinned ? "Unpin" : "Pin", togglePin)
+            .accessibilityAction(named: "Rename", startRenaming)
+            .accessibilityAction(named: chat.marks.isArchived ? "Restore" : "Archive", toggleArchive)
+            .accessibilityAction(named: "Delete", askToDelete)
         }
+    }
+
+    private var isShown: Bool {
+        notch.windowContent == .chat && conversation.currentChatID == chat.id
     }
 
     private func startRenaming() {
         newName = chat.name
+    }
+
+    private func togglePin() {
+        if chat.marks.isPinned {
+            conversation.unpin(chat.id)
+        } else {
+            conversation.pin(chat.id)
+        }
+    }
+
+    private func toggleArchive() {
+        if chat.marks.isArchived {
+            conversation.restore(chat.id)
+        } else {
+            conversation.archive(chat.id)
+        }
+    }
+
+    private func askToDelete() {
+        notch.askToDelete(chat)
+    }
+}
+
+// Something new landed in the chat while the user was elsewhere; opening the chat clears it.
+private struct NewDot: View {
+    var body: some View {
+        Circle()
+            .fill(Color.blue)
+            .frame(width: 7, height: 7)
+            .transition(.scale.combined(with: .opacity))
+            .accessibilityHidden(true)
     }
 }
 

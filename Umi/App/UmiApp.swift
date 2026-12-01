@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startTurns(
                 questions: QuestionSources(audio: holdFile, holds: holds, typed: notch.questions),
                 escapes: keyListener.escapes,
-                chatClears: settings.chatClears,
+                chatChanges: (settings.chatClears, notch.chatDeletions),
                 brain: BrainWithJobs(brain: brain, jobs: jobs),
                 conversation: conversation
             )
@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 typed: notch.questions
             ),
             escapes: keyListener.escapes,
-            chatClears: settings.chatClears,
+            chatChanges: (settings.chatClears, notch.chatDeletions),
             brain: BrainWithJobs(brain: brain, jobs: jobs),
             conversation: conversation
         )
@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startTurns(
         questions: QuestionSources,
         escapes: AsyncStream<Void>,
-        chatClears: AsyncStream<Void>,
+        chatChanges: (clears: AsyncStream<Void>, deletions: AsyncStream<UUID>),
         brain: BrainWithJobs,
         conversation: Conversation
     ) {
@@ -216,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    await ChatChanges.follow(chatClears, of: conversation, turn: turn, board: board)
+                    await ChatChanges.follow(chatChanges, of: conversation, turn: turn, board: board)
                 }
                 group.addTask {
                     await JobEndings.follow(brain.jobs, into: conversation, notchPanel: notchPanel,

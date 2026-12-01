@@ -65,13 +65,14 @@ nonisolated struct ChatDatabase: Sendable {
         return configuration
     }
 
-    // The chat's name goes in the same transaction; a chat with no message is not kept, and has no row to name.
-    func write(_ messages: [ChatMessage], name: String?, chat: UUID) async throws {
+    // The chat's name and marks go in the same transaction; a chat with no message is not kept, and has no row to name.
+    func write(_ messages: [ChatMessage], name: String?, marks: ChatMarks, chat: UUID) async throws {
         do {
             try await queue.write { database in
                 try ChatRows.replace(messages, ofChat: chat, in: database)
                 guard !messages.isEmpty else { return }
                 try ChatRows.setName(name, ofChat: chat, in: database)
+                try ChatRows.setMarks(marks, ofChat: chat, in: database)
                 try ChatSearchIndex.update(chat: chat, in: database)
             }
         } catch let error as DatabaseError {
@@ -85,6 +86,22 @@ nonisolated struct ChatDatabase: Sendable {
                 try ChatRows.setName(name, ofChat: chat, in: database)
                 try ChatSearchIndex.update(chat: chat, in: database)
             }
+        } catch let error as DatabaseError {
+            throw ChatStoreError(error)
+        }
+    }
+
+    func setMarks(_ marks: ChatMarks, chat: UUID) async throws {
+        do {
+            try await queue.write { database in try ChatRows.setMarks(marks, ofChat: chat, in: database) }
+        } catch let error as DatabaseError {
+            throw ChatStoreError(error)
+        }
+    }
+
+    func delete(chat: UUID) async throws -> ChatDeletion {
+        do {
+            return try await queue.write { database in try ChatRows.deleteChat(chat, in: database) }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }

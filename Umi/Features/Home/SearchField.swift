@@ -43,8 +43,8 @@ struct SearchField: View {
         .onChange(of: isFocused) {
             search.fieldFocusChanged(isFocused)
         }
-        // Clear chat empties the box, so no deleted chat's name or line stays, and a search still running is dropped.
-        .onChange(of: conversation.searching.clearCount) {
+        // A deletion empties the box, so no deleted chat's name or line stays, and a search still running is dropped.
+        .onChange(of: conversation.searching.deletionCount) {
             search.clear()
         }
         .onChange(of: search.isFieldWanted, initial: true) {

@@ -10,8 +10,9 @@ final class ChatShelf {
     // The kept chats not opened yet in this run, as the store listed them.
     private var unopened: [UUID: ChatSummary] = [:]
     private var names = ChatNames()
-    // Each Clear chat counts, so what shows saved chats' words apart from the list can let them go.
-    private(set) var clearCount = 0
+    private var marks = ChatMarkBook()
+    // Each deletion of one chat or of all counts, so what shows saved chats' words apart from the list can let them go.
+    private(set) var deletionCount = 0
     @ObservationIgnored private let store: ChatStore
     @ObservationIgnored private var database: ChatDatabase?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -29,9 +30,11 @@ final class ChatShelf {
             chatID == currentChatID || messages.contains { $0.author == .umi && !$0.isFailureLine }
         }
         let opened = listed.compactMap { chatID, messages in
-            ChatSummary(id: chatID, messages: messages, givenName: names.name(of: chatID))
+            ChatSummary(
+                id: chatID, messages: messages, givenName: names.name(of: chatID), marks: marks.marks(of: chatID)
+            )
         }
-        let unopened = unopened.values.map { $0.named(names.name(of: $0.id)) }
+        let unopened = unopened.values.map { $0.with(name: names.name(of: $0.id), marks: marks.marks(of: $0.id)) }
         return (opened + unopened).sorted {
             ($0.lastActivity, $0.id.uuidString) > ($1.lastActivity, $1.id.uuidString)
         }
@@ -44,6 +47,7 @@ final class ChatShelf {
         ChatStoreLog(logger: logger).opened(opening)
         unopened = Dictionary(opening.chats.map { ($0.id, $0) }) { first, _ in first }
         names = ChatNames(opening.chats)
+        marks = ChatMarkBook(opening.chats)
         guard let current = opening.current else { return nil }
         unopened[current.id] = nil
         opened[current.id] = current.messages
@@ -64,6 +68,7 @@ final class ChatShelf {
         guard opened[chatID]?.isEmpty == true else { return false }
         opened[chatID] = nil
         names.forget(chatID)
+        marks.forget(chatID)
         return true
     }
 
@@ -125,11 +130,11 @@ final class ChatShelf {
     func save(_ chatID: UUID) {
         let kept = (opened[chatID] ?? []).filter { !$0.isFailureLine }
         let written = kept.contains { $0.author == .umi } ? kept : []
-        let name = names.name(of: chatID)
+        let (name, chatMarks) = (names.name(of: chatID), marks.marks(of: chatID))
         guard let database else { return }
         afterEarlierSaves { [logger] in
             do {
-                try await database.write(written, name: name, chat: chatID)
+                try await database.write(written, name: name, marks: chatMarks, chat: chatID)
             } catch {
                 logger.error("The chat could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
@@ -156,7 +161,8 @@ final class ChatShelf {
         opened = [chatID: []]
         unopened.removeAll()
         names.removeAll()
-        clearCount += 1
+        marks.removeAll()
+        deletionCount += 1
         afterEarlierSaves { [store, database, logger] in
             do {
                 guard let database else {
@@ -269,6 +275,79 @@ final class ChatShelf {
         saving = Task {
             await previous?.value
             await work()
+        }
+    }
+}
+
+// The chats' marks and the deleting of one chat, in their own extension so the class's body stays within SwiftLint's
+// length limit.
+extension ChatShelf {
+    // A message added to the end of a chat, which may change the chat's marks.
+    func add(_ message: ChatMessage, to chatID: UUID) {
+        guard opened[chatID] != nil else { return }
+        opened[chatID, default: []].append(message)
+        landed(message, in: chatID)
+    }
+
+    // An answer lands once it is kept, after it was written as it came.
+    func landed(_ message: ChatMessage, in chatID: UUID) {
+        switch marks.land(message, in: chatID) {
+        case .restored: marked(chatID, "A question in an archived chat brought it back")
+        case .dotted: marked(chatID, "A chat the open window does not show got the dot")
+        case nil: return
+        }
+    }
+
+    func marks(of chatID: UUID) -> ChatMarks {
+        marks.marks(of: chatID)
+    }
+
+    // True when the chat is kept or listed and its marks changed.
+    @discardableResult
+    func mark(_ chatID: UUID, _ change: (inout ChatMarkBook, UUID) -> Bool, logging event: StaticString) -> Bool {
+        guard opened[chatID] != nil || unopened[chatID] != nil, change(&marks, chatID) else { return false }
+        marked(chatID, event)
+        return true
+    }
+
+    // The open window shows this chat, or none; showing it clears its dot.
+    func show(_ chatID: UUID?) {
+        guard let cleared = marks.show(chatID) else { return }
+        marked(cleared, "The chat the open window shows lost its dot")
+    }
+
+    // Only the marks are written, after the saves asked for before; a chat with no row yet gets them with its first
+    // save.
+    private func marked(_ chatID: UUID, _ event: StaticString) {
+        ChatStoreLog(logger: logger).marked(chatID, event)
+        let chatMarks = marks.marks(of: chatID)
+        guard let database else { return }
+        afterEarlierSaves { [logger] in
+            do {
+                try await database.setMarks(chatMarks, chat: chatID)
+            } catch {
+                logger.error("The chat's marks could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
+        }
+    }
+
+    // Its messages, notes and search entries go with its row, and its folder with every picture kept in it; a job
+    // started from it keeps its own folder. Deleted after the saves asked for before, so none of them writes it again.
+    func delete(_ chatID: UUID) {
+        opened[chatID] = nil
+        unopened[chatID] = nil
+        names.forget(chatID)
+        marks.forget(chatID)
+        deletionCount += 1
+        guard let database else { return }
+        afterEarlierSaves { [store, logger] in
+            do {
+                let deletion = try await database.delete(chat: chatID)
+                let hadFolder = try await store.removeFolder(ofChat: chatID)
+                ChatStoreLog(logger: logger).deleted(chatID, deletion, hadFolder: hadFolder)
+            } catch {
+                logger.error("The chat could not be deleted: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
         }
     }
 }

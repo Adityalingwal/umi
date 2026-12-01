@@ -8,6 +8,7 @@ struct NotchView: View {
     let toggleSettings: () -> Void
     let showReport: () -> Void
     @Environment(Notch.self) private var notch
+    @Environment(Conversation.self) private var conversation
     @Environment(Jobs.self) private var jobs
 
     var body: some View {
@@ -39,6 +40,10 @@ struct NotchView: View {
         .animation(Self.motion, value: notch.isOpen)
         .animation(Self.motion, value: notch.banner?.id)
         .animation(Self.motion, value: word)
+        // Here, since the notch lives as long as Umi: the window's chat is followed also while the window is closed.
+        .onChange(of: notch.chatShownInWindow(of: conversation), initial: true) { _, shown in
+            conversation.windowShows(shown)
+        }
     }
 }
 
