@@ -60,7 +60,7 @@ struct BrainReading {
         )
         log(brainQuestion, context: context, of: question, offering: frontDocument)
         let line = UmiLine.cannotRead(
-            (reading?.cannotRead ?? []) + context.filesNotFound, anyRead: !context.files.isEmpty
+            (reading?.cannotRead ?? []) + context.filesNotRead, anyRead: !context.files.isEmpty
         )
         let start = AnswerStart(
             picture: screen, line: line, filesForJob: context.files.map(\.forJob), jobOfChat: context.job?.id

@@ -7,8 +7,9 @@ struct QuestionContext {
     let earlierExchanges: [Exchange]
     let previousChatExchanges: [Exchange]
     let files: [GivenFiles.Given]
-    // Files of the chat's earlier question that were moved or deleted since; Umi says so in one line.
-    let filesNotFound: [GivenFiles.CannotRead]
+    // Files of the chat's earlier question that cannot be read now (moved, deleted, grown too large); Umi says so in
+    // one line, once per file in a run.
+    let filesNotRead: [GivenFiles.CannotRead]
     let job: Job?
     let boardBrief: String?
 
@@ -16,15 +17,15 @@ struct QuestionContext {
     // once the picture a question kept is written.
     init(for question: QuestionPlace, conversation: Conversation, files: GivenFiles, jobs: [Job], board: Board) async {
         var given = files.ownFiles(of: question)
-        var notFound: [GivenFiles.CannotRead] = []
+        var notRead: [GivenFiles.CannotRead] = []
         if given == nil {
             await conversation.saved()
             let again = await files.readAgain(conversation.followUpFiles(for: question))
             given = again?.given
-            notFound = again?.cannotRead.filter { $0.problem == .notFound } ?? []
+            notRead = again?.cannotRead ?? []
         }
         self.files = given ?? []
-        filesNotFound = notFound
+        filesNotRead = notRead
         earlierExchanges = conversation.exchanges(inChat: question.chatID)
         previousChatExchanges = conversation.previousChatExchanges(forChat: question.chatID)
         job = jobs.first { $0.chatID == question.chatID }

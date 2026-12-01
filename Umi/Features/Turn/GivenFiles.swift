@@ -38,11 +38,15 @@ final class GivenFiles {
         let given: [Given]
         let cannotRead: [CannotRead]
         fileprivate let kinds: String
+        // The places of the files that could not be read, so their line is not said again in this run.
+        fileprivate let unreadPlaces: [URL]
     }
 
     private let reader = GivenFileReader()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var unanswered: [ChatMessage.ID: [Given]] = [:]
+    // The files whose line Umi already said in this run; a file is said again only once it was read in between.
+    private var said: Set<URL> = []
 
     // Reads only; nothing changes until the question is sent.
     func read(_ waiting: [WaitingFile]) async -> Reading? {
@@ -58,26 +62,40 @@ final class GivenFiles {
         return Self.reading(of: readings)
     }
 
-    // The files of a later question, read again; a file that was moved or deleted is not found.
+    // The files of a later question, read again; a file that was moved or deleted is not found. Only a file whose line
+    // was not said yet in this run is in `cannotRead`, whatever the reason it cannot be read now.
     func readAgain(_ sources: [SentFile.Source]) async -> Reading? {
         guard !sources.isEmpty else { return nil }
         var readings: [(reading: GivenFileReading, place: URL?)] = []
+        var origins: [URL] = []
         for source in sources {
             switch source {
-            case .file(let place): readings.append((await reader.read(fileAt: place), place))
+            case .file(let place):
+                readings.append((await reader.read(fileAt: place), place))
+                origins.append(place)
             case .keptPicture(let place):
                 readings.append((await reader.read(keptPicture: place, named: SentFile.pastedPictureName), nil))
+                origins.append(place)
             }
         }
         let reading = Self.reading(of: readings)
         logger.notice("The chat's files were read again from where they are: \(reading.kinds, privacy: .public)")
-        return reading
+        let unsaid = zip(readings, origins).compactMap { read, origin -> CannotRead? in
+            guard case let .cannotRead(name, _, problem) = read.reading else {
+                said.remove(origin)
+                return nil
+            }
+            return said.insert(origin).inserted ? CannotRead(name: name, problem: problem) : nil
+        }
+        logger.notice("Files read again that Umi says it cannot read: \(unsaid.count, privacy: .public)")
+        return Reading(given: reading.given, cannotRead: unsaid, kinds: reading.kinds, unreadPlaces: [])
     }
 
     // New files are this question's own, also when none of them can be read; the log names only their kinds.
     func use(_ reading: Reading?, for question: QuestionPlace) {
         guard let reading else { return }
         unanswered[question.messageID] = reading.given
+        said.formUnion(reading.unreadPlaces)
         logger.notice("The question came with new files: \(reading.kinds, privacy: .public)")
     }
 
@@ -102,6 +120,7 @@ final class GivenFiles {
     // Clear chat: no question still being answered keeps its files.
     func forget() {
         unanswered = [:]
+        said = []
     }
 
     private static func reading(of readings: [(reading: GivenFileReading, place: URL?)]) -> Reading {
@@ -114,7 +133,11 @@ final class GivenFiles {
                 guard case let .cannotRead(name, _, problem) = reading else { return nil }
                 return CannotRead(name: name, problem: problem)
             },
-            kinds: describe(readings.map(\.reading))
+            kinds: describe(readings.map(\.reading)),
+            unreadPlaces: readings.compactMap { reading, place in
+                guard case .cannotRead = reading else { return nil }
+                return place
+            }
         )
     }
 
