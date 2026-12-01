@@ -5,8 +5,6 @@ nonisolated struct ClaudeAPIOpening {
     private static let longestTag = 400
     // As long as the longest source tag the answer reader waits for.
     private static let longestSourceTag = 1_000
-    // As long as the longest chat name the answer reader waits for.
-    private static let longestNameTag = 300
     private static let jobTags = ["job", "job-stop", "job-message"]
     private static let markTags = ["point", "box", "stroke", "arrow", "shape"]
 
@@ -80,14 +78,10 @@ nonisolated struct ClaudeAPIOpening {
         return .whole(rest: afterOpening[closing.upperBound...])
     }
 
-    // The answer reader's own form: "<chat-name>", ended by its closing within the bound.
+    // The answer reader's own form: "<chat-name>" and everything up to its closing, however long, is never shown.
     private static func nameTag(at text: Substring) -> UnshownTag {
-        let opening = "<chat-name>"
-        guard text.lowercased().hasPrefix(opening) else { return .notOne }
-        let isWithinBound = text.count <= opening.count + longestNameTag
-        guard let closing = text.range(of: "</chat-name>", options: .caseInsensitive) else {
-            return isWithinBound ? .unfinished : .notOne
-        }
+        guard text.lowercased().hasPrefix("<chat-name>") else { return .notOne }
+        guard let closing = text.range(of: "</chat-name>", options: .caseInsensitive) else { return .unfinished }
         return .whole(rest: text[closing.upperBound...])
     }
 

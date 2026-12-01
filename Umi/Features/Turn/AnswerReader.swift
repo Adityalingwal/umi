@@ -56,9 +56,10 @@ struct AnswerReader {
         nameTags.name
     }
 
-    // A chat-name tag beside the document-needed tag still lets the answer ask for the document.
+    // Whole chat-name tags beside the document-needed tag still let the answer ask for the document; a name tag
+    // never closed does not.
     var asksForDocument: Bool {
-        mayAskForDocument && DocumentTagReader.isWholeAnswer(ChatNameTagReader.removingTags(from: rawText))
+        mayAskForDocument && ChatNameTagReader.removingTags(from: rawText).map(DocumentTagReader.isWholeAnswer) == true
     }
 
     init(

@@ -1,21 +1,24 @@
 import Foundation
 
 // Takes the chat-name tag out of an answer's text as it streams, so the name is never spoken or shown, and keeps the
-// name of the first tag. A tag in an answer that was not asked for a name is taken out the same way.
+// name of the first tag. A tag in an answer that was not asked for a name is taken out the same way. Once an opening
+// is seen, everything up to its closing, or to the end of the answer, is kept out of the answer.
 nonisolated struct ChatNameTagReader {
     private static let opening = "<chat-name>"
     private static let closing = "</chat-name>"
-    // A name is a few words; an opening not closed by then was a slip, so only the opening is taken out.
+    // A name is a few words; a longer one is a slip, and is taken out but not used.
     private static let longestName = 300
 
     private(set) var name: String?
     private(set) var tagCount = 0
+    private(set) var hasUnfinishedTag = false
     private var buffer = ""
 
-    // The answer as the brain wrote it, less its chat-name tags.
-    static func removingTags(from text: String) -> String {
+    // The answer as the brain wrote it, less its whole chat-name tags; nil when a tag was never closed.
+    static func removingTags(from text: String) -> String? {
         var reader = ChatNameTagReader()
-        return reader.add(text) + reader.finish()
+        let rest = reader.add(text) + reader.finish()
+        return reader.hasUnfinishedTag ? nil : rest
     }
 
     mutating func add(_ piece: String) -> String {
@@ -23,7 +26,7 @@ nonisolated struct ChatNameTagReader {
         return drain(isFinal: false)
     }
 
-    // The name comes last, so a tag still open at the end, or the start of one, is the name cut short: never text.
+    // A tag still open at the end, or the start of one, is the name cut short: never text.
     mutating func finish() -> String {
         defer { buffer = "" }
         return drain(isFinal: true)
@@ -34,18 +37,21 @@ nonisolated struct ChatNameTagReader {
         while let open = buffer.range(of: Self.opening, options: .caseInsensitive) {
             passed += buffer[..<open.lowerBound]
             let rest = buffer[open.upperBound...]
-            if let close = rest.range(of: Self.closing, options: .caseInsensitive) {
-                read(rest[..<close.lowerBound])
-                buffer = String(rest[close.upperBound...])
-            } else if rest.count > Self.longestName {
-                buffer = String(rest)
-            } else {
+            guard let close = rest.range(of: Self.closing, options: .caseInsensitive) else {
+                if isFinal {
+                    hasUnfinishedTag = true
+                }
                 buffer = isFinal ? "" : String(buffer[open.lowerBound...])
                 return passed
             }
+            read(rest[..<close.lowerBound])
+            buffer = String(rest[close.upperBound...])
         }
         let kept = Self.possibleTagStart(atEndOf: buffer)
         passed += buffer[..<kept]
+        if isFinal, kept < buffer.endIndex {
+            hasUnfinishedTag = true
+        }
         buffer = isFinal ? "" : String(buffer[kept...])
         return passed
     }
@@ -53,7 +59,7 @@ nonisolated struct ChatNameTagReader {
     private mutating func read(_ content: Substring) {
         tagCount += 1
         let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard name == nil, !text.isEmpty else { return }
+        guard name == nil, !text.isEmpty, text.count <= Self.longestName else { return }
         name = text
     }
 
