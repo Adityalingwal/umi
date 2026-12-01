@@ -18,9 +18,8 @@ nonisolated enum ChatSearchRows {
         _ query: ChatSearchQuery,
         in database: Database
     ) throws -> (found: Int, shown: [ChatSearchResult]) {
-        let found = try foundChats(query, in: database)
-        let shown = Array(found.prefix(shownCount))
-        guard !shown.isEmpty else { return (found.count, []) }
+        let (foundCount, shown) = try foundChats(query, in: database)
+        guard !shown.isEmpty else { return (foundCount, []) }
         let keys = shown.map(\.key)
         let names = try markedNames(of: keys, query: query, in: database)
         let lines = try bestLines(of: keys, query: query, in: database)
@@ -33,25 +32,35 @@ nonisolated enum ChatSearchRows {
                 line: lines[chat.key]
             )
         }
-        return (found.count, results)
+        return (foundCount, results)
     }
 
-    // INTERSECT keeps each chat once; one word alone needs DISTINCT for that.
-    private static func foundChats(_ query: ChatSearchQuery, in database: Database) throws -> [FoundChat] {
+    // INTERSECT keeps each chat once; one word alone needs DISTINCT for that. Only the shown chats are read: a common
+    // word finds most chats, and reading them all costs more than counting them.
+    private static func foundChats(
+        _ query: ChatSearchQuery,
+        in database: Database
+    ) throws -> (count: Int, shown: [FoundChat]) {
         let perWord = "SELECT rowid >> 32 FROM chatSearch WHERE chatSearch MATCH ?"
         let matched = query.words.count == 1
             ? "SELECT DISTINCT rowid >> 32 FROM chatSearch WHERE chatSearch MATCH ?"
             : Array(repeating: perWord, count: query.words.count).joined(separator: " INTERSECT ")
+        let arguments = StatementArguments(query.wordMatches)
+        let count = try Int.fetchOne(database, sql: """
+            WITH matched(searchKey) AS (\(matched))
+            SELECT count(*) FROM chat JOIN matched ON matched.searchKey = chat.searchKey
+            """, arguments: arguments) ?? 0
         let rows = try Row.fetchAll(database, sql: """
             WITH matched(searchKey) AS (\(matched))
             SELECT chat.searchKey, chat.id, (SELECT MAX(time) FROM message WHERE chatID = chat.id) AS lastActivity
             FROM chat JOIN matched ON matched.searchKey = chat.searchKey
-            ORDER BY lastActivity DESC, chat.id DESC
-            """, arguments: StatementArguments(query.wordMatches))
-        return rows.compactMap { row in
+            ORDER BY lastActivity DESC, chat.id DESC LIMIT \(shownCount)
+            """, arguments: arguments)
+        let shown = rows.compactMap { row -> FoundChat? in
             guard let id = UUID(uuidString: row["id"]), let lastActivity: Date = row["lastActivity"] else { return nil }
             return FoundChat(key: row["searchKey"], id: id, lastActivity: lastActivity)
         }
+        return (count, shown)
     }
 
     // Only a name that matched: a chat listed by its first words shows them unmarked, and its line shows the match.
