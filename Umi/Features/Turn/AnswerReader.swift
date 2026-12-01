@@ -23,6 +23,8 @@ struct AnswerReader {
     private var rawText = ""
     private var nameTags = ChatNameTagReader()
     private var newChatTags = NewChatTagReader()
+    // Not beside a job tag.
+    private var mayStartNewChat = true
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
     private var jobTags = JobTagReader()
@@ -59,7 +61,7 @@ struct AnswerReader {
 
     // The new chat the answer asked for, acted on only once the answer has ended as it should.
     var newChatRequest: NewChatRequest? {
-        newChatTags.request
+        mayStartNewChat ? newChatTags.request : nil
     }
 
     // Whole chat-name tags beside the document-needed tag still let the answer ask for the document; a name tag
@@ -181,34 +183,6 @@ struct AnswerReader {
         voice.endText()
     }
 
-    // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.
-    private mutating func actOnJobTag() async {
-        jobTags.problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
-        guard let ask = jobTags.ask else { return }
-        guard case .drawing = form else {
-            guard let line = await line(after: ask), !Task.isCancelled else { return }
-            form = .spoken
-            readText += readText.isEmpty ? line : " " + line
-            voice.speak(line)
-            written(readText, sources)
-            return
-        }
-        logger.notice("A job tag in a drawing answer was dropped")
-    }
-
-    private func line(after ask: JobAsk) async -> String? {
-        switch ask {
-        case .start(let request):
-            return await jobs.start(request, offering: filesForJob).line
-        case .stop:
-            logger.notice("The answer asks to stop the job")
-            return ask.line(after: jobs.stop() ? .done : .noJobRunning)
-        case .message(let message, _):
-            logger.notice("The answer asks to pass a message to the job")
-            return ask.line(after: await jobs.send(message))
-        }
-    }
-
     private mutating func readDrawing(_ text: String) throws {
         drawing.add(text)
         try useReadyLines()
@@ -282,10 +256,43 @@ extension AnswerReader {
             logger.notice("New-chat tags taken out of the answer: \(count, privacy: .public)")
         }
         if newChatTags.hasUnfinishedTag {
-            logger.notice("A new-chat tag was never closed, so it asks for no new chat")
+            logger.notice("A new-chat tag was never closed; it was taken out and asks for nothing")
         }
         if newChatTags.isNoteTooLong {
             logger.notice("The new chat's note was too long to be a note, so the new chat starts empty")
+        }
+    }
+
+    // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.
+    private mutating func actOnJobTag() async {
+        jobTags.problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
+        guard newChatTags.tagCount == 0 || (jobTags.ask == nil && jobTags.problems.isEmpty) else {
+            mayStartNewChat = false
+            logger.notice("A job tag and a new-chat tag came in one answer, so neither acts")
+            return
+        }
+        guard let ask = jobTags.ask else { return }
+        guard case .drawing = form else {
+            guard let line = await line(after: ask), !Task.isCancelled else { return }
+            form = .spoken
+            readText += readText.isEmpty ? line : " " + line
+            voice.speak(line)
+            written(readText, sources)
+            return
+        }
+        logger.notice("A job tag in a drawing answer was dropped")
+    }
+
+    private func line(after ask: JobAsk) async -> String? {
+        switch ask {
+        case .start(let request):
+            return await jobs.start(request, offering: filesForJob).line
+        case .stop:
+            logger.notice("The answer asks to stop the job")
+            return ask.line(after: jobs.stop() ? .done : .noJobRunning)
+        case .message(let message, _):
+            logger.notice("The answer asks to pass a message to the job")
+            return ask.line(after: await jobs.send(message))
         }
     }
 }
