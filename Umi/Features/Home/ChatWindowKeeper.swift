@@ -78,7 +78,9 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = hostingView(search: search)
-        window.pastesFiles = { [notch, conversation] in notch.pasteFiles(into: conversation, in: .window) }
+        window.pastesFiles = { [notch, conversation] in
+            !search.isFieldFocused && notch.pasteFiles(into: conversation, in: .window)
+        }
         window.startsNewChat = { [notch, conversation] in notch.startNewChat(in: conversation, from: .window) }
         window.findsInChats = { search.wantField() }
         window.delegate = self

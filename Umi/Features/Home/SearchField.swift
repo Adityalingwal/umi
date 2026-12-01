@@ -40,6 +40,9 @@ struct SearchField: View {
         .task(id: search.text) {
             await search.findResults()
         }
+        .onChange(of: isFocused) {
+            search.fieldFocusChanged(isFocused)
+        }
         // Clear chat empties the box, so no deleted chat's name or line stays, and a search still running is dropped.
         .onChange(of: conversation.searching.clearCount) {
             search.clear()

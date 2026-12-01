@@ -19,6 +19,8 @@ final class ChatSearch {
     // Kept until the results of the new text are in, so the column does not flicker between keystrokes.
     private(set) var state = State.off
     private(set) var isFieldWanted = false
+    // While the box has the keyboard, Command+V pastes into it and never makes a waiting file.
+    @ObservationIgnored private(set) var isFieldFocused = false
     @ObservationIgnored private var typedAt = ContinuousClock.now
     @ObservationIgnored private let conversation: Conversation
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Home")
@@ -63,6 +65,10 @@ final class ChatSearch {
     func wantField() {
         isFieldWanted = true
         logger.notice("Command+F asks for the search box")
+    }
+
+    func fieldFocusChanged(_ isFocused: Bool) {
+        isFieldFocused = isFocused
     }
 
     func fieldTookFocus() {
