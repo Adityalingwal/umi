@@ -25,10 +25,10 @@ struct KeptModels {
         return shown
     }
 
-    // The newest kept model with this title, else the model on the board.
+    // The newest kept model of this chat with this title, else the model on the board.
     func named(_ title: String) -> ChatDrawing? {
-        let candidates = models + [onBoard?.model].compactMap(\.self)
-        return candidates.last { Self.normalized($0.title) == Self.normalized(title) }
+        let matches = { (model: ChatDrawing) in Self.normalized(model.title) == Self.normalized(title) }
+        return models.last(where: matches) ?? onBoard.map(\.model).flatMap { matches($0) ? $0 : nil }
     }
 
     // The chat whose folder holds the model's page.
