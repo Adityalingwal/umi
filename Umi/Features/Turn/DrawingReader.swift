@@ -16,6 +16,7 @@ struct DrawingReader {
     private var scanner = SVGScanner()
     private var steps = 0
     private var hasSay = false
+    private var footer = ""
 
     // The text after the SVG's closing tag, once it has closed; what is read before it is never given back.
     @discardableResult
@@ -30,6 +31,12 @@ struct DrawingReader {
     mutating func end() throws {
         isEnded = true
         try scanner.end()
+    }
+
+    // What followed the SVG's end when the SVG came in with the first line, taken once.
+    mutating func takeFooter() -> String {
+        defer { footer = "" }
+        return footer
     }
 
     var isBodyClosed: Bool {
@@ -66,7 +73,7 @@ struct DrawingReader {
             throw DrawingError.unreadableLine
         }
         if start != .reopen {
-            _ = try scanner.add(pending)
+            footer = try scanner.add(pending)
             pending = ""
         }
         return line

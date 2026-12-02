@@ -121,7 +121,6 @@ struct AnswerReader {
                 logger.notice("The brain cut the answer at its length limit, so it starts no new chat")
             }
             try Task.checkCancellation()
-            try add(through(nameTags.add(regions.finish())))
             try finishTagReaders()
             logSources()
             let nameTagCount = nameTags.tagCount
@@ -218,37 +217,6 @@ struct AnswerReader {
         voice.endText()
     }
 
-    private mutating func readDrawing(_ text: String) throws {
-        try drawing.add(text)
-        try useReadyLines()
-    }
-
-    private mutating func useReadyLines() throws {
-        while let line = try drawing.nextLine() {
-            switch line {
-            case .newDrawing(let title):
-                board.open(title, forChat: chatID)
-            case .edit(let title):
-                try board.edit(title, forChat: chatID)
-            case .reopen:
-                try board.reopen(forChat: chatID)
-            case .definitions(let markup):
-                board.addDefinitions(markup)
-            case .step(let step):
-                board.add(step, piece: voice.pieceCount)
-                say(step.say)
-            case .say(let sentence):
-                say(sentence)
-            }
-        }
-    }
-
-    private mutating func say(_ sentence: String) {
-        voice.speak(sentence)
-        drawingSpokenText += drawingSpokenText.isEmpty ? sentence : " " + sentence
-        written(drawingSpokenText, sources)
-    }
-
     private mutating func readSpoken(_ text: String) {
         for part in tags.add(text) {
             read(part)
@@ -293,13 +261,51 @@ struct AnswerReader {
 
 // In its own extension, so the struct's body stays within SwiftLint's length limit.
 extension AnswerReader {
+    private mutating func readDrawing(_ text: String) throws {
+        try drawing.add(text)
+        try useReadyLines()
+        let footer = drawing.takeFooter()
+        if !footer.isEmpty {
+            regions.bodyEnded()
+            try add(through(nameTags.add(footer)))
+        }
+    }
+
+    private mutating func useReadyLines() throws {
+        while let line = try drawing.nextLine() {
+            switch line {
+            case .newDrawing(let title):
+                board.open(title, forChat: chatID)
+                regions.bodyBegins()
+            case .edit(let title):
+                try board.edit(title, forChat: chatID)
+                regions.bodyBegins()
+            case .reopen:
+                try board.reopen(forChat: chatID)
+            case .definitions(let markup):
+                board.addDefinitions(markup)
+            case .step(let step):
+                board.add(step, piece: voice.pieceCount)
+                say(step.say)
+            case .say(let sentence):
+                say(sentence)
+            }
+        }
+    }
+
+    private mutating func say(_ sentence: String) {
+        voice.speak(sentence)
+        drawingSpokenText += drawingSpokenText.isEmpty ? sentence : " " + sentence
+        written(drawingSpokenText, sources)
+    }
+
     // The SVG of a drawing is drawing data: no answer tag inside it (a new chat, a job, a name) is ever read as one.
-    // Only the text before and after it goes through the tag readers.
+    // Only the text before it, up to the first line, and after it goes through the tag readers.
     private mutating func route(_ piece: String) throws {
-        let routed = regions.route(piece)
-        try add(through(nameTags.add(routed.outside)))
-        if !routed.body.isEmpty {
-            try readBody(routed.body)
+        if regions.isInBody {
+            try readBody(piece)
+        } else {
+            try add(through(nameTags.add(piece)))
         }
     }
 
@@ -311,17 +317,6 @@ extension AnswerReader {
         if !footer.isEmpty {
             try add(through(nameTags.add(footer)))
         }
-    }
-
-    // The end of the text may be the first letters of the SVG still arriving.
-    private static func partialOpening(at text: String) -> String {
-        for length in stride(from: min(svgOpening.count - 1, text.count), through: 1, by: -1) {
-            let suffix = String(text.suffix(length))
-            if svgOpening.hasPrefix(suffix) {
-                return suffix
-            }
-        }
-        return ""
     }
 
     private func logNextSteps() {
