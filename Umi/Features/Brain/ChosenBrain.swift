@@ -36,19 +36,15 @@ final class ChosenBrain: Brain {
     }
 
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
-        logger.notice("Asking \(self.choice.title, privacy: .public)")
-        switch choice {
-        case .claude: return claude.answer(question)
-        case .codex: return codex.answer(question)
-        }
+        picked().answer(question)
     }
 
     func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
-        logger.notice("Asking \(self.choice.title, privacy: .public) for a 3D model")
-        switch choice {
-        case .claude: return claude.makeModel(request)
-        case .codex: return codex.makeModel(request)
-        }
+        picked().makeModel(request)
+    }
+
+    func picked() -> any Brain {
+        PickedBrain(kind: choice, claude: claude, codex: codex)
     }
 
     private func prepare(_ brain: BrainKind) {
