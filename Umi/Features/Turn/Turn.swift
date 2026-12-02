@@ -276,6 +276,34 @@ extension Turn {
         files.forget()
     }
 
+    // A click on a "Drew …" line stops whatever is being answered, as a new hold does, and says the drawing again with
+    // the voice, step by step. Nothing is asked of the brain and nothing is written into the chat.
+    func replay(_ request: DrawingReplay) async {
+        let chatID = request.chatID
+        guard let kept = conversation.drawings(inChat: chatID).first(where: { $0.id == request.drawingID }),
+              let svg = await conversation.drawingFile(kept.id, inChat: chatID),
+              let saved = SavedDrawing(id: kept.id, title: kept.title, svg: svg) else {
+            logger.error("A kept drawing could not be shown again: its file is missing or not a drawing")
+            return
+        }
+        cancel()
+        let voice = speaker.typedAnswer(readsAloud: request.readsAloud)
+        parts.speaking = voice
+        parts.questionChat = chatID
+        start(voice, for: .typed)
+        board.replay(saved, forChat: chatID)
+        DrawingPlayback(board: board, voice: voice).play(saved)
+        voice.endText()
+        board.endReading()
+        let steps = saved.drawing.steps.count
+        logger.notice("A kept drawing is shown again with the voice: \(steps, privacy: .public) steps")
+        parts.answering = Task { [weak self] in
+            guard let self else { return }
+            await follower.followToEnd(voice, pointing: nil)
+            parts.release(voice)
+        }
+    }
+
     // Deleting a chat stops its answer exactly as Esc does; an answer in another chat goes on.
     func stopAnswer(inChat chatID: UUID) {
         guard parts.questionChat == chatID else { return }
