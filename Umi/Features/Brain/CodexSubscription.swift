@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 final class CodexSubscription: Brain {
-    private static let model = "gpt-6.2-sol"
+    private static let model = "gpt-6.2-astra"
     private static let effort = "low"
     private static let removedVariables: Set<String> = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"]
 
