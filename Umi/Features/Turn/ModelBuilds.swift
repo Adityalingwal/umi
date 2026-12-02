@@ -25,6 +25,8 @@ final class ModelBuilds {
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     // Builds that did not finish and whose failure line has not been said yet; their card stays until it is.
+    // Set at Quit: from then on no ending is said, even one already waiting.
+    @ObservationIgnored private(set) var isQuitting = false
     @ObservationIgnored private var unsaidFailures: Set<UUID> = []
 
     init() {
@@ -92,6 +94,8 @@ final class ModelBuilds {
     }
 
     func stopAtQuit() {
+        isQuitting = true
+        unsaidFailures = []
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
         endingContinuation.finish()

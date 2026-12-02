@@ -79,9 +79,10 @@ final class ModelEndSpeech {
 
     // A build that was stopped, or whose chat was cleared or deleted, says nothing.
     private func isStillWanted(_ ending: ModelBuilds.Ending) -> Bool {
+        guard !builds.isQuitting, !Task.isCancelled else { return false }
         switch ending {
-        case .ready(let build, _): builds.isBuilding(build.id)
-        case .failed(let build): builds.hasUnsaidFailure(build.id)
+        case .ready(let build, _): return builds.isBuilding(build.id)
+        case .failed(let build): return builds.hasUnsaidFailure(build.id)
         }
     }
 
