@@ -73,6 +73,7 @@ final class Turn {
 
     func escape() {
         parts.userActions += 1
+        parts.escapes += 1
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
         logger.notice("Esc: the question stopped")

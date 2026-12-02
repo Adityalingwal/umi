@@ -98,6 +98,7 @@ final class ModelEndSpeech {
             logger.error("The voice failed while it said a 3D model's lines")
         }
         outcome = .done
+        let escapes = parts.escapes
         let playing = Task { [weak self] in
             guard let self else { return }
             outcome = await play(ending, with: voice, onChat: chatID)
@@ -105,7 +106,10 @@ final class ModelEndSpeech {
         parts.answering = playing
         await playing.value
         parts.release(voice)
-        return outcome
+        guard outcome == .interrupted, parts.escapes != escapes else { return outcome }
+        // Esc before the ready line is the user ending this model, not putting it off.
+        builds.stop(ending.build.id)
+        return .done
     }
 
     private func play(_ ending: ModelBuilds.Ending, with voice: SpokenAnswer, onChat chatID: UUID) async -> Outcome {
@@ -114,33 +118,57 @@ final class ModelEndSpeech {
             await sayFailure(of: build, with: voice)
             return .done
         case .ready(let build, let page):
-            do {
-                let sentences = try await board.openModel(build.title, page: page.html, forChat: chatID)
-                try Task.checkCancellation()
-                guard builds.markReady(build.id) else {
-                    board.stop()
-                    return .done
-                }
-                logger.notice("A 3D model is ready and shown: \(build.id, privacy: .public)")
-                voice.speak(ModelLine.ready(build))
-                for sentence in sentences {
-                    board.add(DrawingStep(say: sentence, markup: ""), piece: voice.pieceCount)
-                    voice.speak(sentence)
-                }
-                board.endReading()
-                voice.endText()
-                await follower.followToEnd(voice, pointing: nil)
-                return .done
-            } catch is CancellationError {
-                logger.notice("The playing of a 3D model was stopped before its ready line")
-                return builds.isBuilding(build.id) ? .interrupted : .done
-            } catch {
-                logger.error("A 3D model could not be shown: \(StopReason.text(for: error), privacy: .public)")
-                if builds.markDidNotFinish(build.id) {
-                    await sayFailure(of: build, with: voice)
-                }
+            return await playReady(build, page: page, with: voice, onChat: chatID)
+        }
+    }
+
+    // The model counts as shown, and its card says Done, only when its ready line starts to be said, or for a silent
+    // one at its first step; stopped before that, it stays in line for the next quiet moment.
+    private func playReady(
+        _ build: ModelBuild,
+        page: ModelPage,
+        with voice: SpokenAnswer,
+        onChat chatID: UUID
+    ) async -> Outcome {
+        do {
+            let sentences = try await board.openModel(build.title, page: page.html, forChat: chatID)
+            try Task.checkCancellation()
+            guard conversation.currentChatID == chatID else {
+                logger.notice("The chat changed while a 3D model loaded: it waits for the next quiet moment")
+                board.stop()
+                return .interrupted
+            }
+            guard builds.isBuilding(build.id) else {
+                board.stop()
                 return .done
             }
+            voice.speak(ModelLine.ready(build))
+            for sentence in sentences {
+                board.add(DrawingStep(say: sentence, markup: ""), piece: voice.pieceCount)
+                voice.speak(sentence)
+            }
+            board.endReading()
+            voice.endText()
+            var hasStarted = false
+            await follower.followToEnd(voice, pointing: nil) { [builds, board, logger] in
+                hasStarted = true
+                guard builds.markReady(build.id) else {
+                    board.stop()
+                    voice.stop()
+                    return
+                }
+                logger.notice("A 3D model is ready and shown: \(build.id, privacy: .public)")
+            }
+            return hasStarted ? .done : .interrupted
+        } catch is CancellationError {
+            logger.notice("The playing of a 3D model was stopped before its ready line")
+            return builds.isBuilding(build.id) ? .interrupted : .done
+        } catch {
+            logger.error("A 3D model could not be shown: \(StopReason.text(for: error), privacy: .public)")
+            if builds.markDidNotFinish(build.id) {
+                await sayFailure(of: build, with: voice)
+            }
+            return .done
         }
     }
 
