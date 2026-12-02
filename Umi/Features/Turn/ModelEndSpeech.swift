@@ -23,6 +23,8 @@ final class ModelEndSpeech {
     private var waiting: [ModelBuilds.Ending] = []
     private var saying: Task<Void, Never>?
     private var outcome = Outcome.done
+    private var playingBuild: UUID?
+    private var playing: Task<Void, Never>?
 
     init(
         builds: ModelBuilds,
@@ -45,6 +47,7 @@ final class ModelEndSpeech {
     }
 
     func follow() async {
+        builds.onStopped = { [weak self] id in self?.cancelPlayback(of: id) }
         for await ending in builds.endings {
             waiting.append(ending)
             if !isTurnOver {
@@ -99,17 +102,26 @@ final class ModelEndSpeech {
         }
         outcome = .done
         let escapes = parts.escapes
-        let playing = Task { [weak self] in
+        let task = Task { [weak self] in
             guard let self else { return }
             outcome = await play(ending, with: voice, onChat: chatID)
         }
-        parts.answering = playing
-        await playing.value
+        parts.answering = task
+        (playing, playingBuild) = (task, ending.build.id)
+        await task.value
+        (playing, playingBuild) = (nil, nil)
         parts.release(voice)
         guard outcome == .interrupted, parts.escapes != escapes else { return outcome }
         // Esc before the ready line is the user ending this model, not putting it off.
         builds.stop(ending.build.id)
         return .done
+    }
+
+    // The card's Stop, or the brain's, before the ready line started: the playback and the board it opened end now.
+    private func cancelPlayback(of buildID: UUID) {
+        guard playingBuild == buildID else { return }
+        playing?.cancel()
+        board.stop()
     }
 
     private func play(_ ending: ModelBuilds.Ending, with voice: SpokenAnswer, onChat chatID: UUID) async -> Outcome {

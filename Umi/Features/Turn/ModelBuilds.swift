@@ -25,6 +25,9 @@ final class ModelBuilds {
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     // Builds that did not finish and whose failure line has not been said yet; their card stays until it is.
+    // Set by whoever plays a ready model: called when a build is stopped, so a playback of it that has not started yet
+    // is cancelled.
+    @ObservationIgnored var onStopped: ((UUID) -> Void)?
     // Set at Quit: from then on no ending is said, even one already waiting.
     @ObservationIgnored private(set) var isQuitting = false
     @ObservationIgnored private var unsaidFailures: Set<UUID> = []
@@ -80,6 +83,7 @@ final class ModelBuilds {
         tasks[buildID]?.cancel()
         tasks[buildID] = nil
         logger.notice("A 3D model build was stopped: \(buildID, privacy: .public)")
+        onStopped?(buildID)
         return true
     }
 
