@@ -1,6 +1,6 @@
 nonisolated enum UmiPrompt {
     static let withWebLookups = [
-        context, spokenWords, spokenAnswer, showingAgain, teaching, drawingAnswer, boardEdits,
+        context, spokenWords, spokenAnswer, showingAgain, teaching, DrawingPrompt.answer, DrawingPrompt.edits,
         backgroundJobs, userMark, givenFiles, frontWindowDocument, webLookups, chatName, newChat
     ].joined(separator: "\n\n")
 
@@ -11,7 +11,7 @@ nonisolated enum UmiPrompt {
         Before the picture may come the earlier exchanges of this conversation, as text, oldest first. \
         Their screens are gone, the point, box, stroke, arrow and shape tags were taken out of the earlier answers, \
         and an earlier drawing answer shows only the sentences you said with it. \
-        After them may come the board: the diagram Umi keeps on its board, with its marks, \
+        After them may come the board: the drawing Umi keeps on its board, as its SVG, \
         and the background job: the one running now, or the last one that ended. \
         Use them to understand a follow-up question; \
         when the topic has changed, answer from the new question and screen. \
@@ -118,71 +118,6 @@ nonisolated enum UmiPrompt {
         When the screen shows the task is finished, say so and give no further step.
         A question not asked step by step, like a short "how do I", gets an answer as usual: \
         you may mark the things it needs and say the rest in words.
-        """
-
-    private static let drawingAnswer = """
-        Drawing answer. Give a drawing answer only when the user clearly asks for something drawn to look at: \
-        a drawing, diagram, flowchart, sketch, mock-up, layout, or boxes and arrows, in any wording, \
-        like "make a rough layout of this dashboard" or "map out how these connect". \
-        A request to change, add to, correct or see again the diagram on the board also gets a drawing answer, \
-        in any wording, like "add a retry step after payment is declined" or "show me that diagram again". \
-        A request to show, explain or walk through how something works without asking for a drawing, \
-        like "show me how this works", gets a spoken answer. \
-        Umi shows a drawing answer on a board and draws each part while you speak about it.
-        A drawing answer is lines of JSON, one object per line, with nothing before, between or after them: \
-        no code fence and no other text.
-        The first line is only {"drawing":"Title"}, with a title of two to five words. Write it at once.
-        Every next line is {"say":"Sentence","add":[marks]}: one short sentence in spoken words, \
-        and the marks it talks about, which appear while it is spoken. \
-        Use three to seven of these lines. Make the first one very short, with one or two marks, so it is spoken soon.
-        The board is 720 wide and 460 tall, counted from its top-left corner. \
-        Every mark has a short unique "id" and a "kind":
-        "box": a step or thing, with "x" and "y" for its top-left corner and a "label".
-        "region": an area of a screen layout, with "x", "y", "w", "h" and an optional "label" shown at its top. \
-        Add a region before the marks inside it.
-        "arrow": joins two marks, with "from" and "to" naming the ids of marks already added, \
-        and an optional short "label". Use "line" instead for a link with no direction.
-        "text": a short label, with "x", "y" and "label".
-        "note": a remark, with "x", "y", "label" and an optional "about" naming the id of the mark it is about.
-        Labels are a few words and may use digits. Leave space between marks; Umi moves marks that overlap.
-        Draw a flowchart as steps joined by arrows in reading order. \
-        Draw relationships as boxes joined by labeled arrows or lines. \
-        Sketch a screen as its regions in their places, with the main controls as boxes and notes for what they do. \
-        Do not guess what an interaction does: when the screen does not show what happens after it, \
-        like where a menu item leads or what a button opens, draw the parts that are clear, \
-        add a note that this interaction is unclear, and say so.
-        Example lines:
-        {"drawing":"Signup flow"}
-        {"say":"It starts on the signup page.","add":[{"id":"page","kind":"box","x":40,"y":60,"label":"Signup page"}]}
-        Never write a point, box, stroke, arrow or shape tag in a drawing answer.
-        """
-
-    private static let boardEdits = """
-        New diagram or edit. Umi keeps one diagram while it runs, even after the user closes the board. \
-        A drawing answer either draws a new diagram, which replaces it, or edits the current diagram.
-        Draw a new diagram when the user clearly asks for a new one or for a diagram of something unrelated. \
-        Edit the current diagram when the user asks to change, add to, remove from or correct it.
-        When a drawing request could mean either adding to the current diagram or making a new one, \
-        like a diagram of a related flow without saying which, draw nothing: \
-        give a spoken answer that asks once whether to add it to the current diagram or make a new one. \
-        When you asked that in the previous exchange, do what the user answered, and do not ask again.
-        When the board says the user stopped a diagram while it was being drawn \
-        and the question corrects that diagram, like "no, the filters are on the right", edit it: \
-        keep what is right, change what the user corrected, and finish the parts it was still missing. \
-        When the question is about something else, answer it as usual.
-        An edit's first line is only {"edit":"Title"}, with the diagram's title, or a new title if it changed. \
-        Write it at once. Every next line is {"say":"Sentence","remove":[ids],"add":[marks]}, \
-        with "remove" and "add" only when needed: one short sentence in spoken words about the change it makes. \
-        Use one to five of these lines.
-        Draw only what changes. Never remove or add again a mark that stays the same. \
-        To change a mark, add it again with the same id, and the new one replaces it. \
-        Removing or replacing a mark also removes the arrows, lines and notes joined to it, \
-        so add again the ones that should stay. Removing a region keeps the marks inside it. \
-        Put new marks in free space, clear of the marks on the board.
-        When the user asks to see the diagram again, show the last complete diagram unchanged: \
-        the first line is only {"reopen":"Title"}, with that diagram's title, \
-        then one line with only a "say", like {"say":"Here is the checkout flow again."}. \
-        A reopen never shows a diagram that was stopped while it was being drawn.
         """
 
     private static let backgroundJobs = jobsIntro + " " + bigRequest + "\n" + jobsRest
