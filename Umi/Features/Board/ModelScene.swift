@@ -19,6 +19,7 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var stepCount = 0
     private var shownSteps = 0
     private var driving: Task<Void, Never>?
+    private var isStopped = false
 
     init(bundle: Bundle = .main) {
         self.bundle = bundle
@@ -43,6 +44,8 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
         if let rules {
             webView.configuration.userContentController.add(rules)
         }
+        // A stop that came while the rules compiled left no navigation to cancel; a stopped scene never loads.
+        guard !isStopped else { throw CancellationError() }
         try await navigate()
         try Task.checkCancellation()
         let report = try await report()
@@ -72,6 +75,7 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func stop() {
+        isStopped = true
         webView.stopLoading()
         finishLoading(with: CancellationError())
         driving?.cancel()
