@@ -3,9 +3,9 @@ import WebKit
 
 @MainActor
 final class BoardWebCoordinator: NSObject, WKNavigationDelegate {
-    private enum Command {
-        case clear
-        case append(ShownPiece)
+    private struct Command {
+        let pieces: [ShownPiece]
+        let clears: Bool
     }
 
     private let webView: BoardWebPage
@@ -40,17 +40,17 @@ final class BoardWebCoordinator: NSObject, WKNavigationDelegate {
         commandContinuation.finish()
     }
 
-    // The web view shows each piece once, in order; a different drawing starts the page again.
+    // The web view shows each piece once, in order; a different drawing clears the page with its first pieces.
     func show(_ drawing: ShownDrawing) {
-        if drawing.id != shownID {
+        let isNew = drawing.id != shownID
+        if isNew {
             shownID = drawing.id
             shownCount = 0
-            commandContinuation.yield(.clear)
         }
-        for piece in drawing.pieces.dropFirst(shownCount) {
-            commandContinuation.yield(.append(piece))
-        }
+        let pieces = Array(drawing.pieces.dropFirst(shownCount))
         shownCount = drawing.pieces.count
+        guard isNew || !pieces.isEmpty else { return }
+        commandContinuation.yield(Command(pieces: pieces, clears: isNew))
     }
 
     // Only the page Umi loaded is ever shown; a link, a form or a script asking for another page gets nothing.
@@ -73,17 +73,19 @@ final class BoardWebCoordinator: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: any Error) {
-        logger.error("The board page did not load: \(error.localizedDescription, privacy: .public)")
+        let code = (error as NSError).code
+        logger.error("The board page did not load: error \(code, privacy: .public)")
     }
 
     private func run(_ command: Command) async {
-        switch command {
-        case .clear:
-            _ = await evaluate(BoardPage.clear, arguments: [:])
-        case .append(let piece):
-            let arguments: [String: Any] = ["markup": piece.markup, "fades": piece.fades, "isStep": piece.say != nil]
-            let added = await evaluate(BoardPage.append, arguments: arguments)
-            logger.notice("The board page took a piece: \(String(describing: added), privacy: .public) groups")
+        let pieces = command.pieces.map { ["markup": $0.markup, "isStep": $0.say != nil, "fades": $0.fades] }
+        let arguments: [String: Any] = ["pieces": pieces, "clears": command.clears]
+        guard let added = await evaluate(BoardPage.show, arguments: arguments) else { return }
+        if added < 0 {
+            logger.error("A piece of the drawing could not be read as SVG by the board page")
+        } else {
+            let count = command.pieces.count
+            logger.notice("The board page took \(count, privacy: .public) pieces, \(added, privacy: .public) groups")
         }
     }
 
@@ -95,7 +97,8 @@ final class BoardWebCoordinator: NSObject, WKNavigationDelegate {
         } catch is CancellationError {
             return nil
         } catch {
-            logger.error("The board page could not be changed: \(error.localizedDescription, privacy: .public)")
+            let code = (error as NSError).code
+            logger.error("The board page could not be changed: error \(code, privacy: .public)")
             return nil
         }
     }

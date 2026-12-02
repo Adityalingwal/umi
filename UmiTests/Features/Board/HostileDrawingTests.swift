@@ -9,7 +9,8 @@ struct HostileDrawingTests {
         <script>alert(1)</script>
         <defs><linearGradient id="sky">
         <stop offset="0" stop-color="#8cf"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
-        <style>@import url(http://other.example/a.css); text { font-family: Other }</style>
+        <style>@import url(http://other.example/a.css); text { font-family: Other }
+        @font-face { font-family: Other; src: url(http://other.example/f.woff) }</style>
         <g data-step="1" data-say="A sky, a link and a picture.">
         <script>alert(2)</script>
         <rect x="20" y="20" width="300" height="200" fill="url(#sky)" onclick="alert(3)"
@@ -21,6 +22,8 @@ struct HostileDrawingTests {
         <div xmlns="http://www.w3.org/1999/xhtml"><img src="http://other.example/i.png"/></div></foreignObject>
         <a href="http://other.example/go" xlink:href="javascript:alert(4)">
         <circle cx="400" cy="100" r="40" fill="green"/></a>
+        <rect x="1" y="1" width="9" height="9" xlink:title="t" sodipodi:nodetypes="cc"
+        fill="u\\72l(http://other.example/b)"/>
         <text x="40" y="260" font-family="Other" font-size="20">Sky label</text>
         <set attributeName="href" to="javascript:alert(5)"/>
         <animate attributeName="fill" from="red" to="url(http://other.example/c)" dur="2s"
@@ -57,7 +60,7 @@ struct HostileDrawingTests {
         let shown = (definitions + [step.markup]).joined().lowercased()
         for banned in [
             "script", "alert", "onload", "onclick", "javascript", "http", "file:", "<image", "<style", "@import",
-            "foreignobject", "<img", "<a ", "style=", "xlink"
+            "foreignobject", "<img", "<a ", "style=", "xlink", "sodipodi", "font-face", "\\"
         ] {
             #expect(!shown.contains(banned), "\(banned) stayed in the drawing")
         }

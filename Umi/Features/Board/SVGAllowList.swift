@@ -34,7 +34,8 @@ nonisolated enum SVGAllowList {
     }
 
     private static func isSafe(name: String, value: String, on element: String) -> Bool {
-        guard name.count <= longestName, value.count <= longestValue, isPlainName(name) else { return false }
+        guard name.count <= longestName, value.count <= longestValue, isAttributeName(name),
+              !value.contains("\\") else { return false }
         let lowered = name.lowercased()
         guard !lowered.hasPrefix("on"), !lowered.hasPrefix("data-"), !lowered.hasPrefix("xmlns"),
               lowered != "style", lowered != "class" else { return false }
@@ -53,6 +54,11 @@ nonisolated enum SVGAllowList {
     private static func isSafeTarget(_ target: String) -> Bool {
         let lowered = target.lowercased()
         return !lowered.contains("href") && !lowered.hasPrefix("on") && lowered != "style" && lowered != "class"
+    }
+
+    // A name the page's XML reading takes: letters, digits, "-", "_" and ".", from a letter, with no namespace.
+    private static func isAttributeName(_ name: String) -> Bool {
+        name.first?.isASCII == true && name.first?.isLetter == true && !name.contains(":") && isPlainName(name)
     }
 
     private static func isPlainName(_ text: String) -> Bool {
