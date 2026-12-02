@@ -1,13 +1,16 @@
 import Foundation
 
-// The one line a 3D model answer is: {"model":"Title","brief":"Brief"}.
+// The one line a 3D model answer is: {"model":"Title","brief":"Brief","say":"Sentence"}. The sentence is what Umi says
+// at once, in the user's language, while the model builds in the background.
 nonisolated struct ModelHeader: Sendable {
     private static let opening = #"{"model""#
     private static let longestTitle = 60
     private static let longestBrief = 4_000
+    private static let longestSay = 300
 
     let title: String
     let brief: String
+    let say: String?
 
     // The text so far may still become the opening of a model line, once it grows.
     static func mayBecomeOpening(_ text: Substring) -> Bool {
@@ -29,7 +32,12 @@ nonisolated struct ModelHeader: Sendable {
         let title = wire.model.trimmingCharacters(in: .whitespacesAndNewlines)
         let brief = wire.brief.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, !brief.isEmpty, brief.count <= longestBrief else { throw ModelError.unreadableRequest }
-        return ModelHeader(title: String(title.prefix(longestTitle)), brief: brief)
+        let say = wire.say?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ModelHeader(
+            title: String(title.prefix(longestTitle)),
+            brief: brief,
+            say: say.flatMap { $0.isEmpty || $0.count > longestSay ? nil : $0 }
+        )
     }
 
     private static func compacted(_ text: Substring) -> String {
@@ -39,5 +47,6 @@ nonisolated struct ModelHeader: Sendable {
     private struct Wire: Decodable {
         let model: String
         let brief: String
+        let say: String?
     }
 }

@@ -14,10 +14,13 @@ struct QuestionContext {
     let filesNotRead: [GivenFiles.CannotRead]
     let job: Job?
     let boardBrief: String?
+    // The 3D models still being built in the question's chat.
+    let buildingModels: [ModelBuild]
 
     // The jobs are those that may be told to a question, newest first. A follow-up's files are read again first,
     // once the picture a question kept is written.
-    init(for question: QuestionPlace, conversation: Conversation, files: GivenFiles, jobs: [Job], board: Board) async {
+    init(for question: QuestionPlace, conversation: Conversation, files: GivenFiles, jobs: [Job], board: Board,
+         builds: [ModelBuild] = []) async {
         var given = files.ownFiles(of: question)
         var notRead: [GivenFiles.CannotRead] = []
         if given == nil {
@@ -32,6 +35,7 @@ struct QuestionContext {
         previousChatExchanges = conversation.previousChatExchanges(forChat: question.chatID)
         note = conversation.note(ofChat: question.chatID)
         job = jobs.first { $0.chatID == question.chatID }
+        buildingModels = builds
         await Self.teachBoard(board, of: question.chatID, from: conversation)
         boardBrief = board.brief(forChat: question.chatID)
     }
@@ -48,5 +52,9 @@ struct QuestionContext {
 
     var jobBrief: String? {
         job.map(JobBrief.text(for:))
+    }
+
+    var modelBrief: String? {
+        ModelBrief.text(forBuilding: buildingModels.map(\.title))
     }
 }

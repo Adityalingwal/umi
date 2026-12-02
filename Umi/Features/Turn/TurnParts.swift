@@ -12,6 +12,14 @@ final class TurnParts {
     var questionChat: UUID?
     // Every user action that replaces a waiting click counts: a hold, a typed question, Esc, another click.
     var userActions = 0
+    // Only Esc counts here: it ends a model being shown, where a new question only waits its turn.
+    var escapes = 0
+
+    // Umi is quiet when no hold is going, nothing is being said, and no drawing is being drawn: the one moment a job's
+    // end or a ready model may be said.
+    func isQuiet(board: Board) -> Bool {
+        hearing == nil && speaking == nil && !board.isDrawing
+    }
 
     func release(_ hearing: HoldHearing) {
         if self.hearing === hearing {

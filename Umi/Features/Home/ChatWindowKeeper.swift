@@ -10,15 +10,18 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
     private let notch: Notch
     private let conversation: Conversation
     private let jobs: Jobs
+    private let builds: ModelBuilds
     private let settings: UmiSettings
     private let defaults: UserDefaults
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Home")
     private var window: ChatWindow?
 
-    init(notch: Notch, conversation: Conversation, jobs: Jobs, settings: UmiSettings, defaults: UserDefaults) {
+    init(notch: Notch, conversation: Conversation, jobs: Jobs, builds: ModelBuilds, settings: UmiSettings,
+         defaults: UserDefaults) {
         self.notch = notch
         self.conversation = conversation
         self.jobs = jobs
+        self.builds = builds
         self.settings = settings
         self.defaults = defaults
     }
@@ -98,6 +101,7 @@ final class ChatWindowKeeper: NSObject, NSWindowDelegate {
                 .environment(notch)
                 .environment(conversation)
                 .environment(jobs)
+                .environment(builds)
                 .environment(settings)
                 .environment(search)
         )

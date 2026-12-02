@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var chatWindow: ChatWindowKeeper?
     private var conversation: Conversation?
     private var jobs: Jobs?
+    private let modelBuilds = ModelBuilds()
     private var turns: Task<Void, Never>?
     private var holdTagging: Task<Void, Never>?
     private let turnParts = TurnParts()
@@ -116,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notch: notch,
             conversation: conversation,
             jobs: jobs,
+            builds: modelBuilds,
             settings: settings,
             defaults: .standard
         )
@@ -123,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notch: notch,
             conversation: conversation,
             jobs: jobs,
+            builds: modelBuilds,
             chatWindow: chatWindow,
             settings: settings
         )
@@ -146,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // is the answer that is saved. The turn stops first, so a second ask with the front window's document never starts.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         turnParts.stop()
+        modelBuilds.stopAtQuit()
         brain?.stop()
         guard let conversation else { return .terminateNow }
         let jobs = jobs
@@ -179,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
+        let builds = modelBuilds
         let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
         holdTagging = tagging
         turns = Task { [notchPanel = self.notchPanel] in
@@ -190,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 speaker: speaker,
                 screen: screen,
                 brain: brain,
+                builds: builds,
                 conversation: conversation,
                 cursor: cursor,
                 cursorPanel: cursorPanel,
@@ -207,7 +213,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    await ChatChanges.follow(chatChanges, of: conversation, turn: turn, board: board)
+                    await ChatChanges.follow(chatChanges, of: conversation, turn: turn, board: board, builds: builds)
+                }
+                group.addTask {
+                    await turn.followModelEndings()
                 }
                 group.addTask {
                     await JobEndings.follow(brain.jobs, into: conversation, notchPanel: notchPanel,
@@ -251,18 +260,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchPanel?.escape()
     }
 
-    private static func makePointer() -> Pointer {
-        let overlay = PointerOverlay()
-        let trail = Trail()
-        return Pointer(
-            overlay: overlay,
-            panel: PointerPanel(overlay: overlay),
-            trail: trail,
-            trailPanel: PointerPanel(trail: trail),
-            workspace: .shared
-        )
-    }
-
     private static func makeBoard(conversation: Conversation) -> Board {
         let content = BoardContent()
         return Board(
@@ -274,6 +271,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Data(drawing.document.utf8), as: ChatDrawing(id: id, title: drawing.title), underAnswerIn: chatID
                 )
             }
+        )
+    }
+}
+
+// In its own extension, so the class's body stays within SwiftLint's length limit.
+extension AppDelegate {
+    fileprivate static func makePointer() -> Pointer {
+        let overlay = PointerOverlay()
+        let trail = Trail()
+        return Pointer(
+            overlay: overlay,
+            panel: PointerPanel(overlay: overlay),
+            trail: trail,
+            trailPanel: PointerPanel(trail: trail),
+            workspace: .shared
         )
     }
 }

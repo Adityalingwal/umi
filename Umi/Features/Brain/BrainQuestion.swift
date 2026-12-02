@@ -10,6 +10,8 @@ nonisolated struct BrainQuestion: Sendable {
     let previousChatExchanges: [Exchange]
     let boardBrief: String?
     let jobBrief: String?
+    // The titles of the 3D models still being built in this chat.
+    let modelBrief: String?
     let userMark: UserMark?
     let givenFiles: [GivenFile]
     // Only for a spoken question: a typed one has no key-down at which the front window was noted.
@@ -72,8 +74,8 @@ nonisolated struct BrainQuestion: Sendable {
 
     // Before the pictures, in this order, on every road.
     var contextTexts: [String] {
-        [previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief].compactMap(\.self)
-            + documentTexts
+        [previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief, modelBrief]
+            .compactMap(\.self) + documentTexts
     }
 
     private var chatNoteText: String? {

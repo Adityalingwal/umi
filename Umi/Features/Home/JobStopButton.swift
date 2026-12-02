@@ -2,6 +2,7 @@ import SwiftUI
 
 // It sits beside the job's name, where nothing takes its place when the card turns to the job's end.
 struct JobStopButton: View {
+    var help = "Stop the job"
     let stop: () -> Void
 
     var body: some View {
@@ -14,7 +15,7 @@ struct JobStopButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("Stop the job")
+        .help(help)
         .accessibilityLabel("Stop")
     }
 }

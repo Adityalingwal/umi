@@ -10,13 +10,19 @@ struct VoiceFollower {
         self.hideCursor = hideCursor
     }
 
-    func follow(_ voice: SpokenAnswer, pointing: Pointing?) async {
+    // `started` is called once, when the voice begins the first line, or at once for an answer with no voice.
+    func follow(_ voice: SpokenAnswer, pointing: Pointing?, started: (() -> Void)? = nil) async {
+        var hasStarted = false
         for await event in voice.events {
             guard !Task.isCancelled else { return }
             switch event {
             case .firstSound:
                 hideCursor()
             case .piecesStarted(let count):
+                if !hasStarted {
+                    hasStarted = true
+                    started?()
+                }
                 board.reveal(sentences: count)
             case .finished:
                 hideCursor()
@@ -27,9 +33,10 @@ struct VoiceFollower {
         }
     }
 
-    func followToEnd(_ voice: SpokenAnswer, pointing: Pointing?) async {
-        await follow(voice, pointing: pointing)
+    func followToEnd(_ voice: SpokenAnswer, pointing: Pointing?, started: (() -> Void)? = nil) async {
+        await follow(voice, pointing: pointing, started: started)
         guard voice.isSilent, !Task.isCancelled else { return }
+        started?()
         endWithoutVoice(pointing: pointing)
     }
 

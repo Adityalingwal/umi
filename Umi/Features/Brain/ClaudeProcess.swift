@@ -42,8 +42,12 @@ final class ClaudeProcess {
         return lines
     }
 
-    func ask(_ request: ModelRequest) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
-        try await send { try ClaudeMessage(for: request) }
+    // The page of a 3D model can take minutes, quiet for the first of them, and it is made while the user goes on
+    // asking. FileHandle's async bytes read on one actor shared by the app, so a quiet read here would hold up every
+    // other answer: this one is read by a handler of its own, as a job's output is.
+    func ask(_ request: ModelRequest) async throws -> AsyncStream<String> {
+        _ = try await send { try ClaudeMessage(for: request) }
+        return JobOutputLines.lines(of: output.fileHandleForReading)
     }
 
     private func send(
