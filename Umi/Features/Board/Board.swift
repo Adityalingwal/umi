@@ -101,9 +101,9 @@ final class Board {
         logger.notice("Board shows the last complete drawing again: \(count, privacy: .public) steps")
     }
 
-    func add(_ step: DrawingStep) {
+    func add(_ step: DrawingStep, piece: Int) {
         guard draft != nil else { return }
-        draft?.add(step)
+        draft?.add(step, piece: piece)
         let count = draft?.steps.count ?? 0
         logger.notice(
             "Board read step \(count, privacy: .public): \(step.markup.count, privacy: .public) characters"
@@ -132,14 +132,14 @@ final class Board {
                 """
             )
         }
-        if let failsAt = draft.failsAtSentence, count > failsAt {
+        if let failsAt = draft.failsAtPiece, count > failsAt {
             end(because: "its failure line started playing")
         }
     }
 
-    func fail() {
+    func fail(atPiece piece: Int) {
         guard draft != nil else { return }
-        draft?.fail()
+        draft?.fail(atPiece: piece)
         logger.notice("Board drawing failed; it goes when the failure line starts playing")
     }
 

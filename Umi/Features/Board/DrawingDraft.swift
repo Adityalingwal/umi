@@ -17,7 +17,9 @@ struct DrawingDraft {
     private(set) var steps: [DrawingStep] = []
     private(set) var revealedSteps = 0
     private(set) var isRead = false
-    private(set) var failsAtSentence: Int?
+    private(set) var failsAtPiece: Int?
+    // The voice piece each step is spoken in, so a piece of another line before it does not reveal it early.
+    private var pieces: [Int] = []
     private var definitions: [String] = []
     private var revealedDefinitions = 0
 
@@ -27,7 +29,7 @@ struct DrawingDraft {
     }
 
     var isComplete: Bool {
-        isRead && failsAtSentence == nil && revealedSteps == steps.count && !steps.isEmpty
+        isRead && failsAtPiece == nil && revealedSteps == steps.count && !steps.isEmpty
     }
 
     var drawing: Drawing {
@@ -38,16 +40,18 @@ struct DrawingDraft {
         Drawing(title: title, definitions: definitions, steps: Array(steps.prefix(revealedSteps)))
     }
 
-    mutating func add(_ step: DrawingStep) {
+    mutating func add(_ step: DrawingStep, piece: Int) {
         steps.append(step)
+        pieces.append(piece)
     }
 
     mutating func addDefinitions(_ markup: String) {
         definitions.append(markup)
     }
 
+    // The steps whose voice pieces have started, `count` pieces in all.
     mutating func reveal(sentences count: Int) -> Reveal {
-        let target = min(count, steps.count)
+        let target = pieces.prefix { $0 < count }.count
         let isFirst = revealedSteps == 0
         let revealed = target > revealedSteps ? Array(steps[revealedSteps..<target]) : []
         revealedSteps = max(revealedSteps, target)
@@ -60,7 +64,7 @@ struct DrawingDraft {
         isRead = true
     }
 
-    mutating func fail() {
-        failsAtSentence = failsAtSentence ?? steps.count
+    mutating func fail(atPiece piece: Int) {
+        failsAtPiece = failsAtPiece ?? piece
     }
 }

@@ -175,7 +175,7 @@ struct QuestionContextTests {
     // The way an answer draws: a new drawing, one step read and shown, then the answer ends.
     private func draw(_ title: String, forChat chatID: UUID) {
         board.open(title, forChat: chatID)
-        board.add(DrawingStep(say: "Pier four.", markup: "<g data-step=\"1\" data-say=\"Pier four.\"/>"))
+        board.add(DrawingStep(say: "Pier four.", markup: "<g data-step=\"1\" data-say=\"Pier four.\"/>"), piece: 0)
         board.endReading()
         board.reveal(sentences: 1)
         board.answerEnded()

@@ -137,7 +137,7 @@ struct AnswerReader {
             try Task.checkCancellation()
             try finish()
         } catch {
-            board.fail()
+            board.fail(atPiece: voice.pieceCount)
             throw error
         }
     }
@@ -235,7 +235,7 @@ struct AnswerReader {
             case .definitions(let markup):
                 board.addDefinitions(markup)
             case .step(let step):
-                board.add(step)
+                board.add(step, piece: voice.pieceCount)
                 say(step.say)
             case .say(let sentence):
                 say(sentence)
