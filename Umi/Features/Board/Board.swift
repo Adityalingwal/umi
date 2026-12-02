@@ -186,8 +186,9 @@ final class Board {
     // A deleted chat's drawings go; the board closes when it held one of them.
     func forget(chat chatID: UUID) {
         drawings[chatID] = nil
-        shownModel = shownModel?.chatID == chatID ? nil : shownModel
-        guard self.chatID == chatID else { return }
+        let showsDeleted = shownModel?.chatID == chatID
+        shownModel = showsDeleted ? nil : shownModel
+        guard self.chatID == chatID || showsDeleted else { return }
         draft = nil
         self.chatID = nil
         content.clear()
