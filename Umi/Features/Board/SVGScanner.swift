@@ -3,7 +3,8 @@ import Foundation
 // Reads a drawing's SVG as it streams in and hands on, one by one, the step groups and the definitions they use,
 // rewritten so that only what SVGAllowList names is left.
 nonisolated struct SVGScanner {
-    private static let mostCharacters = 200_000
+    // What a brain's drawing may hold; a kept file may hold what cleaning made of it, see `SavedDrawing`.
+    static let mostCharacters = 200_000
     private static let mostElements = 5_000
     private static let deepest = 40
     private static let longestSay = 300
@@ -39,6 +40,7 @@ nonisolated struct SVGScanner {
         var say: String?
     }
 
+    private let mostCharacters: Int
     private var tokenizer = SVGTokenizer()
     private var frames: [Frame] = []
     private var state = State.beforeRoot
@@ -49,6 +51,10 @@ nonisolated struct SVGScanner {
 
     private var isInsideKept: Bool {
         frames.contains(where: \.isKept)
+    }
+
+    init(mostCharacters: Int = Self.mostCharacters) {
+        self.mostCharacters = mostCharacters
     }
 
     // True once the root's own closing tag was read: an SVG that stops before it is not a whole drawing.
@@ -73,7 +79,7 @@ nonisolated struct SVGScanner {
     }
 
     private mutating func pump() throws -> String {
-        guard tokenizer.byteCount <= Self.mostCharacters else { throw DrawingError.tooLarge }
+        guard tokenizer.byteCount <= mostCharacters else { throw DrawingError.tooLarge }
         while state != .closed, let token = tokenizer.next() {
             try read(token)
         }

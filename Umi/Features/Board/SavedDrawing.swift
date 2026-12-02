@@ -2,6 +2,10 @@ import Foundation
 
 // A drawing kept in its chat, read again from its file: the SVG goes through the same cleaning as a brain's drawing.
 struct SavedDrawing: Identifiable {
+    // Cleaning can write up to six characters for one it read (an escaped quote), so a kept file may be six times the
+    // most a brain's drawing may hold; it is cleaned again on read, with the same other limits.
+    private static let mostFileCharacters = 6 * SVGScanner.mostCharacters
+
     let id: UUID
     let drawing: Drawing
 
@@ -13,7 +17,7 @@ struct SavedDrawing: Identifiable {
     // Nil when the file is not a whole drawing with a step.
     init?(id: UUID, title: String, svg: Data) {
         guard let text = String(data: svg, encoding: .utf8) else { return nil }
-        var scanner = SVGScanner()
+        var scanner = SVGScanner(mostCharacters: Self.mostFileCharacters)
         var definitions: [String] = []
         var steps: [DrawingStep] = []
         do {
