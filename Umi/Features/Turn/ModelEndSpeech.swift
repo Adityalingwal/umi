@@ -41,7 +41,7 @@ final class ModelEndSpeech {
     }
 
     private var isTurnOver: Bool {
-        parts.hearing == nil && parts.speaking == nil && !board.isDrawing
+        parts.isQuiet(board: board)
     }
 
     func follow() async {
@@ -81,7 +81,7 @@ final class ModelEndSpeech {
     private func isStillWanted(_ ending: ModelBuilds.Ending) -> Bool {
         switch ending {
         case .ready(let build, _): builds.isBuilding(build.id)
-        case .failed(let build): builds.contains(build.id)
+        case .failed(let build): builds.hasUnsaidFailure(build.id)
         }
     }
 
@@ -145,6 +145,7 @@ final class ModelEndSpeech {
 
     private func sayFailure(of build: ModelBuild, with voice: SpokenAnswer) async {
         logger.notice("A 3D model's failure line is spoken: \(build.id, privacy: .public)")
+        builds.failureSaid(build.id)
         voice.speak(ModelLine.failure(build))
         voice.endText()
         await follower.followToEnd(voice, pointing: nil)

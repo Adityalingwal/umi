@@ -24,6 +24,8 @@ final class ModelBuilds {
     @ObservationIgnored private let endingContinuation: AsyncStream<Ending>.Continuation
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
+    // Builds that did not finish and whose failure line has not been said yet; their card stays until it is.
+    @ObservationIgnored private var unsaidFailures: Set<UUID> = []
 
     init() {
         (endings, endingContinuation) = AsyncStream.makeStream(of: Ending.self)
@@ -38,8 +40,12 @@ final class ModelBuilds {
         all.first { $0.id == buildID }?.isBuilding == true
     }
 
-    func contains(_ buildID: UUID) -> Bool {
-        all.contains { $0.id == buildID }
+    func hasUnsaidFailure(_ buildID: UUID) -> Bool {
+        unsaidFailures.contains(buildID)
+    }
+
+    func failureSaid(_ buildID: UUID) {
+        unsaidFailures.remove(buildID)
     }
 
     func start(
@@ -49,7 +55,7 @@ final class ModelBuilds {
         usesVoice: Bool,
         make: @escaping (ModelRequest) -> AsyncThrowingStream<String, any Error>
     ) {
-        all.removeAll { $0.chatID == chatID && !$0.isBuilding }
+        all.removeAll { $0.chatID == chatID && !$0.isBuilding && !unsaidFailures.contains($0.id) }
         let build = ModelBuild(
             title: header.title,
             chatID: chatID,
@@ -112,6 +118,7 @@ final class ModelBuilds {
             guard !Task.isCancelled, markDidNotFinish(build.id) else { return }
             tasks[build.id] = nil
             logger.error("A 3D model build did not finish: \(build.id, privacy: .public)")
+            unsaidFailures.insert(build.id)
             endingContinuation.yield(.failed(build))
         }
     }
@@ -128,6 +135,7 @@ final class ModelBuilds {
             tasks[build.id] = nil
         }
         let ids = Set(builds.map(\.id))
+        unsaidFailures.subtract(ids)
         all.removeAll { ids.contains($0.id) }
         logger.notice("3D model builds removed with their chat: \(builds.count, privacy: .public)")
     }
