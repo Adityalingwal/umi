@@ -20,6 +20,7 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("chatNotes", migrate: createNotes)
         migrator.registerMigration(searchIndex, migrate: ChatSearchIndex.build)
         migrator.registerMigration("chatMarks", migrate: addChatMarks)
+        migrator.registerMigration("chatDrawings", migrate: createDrawings)
         return migrator
     }
 
@@ -96,6 +97,13 @@ nonisolated enum ChatSchema {
             table.add(column: "pinOrder", .integer)
             table.add(column: "isArchived", .boolean).notNull().defaults(to: false)
             table.add(column: "hasDot", .boolean).notNull().defaults(to: false)
+        }
+    }
+
+    // The drawing an answer drew: its title here, its SVG as a file in the chat's folder named by this row's id.
+    private static func createDrawings(_ database: Database) throws {
+        try createAttachmentTable("drawing", database: database) { table in
+            table.column("title", .text).notNull()
         }
     }
 

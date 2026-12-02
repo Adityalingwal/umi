@@ -67,6 +67,19 @@ nonisolated enum ChatRows {
         Set(try String.fetchAll(database, sql: "SELECT keptPicture FROM sentFile WHERE keptPicture IS NOT NULL"))
     }
 
+    // The files of the drawings some kept message still points to, as paths inside the chats store's folder.
+    static func keptDrawingPaths(in database: Database) throws -> Set<String> {
+        let rows = try Row.fetchAll(database, sql: """
+            SELECT message.chatID, drawing.id FROM drawing JOIN message ON message.id = drawing.messageID
+            """)
+        return Set(rows.compactMap { row -> String? in
+            guard let chat = UUID(uuidString: row["chatID"]), let drawing = UUID(uuidString: row["id"]) else {
+                return nil
+            }
+            return ChatStore.drawingPath(of: drawing, inChat: chat)
+        })
+    }
+
     // Nil when the current chat was still empty at quit, and so was not kept.
     static func keptCurrentChatID(in database: Database) throws -> UUID? {
         try String.fetchOne(database, sql: """
@@ -110,6 +123,11 @@ nonisolated enum ChatRows {
             try database.cachedStatement(sql: "INSERT INTO note (id, messageID, position, text) VALUES (?, ?, 0, ?)")
                 .execute(arguments: [note.id.uuidString, id, note.text])
         }
+        if let drawing = message.drawing {
+            try database.cachedStatement(sql: """
+                INSERT INTO drawing (id, messageID, position, title) VALUES (?, ?, 0, ?)
+                """).execute(arguments: [drawing.id.uuidString, id, drawing.title])
+        }
         for (index, file) in (message.madeFiles?.files ?? []).enumerated() {
             try database.cachedStatement(sql: """
                 INSERT INTO madeFile (id, messageID, position, name) VALUES (?, ?, ?, ?)
@@ -141,6 +159,9 @@ nonisolated enum ChatRows {
         let notes = try attachments("note", ofChat: chat, database: database) { row in
             UUID(uuidString: row["id"]).map { ChatNote(id: $0, text: row["text"]) }
         }
+        let drawings = try attachments("drawing", ofChat: chat, database: database) { row in
+            UUID(uuidString: row["id"]).map { ChatDrawing(id: $0, title: row["title"]) }
+        }
         let rows = try Row.fetchAll(database, sql: """
             SELECT id, author, text, time, way, jobID FROM message WHERE chatID = ? ORDER BY position
             """, arguments: [chat])
@@ -157,7 +178,8 @@ nonisolated enum ChatRows {
                 files: files[key] ?? [],
                 madeFiles: jobID.map { MadeFiles(jobID: $0, files: madeFiles[key] ?? []) },
                 sources: sources[key] ?? [],
-                note: notes[key]?.first
+                note: notes[key]?.first,
+                drawing: drawings[key]?.first
             )
         }
     }
