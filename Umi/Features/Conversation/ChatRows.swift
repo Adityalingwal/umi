@@ -70,13 +70,14 @@ nonisolated enum ChatRows {
     // The files of the drawings some kept message still points to, as paths inside the chats store's folder.
     static func keptDrawingPaths(in database: Database) throws -> Set<String> {
         let rows = try Row.fetchAll(database, sql: """
-            SELECT message.chatID, drawing.id FROM drawing JOIN message ON message.id = drawing.messageID
+            SELECT message.chatID, drawing.id, drawing.isModel
+            FROM drawing JOIN message ON message.id = drawing.messageID
             """)
         return Set(rows.compactMap { row -> String? in
             guard let chat = UUID(uuidString: row["chatID"]), let drawing = UUID(uuidString: row["id"]) else {
                 return nil
             }
-            return ChatStore.drawingPath(of: drawing, inChat: chat)
+            return ChatStore.drawingPath(of: drawing, inChat: chat, isModel: row["isModel"])
         })
     }
 
@@ -125,8 +126,8 @@ nonisolated enum ChatRows {
         }
         if let drawing = message.drawing {
             try database.cachedStatement(sql: """
-                INSERT INTO drawing (id, messageID, position, title) VALUES (?, ?, 0, ?)
-                """).execute(arguments: [drawing.id.uuidString, id, drawing.title])
+                INSERT INTO drawing (id, messageID, position, title, isModel) VALUES (?, ?, 0, ?, ?)
+                """).execute(arguments: [drawing.id.uuidString, id, drawing.title, drawing.isModel])
         }
         for (index, file) in (message.madeFiles?.files ?? []).enumerated() {
             try database.cachedStatement(sql: """
@@ -160,7 +161,7 @@ nonisolated enum ChatRows {
             UUID(uuidString: row["id"]).map { ChatNote(id: $0, text: row["text"]) }
         }
         let drawings = try attachments("drawing", ofChat: chat, database: database) { row in
-            UUID(uuidString: row["id"]).map { ChatDrawing(id: $0, title: row["title"]) }
+            UUID(uuidString: row["id"]).map { ChatDrawing(id: $0, title: row["title"], isModel: row["isModel"]) }
         }
         let rows = try Row.fetchAll(database, sql: """
             SELECT id, author, text, time, way, jobID FROM message WHERE chatID = ? ORDER BY position

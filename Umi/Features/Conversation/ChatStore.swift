@@ -46,6 +46,7 @@ nonisolated struct ChatStore: Sendable {
     // One folder per chat inside it, for the pasted pictures sent in that chat.
     private static let chatFoldersName = "Chats"
     private static let drawingExtension = "svg"
+    private static let modelExtension = "html"
     private static let fileSuffixes = ["", "-journal", "-wal", "-shm"]
 
     private let folder: URL
@@ -73,9 +74,9 @@ nonisolated struct ChatStore: Sendable {
         "\(chatFoldersName)/\(chatID.uuidString)/\(fileID.uuidString).\(fileExtension)"
     }
 
-    // A drawing's SVG is kept in the same chat folder, so the chat's going takes it too.
-    static func drawingPath(of drawingID: UUID, inChat chatID: UUID) -> String {
-        keptPicturePath(of: drawingID, inChat: chatID, fileExtension: drawingExtension)
+    // A drawing's SVG, or a 3D model's page, is kept in the same chat folder, so the chat's going takes it too.
+    static func drawingPath(of drawingID: UUID, inChat chatID: UUID, isModel: Bool = false) -> String {
+        keptPicturePath(of: drawingID, inChat: chatID, fileExtension: isModel ? modelExtension : drawingExtension)
     }
 
     func place(ofKeptPicture path: String) -> URL {
@@ -222,7 +223,7 @@ nonisolated struct ChatStore: Sendable {
 
     private func isWrittenFile(_ entry: URL) throws -> Bool {
         try entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-            && ["png", "tiff", Self.drawingExtension].contains(entry.pathExtension)
+            && ["png", "tiff", Self.drawingExtension, Self.modelExtension].contains(entry.pathExtension)
     }
 
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.

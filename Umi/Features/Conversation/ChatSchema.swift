@@ -21,6 +21,7 @@ nonisolated enum ChatSchema {
         migrator.registerMigration(searchIndex, migrate: ChatSearchIndex.build)
         migrator.registerMigration("chatMarks", migrate: addChatMarks)
         migrator.registerMigration("chatDrawings", migrate: createDrawings)
+        migrator.registerMigration("chatModels", migrate: addModelKind)
         return migrator
     }
 
@@ -104,6 +105,13 @@ nonisolated enum ChatSchema {
     private static func createDrawings(_ database: Database) throws {
         try createAttachmentTable("drawing", database: database) { table in
             table.column("title", .text).notNull()
+        }
+    }
+
+    // A 3D model is kept as a drawing is, with its page as the file; this tells the two apart.
+    private static func addModelKind(_ database: Database) throws {
+        try database.alter(table: "drawing") { table in
+            table.add(column: "isModel", .boolean).notNull().defaults(to: false)
         }
     }
 
