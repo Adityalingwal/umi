@@ -148,7 +148,12 @@ nonisolated struct SVGScanner {
 
     private mutating func close(_ name: String) {
         if name == "svg" {
-            // A closing tag inside something dropped is not the root's; groups never closed are not shown.
+            // An svg inside the drawing is dropped, and its own closing tag is not the root's.
+            if let nested = frames.lastIndex(where: { $0.name == "svg" }) {
+                closeFrames(downTo: nested)
+                return
+            }
+            // A closing tag inside something else dropped is not the root's either; groups never closed are not shown.
             guard !frames.contains(where: \.isSkipped) else { return }
             frames = []
             child = Child()
