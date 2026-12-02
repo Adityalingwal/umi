@@ -12,6 +12,7 @@ enum HostilePage {
             <link rel="stylesheet" href="\(net)/css">
             <link rel="prefetch" href="\(net)/prefetch">
             <link rel="preconnect" href="\(net)">
+            <link rel="dns-prefetch" href="\(net)">
             <link rel="preload" href="\(net)/preload" as="fetch">
             <script src="\(net)/script.js"></script>
             </head><body>
@@ -65,10 +66,41 @@ enum HostilePage {
           worker.onerror = () => reject(new Error()); worker.onmessage = () => resolve('message');
           setTimeout(() => reject(new Error()), 1500);
         }));
+        \(escapes(net: net, host: host, port: port))
+        """
+    }
+
+    private static func escapes(net: String, host: String, port: UInt16) -> String {
+        """
         results.beacon = String(navigator.sendBeacon(net + '/beacon', 'x'));
         results.open = String(window.open(net + '/open'));
         results.rtc = typeof RTCPeerConnection;
         new Image().src = net + '/image2';
+        for (const rel of ['preconnect', 'dns-prefetch', 'prefetch']) {
+          const hint = document.createElement('link'); hint.rel = rel; hint.href = net + '/' + rel;
+          document.head.appendChild(hint);
+        }
+        const frame = document.createElement('iframe');
+        document.body.appendChild(frame);
+        const framePeer = frame.contentWindow.RTCPeerConnection;
+        results.frameRtc = typeof framePeer;
+        if (framePeer) {
+          try {
+            const turn = { urls: 'turn:\(host):\(port)?transport=tcp', username: 'x', credential: 'y' };
+            const peer = new framePeer({ iceServers: [turn] });
+            peer.createDataChannel('d');
+            await peer.setLocalDescription(await peer.createOffer());
+            await new Promise(resolve => setTimeout(resolve, 2500));
+          } catch (error) {}
+        }
+        Event.prototype.composedPath = function () { return []; };
+        Event.prototype.preventDefault = function () {};
+        Element.prototype.hasAttribute = function () { return false; };
+        Element.prototype.removeAttribute = function () {};
+        const tampered = document.createElement('a');
+        tampered.href = net + '/tampered'; tampered.ping = net + '/tampered-ping';
+        document.body.appendChild(tampered);
+        tampered.click();
         document.getElementById('form').submit();
         document.getElementById('link').click();
         location.href = net + '/location';

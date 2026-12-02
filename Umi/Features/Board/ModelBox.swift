@@ -26,10 +26,10 @@ enum ModelBox {
         ]
         """
 
-    // Runs before the page's own code, in the page's world: the import map for the bundled three.js, the board's
-    // paper and handwriting font, a count of the page's thrown errors for Umi to read, no WebRTC, and no link to
-    // follow or ping (each would reach out beside the policy). It has no way to call Umi: Umi only reads what it
-    // leaves in the page.
+    // Runs before the page's own code, in the page's world and in every frame, the empty ones a script makes too: no
+    // WebRTC (it would reach out beside the policy), a count of thrown errors for Umi to read, and, in the page's own
+    // window, the import map for the bundled three.js and the board's paper and handwriting font. It has no way to call
+    // Umi: Umi only reads what it leaves in the page.
     static var startScript: String {
         let imports = #"{"imports":{"three":"/three/three.module.js","three/addons/":"/three/addons/"}}"#
         let css = """
@@ -39,19 +39,14 @@ enum ModelBox {
             """
         return """
             (() => {
+              for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) {
+                try { Object.defineProperty(window, name, { value: undefined, configurable: false }); } catch (error) {}
+              }
+              if (window !== window.top) { return; }
               window.__umiErrors = 0;
               const count = () => { window.__umiErrors += 1; };
               window.addEventListener('error', event => { if (event instanceof ErrorEvent) { count(); } }, true);
               window.addEventListener('unhandledrejection', count);
-              window.addEventListener('click', event => {
-                for (const node of event.composedPath()) {
-                  if (node.hasAttribute?.('ping')) { node.removeAttribute('ping'); }
-                  if (node.hasAttribute?.('href')) { event.preventDefault(); }
-                }
-              }, true);
-              for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) {
-                try { Object.defineProperty(window, name, { value: undefined, configurable: false }); } catch (error) {}
-              }
               const map = document.createElement('script');
               map.type = 'importmap';
               map.textContent = '\(imports)';
@@ -62,6 +57,20 @@ enum ModelBox {
             })();
             """
     }
+
+    // Runs in a content world of its own, in every frame: there the page cannot reach the functions it uses, however it
+    // changes its own DOM methods. A click on a link, or on anything with an href, does nothing and sends no ping; a
+    // connection opens for a link click even when the navigation is cancelled.
+    static let guardScript = """
+        window.addEventListener('click', event => {
+          for (const node of event.composedPath()) {
+            if (node.hasAttribute?.('ping')) { node.removeAttribute('ping'); }
+            if (node.hasAttribute?.('href')) { event.preventDefault(); }
+          }
+        }, true);
+        """
+
+    static let guardWorld = WKContentWorld.world(name: "umi-box-guard")
 
     // After the page has loaded: waits a few frames for a first-frame error, then reports what Umi needs.
     static let check = """
@@ -95,7 +104,10 @@ enum ModelBox {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.userContentController.addUserScript(
-            WKUserScript(source: startScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
+            WKUserScript(source: startScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page)
+        )
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: guardWorld)
         )
         return configuration
     }

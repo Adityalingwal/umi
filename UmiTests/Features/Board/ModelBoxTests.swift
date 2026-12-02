@@ -30,7 +30,7 @@ struct ModelBoxTests {
         defer { server.stop() }
         let scene = ModelScene()
         let says = try await scene.load(HostilePage.html(host: host, server: port, secret: secret))
-        try await Task.sleep(for: .seconds(4))
+        try await Task.sleep(for: .seconds(7))
         let attempts = try await read("JSON.stringify(window.__attempts)", in: scene)
         let three = try await read("window.__three + ' ' + window.__addons", in: scene)
         let address = try await read("location.href", in: scene)
@@ -46,6 +46,7 @@ struct ModelBoxTests {
             #expect(attempts.contains("\"\(name)\":\"refused\""), "\(name) was not refused: \(attempts)")
         }
         #expect(attempts.contains("\"rtc\":\"undefined\""))
+        #expect(attempts.contains("\"frameRtc\":\"undefined\""), "a frame has WebRTC: \(attempts)")
         #expect(attempts.contains("\"open\":\"null\""))
     }
 
