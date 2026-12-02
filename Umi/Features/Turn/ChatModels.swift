@@ -1,16 +1,53 @@
 import Foundation
 
 // The 3D model builds as one question's answer may use them: a build it starts belongs to the question's chat, and only
-// a build of that chat can be stopped from it.
+// a build of that chat can be stopped from it. The models the chat kept can be changed or shown again from it.
 struct ChatModels {
     let builds: ModelBuilds
-    let chatID: UUID
+    let place: QuestionPlace
     // The builds the question was told about, which are the only ones its answer may stop.
     let told: [ModelBuild]
+    let kept: KeptModels
     let make: (ModelRequest) -> AsyncThrowingStream<String, any Error>
 
-    func start(_ header: ModelHeader, picture: ScreenPicture, usesVoice: Bool) {
-        builds.start(header, picture: picture, chatID: chatID, usesVoice: usesVoice, make: make)
+    init(
+        builds: ModelBuilds,
+        place: QuestionPlace,
+        told: [ModelBuild],
+        conversation: Conversation,
+        make: @escaping (ModelRequest) -> AsyncThrowingStream<String, any Error>
+    ) {
+        self.builds = builds
+        self.place = place
+        self.told = told
+        kept = KeptModels(chatID: place.chatID, conversation: conversation)
+        self.make = make
+    }
+
+    private var chatID: UUID {
+        place.chatID
+    }
+
+    // A model that changes a kept one is built from that page; a title that names no kept model starts nothing.
+    func start(_ header: ModelHeader, picture: ScreenPicture, usesVoice: Bool) throws {
+        var base: (() async -> ModelPage?)?
+        if let title = header.base {
+            guard let model = kept.named(title) else { throw ModelError.failed }
+            base = { await kept.page(of: model) }
+        }
+        builds.start(header, picture: picture, question: place, usesVoice: usesVoice, base: base, make: make)
+    }
+
+    // A kept model shown again by voice: its page runs in the board's closed box and its steps follow the voice.
+    func show(_ model: ChatDrawing, board: Board, voice: SpokenAnswer) async throws {
+        guard let page = await kept.page(of: model) else { throw ModelError.cannotShow }
+        do {
+            try await ModelPlayback(board: board, voice: voice).play(model.title, page: page, forChat: chatID)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw ModelError.cannotShow
+        }
     }
 
     // Umi's line for the stop. A title names exactly one of the builds the question was told about, and that build

@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Where an answer drew, in the chat: "Drew <title>" with a small drawing icon. A click stops whatever is being answered
-// and says the drawing again on the board; a drawing whose file is gone says it can't be found.
+// Where an answer drew, in the chat: "Drew <title>" with a small drawing icon, or a cube for a 3D model. A click stops
+// whatever is being answered and says the drawing again on the board; one whose file is gone says it can't be found.
 struct DrewLine: View {
     let drawing: ChatDrawing
     @Environment(Notch.self) private var notch
@@ -13,7 +13,7 @@ struct DrewLine: View {
         Button {
             Task { await replay() }
         } label: {
-            DrewLabel(title: drawing.title, isMissing: isMissing, isHovered: isHovered)
+            DrewLabel(drawing: drawing, isMissing: isMissing, isHovered: isHovered)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -24,7 +24,9 @@ struct DrewLine: View {
     }
 
     private func check() async {
-        isMissing = !(await conversation.hasDrawingFile(drawing.id, inChat: conversation.currentChatID))
+        isMissing = !(await conversation.hasDrawingFile(
+            drawing.id, inChat: conversation.currentChatID, isModel: drawing.isModel
+        ))
     }
 
     private func replay() async {
@@ -35,15 +37,19 @@ struct DrewLine: View {
 }
 
 private struct DrewLabel: View {
-    let title: String
+    let drawing: ChatDrawing
     let isMissing: Bool
     let isHovered: Bool
 
+    private var symbol: String {
+        isMissing ? "exclamationmark.triangle" : (drawing.isModel ? "cube" : "pencil.and.scribble")
+    }
+
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: isMissing ? "exclamationmark.triangle" : "pencil.and.scribble")
+            Image(systemName: symbol)
                 .font(.system(size: 12))
-            Text("Drew \(title)")
+            Text("Drew \(drawing.title)")
                 .font(.system(size: 13))
                 .lineLimit(2)
                 .strikethrough(isMissing)

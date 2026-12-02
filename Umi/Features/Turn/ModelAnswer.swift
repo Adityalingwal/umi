@@ -6,17 +6,24 @@ struct ModelAnswer {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     let make: (ModelRequest) -> AsyncThrowingStream<String, any Error>
 
-    func page(for header: ModelHeader, picture: ScreenPicture) async throws -> ModelPage {
+    func page(for header: ModelHeader, picture: ScreenPicture, base: ModelPage?) async throws -> ModelPage {
         let request = ModelRequest(
             title: header.title,
             brief: header.brief,
             screenJPEG: picture.jpegData,
             screenWidth: picture.width,
-            screenHeight: picture.height
+            screenHeight: picture.height,
+            basePage: base?.html
         )
         let started = ContinuousClock.now
         let briefLength = header.brief.count
-        logger.notice("The 3D model's second call starts: a brief of \(briefLength, privacy: .public) characters")
+        let baseLength = base?.html.count ?? 0
+        logger.notice(
+            """
+            The 3D model's second call starts: a brief of \(briefLength, privacy: .public) characters, \
+            a base page of \(baseLength, privacy: .public)
+            """
+        )
         let page = try await collectPage(from: make(request))
         let seconds = Int((started.duration(to: .now) / .seconds(1)).rounded())
         let length = page.html.count

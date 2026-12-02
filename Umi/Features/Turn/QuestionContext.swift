@@ -14,8 +14,9 @@ struct QuestionContext {
     let filesNotRead: [GivenFiles.CannotRead]
     let job: Job?
     let boardBrief: String?
-    // The 3D models still being built in the question's chat.
+    // The 3D models still being built in the question's chat, and those it has kept.
     let buildingModels: [ModelBuild]
+    let keptModels: [ChatDrawing]
 
     // The jobs are those that may be told to a question, newest first. A follow-up's files are read again first,
     // once the picture a question kept is written.
@@ -36,6 +37,7 @@ struct QuestionContext {
         note = conversation.note(ofChat: question.chatID)
         job = jobs.first { $0.chatID == question.chatID }
         buildingModels = builds
+        keptModels = conversation.models(inChat: question.chatID)
         await Self.teachBoard(board, of: question.chatID, from: conversation)
         boardBrief = board.brief(forChat: question.chatID)
     }
@@ -43,7 +45,7 @@ struct QuestionContext {
     // The board is told the chat's kept drawings as their files hold them now, after the saves asked for before.
     private static func teachBoard(_ board: Board, of chatID: UUID, from conversation: Conversation) async {
         var files: [KeptDrawingFile] = []
-        for drawing in conversation.drawings(inChat: chatID) {
+        for drawing in conversation.drawings(inChat: chatID) where !drawing.isModel {
             guard let svg = await conversation.drawingFile(drawing.id, inChat: chatID) else { continue }
             files.append(KeptDrawingFile(id: drawing.id, title: drawing.title, svg: svg))
         }
@@ -55,6 +57,6 @@ struct QuestionContext {
     }
 
     var modelBrief: String? {
-        ModelBrief.text(forBuilding: buildingModels.map(\.title))
+        ModelBrief.text(forBuilding: buildingModels.map(\.title), kept: keptModels.map(\.title))
     }
 }

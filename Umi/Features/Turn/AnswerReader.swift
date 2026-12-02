@@ -40,17 +40,15 @@ struct AnswerReader {
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
     private var modelText = ""
-    // A kept drawing the answer shows again once its sentence is said.
-    private var replaying: SavedDrawing?
+    // A kept drawing, or 3D model, the answer shows again once its sentence is said.
+    private var replaying: Reopened?
     private var regions = DrawingRegions()
     private var readText = ""
 
     var arrivedText: String {
-        if case .drawing = form {
-            return drawingSpokenText
-        }
-        if case .model = form {
-            return drawingSpokenText
+        switch form {
+        case .drawing, .model: return drawingSpokenText
+        default: break
         }
         var rest = tags
         return rest.finish().reduce(into: readText) { text, part in
@@ -221,6 +219,9 @@ struct AnswerReader {
         case .drawing:
             try drawing.end()
             try useReadyLines()
+            if case .model(let model) = replaying {
+                try await models?.show(model, board: board, voice: voice)
+            }
             board.endReading()
             voice.endText()
         case .model:
@@ -277,7 +278,7 @@ extension AnswerReader {
     private mutating func startModel() throws {
         let header = try ModelHeader.decode(modelText)
         guard let models else { throw ModelError.failed }
-        models.start(header, picture: picture, usesVoice: !voice.isSilent)
+        try models.start(header, picture: picture, usesVoice: !voice.isSilent)
         say(ModelLine.start(for: header))
         voice.endText()
     }
@@ -302,7 +303,7 @@ extension AnswerReader {
                 try board.edit(title, of: base, forChat: chatID)
                 regions.bodyBegins()
             case .reopen(let title):
-                replaying = try board.reopen(title, forChat: chatID)
+                replaying = try Reopened.of(title, board: board, chatID: chatID, models: models)
             case .definitions(let markup):
                 board.addDefinitions(markup)
             case .step(let step):
@@ -310,7 +311,7 @@ extension AnswerReader {
                 say(step.say)
             case .say(let sentence):
                 say(sentence)
-                if let kept = replaying {
+                if case .drawing(let kept) = replaying {
                     DrawingPlayback(board: board, voice: voice).play(kept)
                     replaying = nil
                 }

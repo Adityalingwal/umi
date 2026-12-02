@@ -292,7 +292,7 @@ extension Turn {
         parts.userActions += 1
         let askedAt = parts.userActions
         guard let kept = keptDrawing(drawingID, inChat: chatID),
-              let svg = await conversation.drawingFile(kept.id, inChat: chatID) else {
+              let file = await conversation.drawingFile(kept.id, inChat: chatID, isModel: kept.isModel) else {
             logger.error("A kept drawing could not be shown again: its file is missing")
             return
         }
@@ -301,7 +301,11 @@ extension Turn {
             logger.notice("A click on a kept drawing was dropped: its chat or drawing changed while it was read")
             return
         }
-        guard let saved = SavedDrawing(id: kept.id, title: kept.title, svg: svg) else {
+        guard !kept.isModel else {
+            replayModel(kept, file: file, inChat: chatID, readsAloud: readsAloud)
+            return
+        }
+        guard let saved = SavedDrawing(id: kept.id, title: kept.title, svg: file) else {
             logger.error("A kept drawing could not be shown again: its file is not a drawing")
             return
         }
@@ -320,6 +324,35 @@ extension Turn {
             guard let self else { return }
             await follower.followToEnd(voice, pointing: nil)
             parts.release(voice)
+        }
+    }
+
+    // A kept 3D model runs again in the board's closed box and its steps are said with the voice, like a drawing's.
+    private func replayModel(_ kept: ChatDrawing, file: Data, inChat chatID: UUID, readsAloud: Bool) {
+        guard let page = String(data: file, encoding: .utf8).flatMap(ModelPage.init) else {
+            logger.error("A kept 3D model could not be shown again: its file is not a page")
+            return
+        }
+        cancel()
+        let voice = speaker.typedAnswer(readsAloud: readsAloud)
+        parts.speaking = voice
+        parts.questionChat = chatID
+        start(voice, for: .typed)
+        parts.answering = Task { [weak self] in
+            guard let self else { return }
+            defer { parts.release(voice) }
+            do {
+                try await ModelPlayback(board: board, voice: voice).play(kept.title, page: page, forChat: chatID)
+                voice.endText()
+                logger.notice("A kept 3D model is shown again with the voice")
+            } catch is CancellationError {
+                return
+            } catch {
+                logger.error("A kept 3D model could not be shown: \(StopReason.text(for: error), privacy: .public)")
+                voice.speak(UmiLine.couldNotShowModel)
+                voice.endText()
+            }
+            await follower.followToEnd(voice, pointing: nil)
         }
     }
 
