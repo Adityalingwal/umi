@@ -134,8 +134,6 @@ struct AnswerReader {
             await actOnJobTag()
             try Task.checkCancellation()
             try finish()
-            guard !asksForDocument else { return }
-            board.answerRead(forChat: chatID)
         } catch {
             board.fail()
             throw error

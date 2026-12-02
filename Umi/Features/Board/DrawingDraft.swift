@@ -12,10 +12,7 @@ struct DrawingDraft {
 
     private static let untitled = "Umi Board"
 
-    var title: String {
-        didSet { isNamed = true }
-    }
-    private(set) var isNamed: Bool
+    var title: String
     let isEdit: Bool
     private(set) var steps: [DrawingStep] = []
     private(set) var revealedSteps = 0
@@ -26,7 +23,6 @@ struct DrawingDraft {
 
     init(title: String?, isEdit: Bool = false) {
         self.title = title ?? Self.untitled
-        isNamed = title != nil
         self.isEdit = isEdit
     }
 

@@ -147,13 +147,6 @@ final class Board {
         end(because: "the answer ended before it was complete")
     }
 
-    // Only the answering chat's stopped drawing is forgotten.
-    func answerRead(forChat chatID: UUID) {
-        guard draft?.isEdit != true, drawings[chatID]?.unfinished != nil else { return }
-        drawings[chatID]?.unfinished = nil
-        logger.notice("Board forgets the stopped drawing: this answer did not edit it")
-    }
-
     // Clear chat: the brain no longer knows any chat, so a drawing on screen goes too.
     func forget() {
         draft = nil
