@@ -138,7 +138,9 @@ struct AnswerReader {
             try Task.checkCancellation()
             try finish()
         } catch {
-            board.fail(atPiece: voice.pieceCount)
+            if !Task.isCancelled, !(error is CancellationError) {
+                board.fail(atPiece: voice.pieceCount)
+            }
             throw error
         }
     }
