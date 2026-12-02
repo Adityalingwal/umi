@@ -226,10 +226,10 @@ final class Board {
     }
 
     private func restoreLastComplete(because reason: String) {
-        if let lastComplete {
-            content.show(lastComplete)
-            window.setTitle(lastComplete.title)
-            logger.notice("Board drawing dropped (\(reason, privacy: .public)); the last complete drawing is back")
+        if let kept = unfinished ?? lastComplete {
+            content.show(kept)
+            window.setTitle(kept.title)
+            logger.notice("Board drawing dropped (\(reason, privacy: .public)); the drawing kept before it is back")
         } else {
             content.clear()
             window.hide()
