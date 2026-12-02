@@ -17,6 +17,10 @@ nonisolated struct ModelPage: Sendable {
         }
         guard let start = text.range(of: #"<!doctype|<html"#, options: [.regularExpression, .caseInsensitive]),
               text.count <= Self.mostCharacters else { return nil }
-        html = String(text[start.lowerBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        var page = text[start.lowerBound...]
+        if let end = page.range(of: "</html>", options: [.backwards, .caseInsensitive]) {
+            page = page[..<end.upperBound]
+        }
+        html = String(page).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
