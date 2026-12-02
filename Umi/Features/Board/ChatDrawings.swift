@@ -21,7 +21,12 @@ struct ChatDrawings {
     // The drawing an edit starts from: the one named, which must exist, else the board's, else the newest kept.
     func base(named title: String?) -> Held? {
         if let title {
-            return saved(named: title).map { Held(id: $0.id, drawing: $0.drawing, isStopped: false) }
+            if let named = saved(named: title) {
+                return Held(id: named.id, drawing: named.drawing, isStopped: false)
+            }
+            // With no chats database nothing is kept, but the drawing on the board can still be named.
+            let wanted = SavedDrawing.normalized(title)
+            return held.flatMap { SavedDrawing.normalized($0.drawing.title) == wanted ? $0 : nil }
         }
         if let held {
             return held
