@@ -28,6 +28,7 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.underPageBackgroundColor = BoardPaper.modelNSColor
+        webView.alphaValue = 0
     }
 
     // Loads the page and runs it until its first frames, and gives back the sentence of each step. Fails when the page
@@ -38,6 +39,7 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
         let rules = try await WKContentRuleListStore.default().compileContentRuleList(
             forIdentifier: "umi-model-box", encodedContentRuleList: ModelBox.rules
         )
+        try Task.checkCancellation()
         if let rules {
             webView.configuration.userContentController.add(rules)
         }
@@ -47,6 +49,8 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
         try Task.checkCancellation()
         let says = try validated(report)
         stepCount = says.count
+        try await showFirstStep()
+        try Task.checkCancellation()
         driving = Task { [weak self, targets] in
             for await target in targets {
                 guard let self else { return }
@@ -62,10 +66,35 @@ final class ModelScene: NSObject, WKNavigationDelegate, WKUIDelegate {
         targetContinuation.yield(min(step, stepCount))
     }
 
+    // The page is shown, from behind the board's "Building…" look, when the voice reaches its first sentence.
+    func uncover() {
+        webView.alphaValue = 1
+    }
+
     func stop() {
+        webView.stopLoading()
+        finishLoading(with: CancellationError())
         driving?.cancel()
         driving = nil
         targetContinuation.finish()
+    }
+
+    // Step 1 is shown while the page is still covered, so a page that breaks on it fails like one that breaks on its
+    // first frame, before any sentence is spoken; the voice's first reveal then has nothing left to call.
+    private func showFirstStep() async throws {
+        let isShown = await evaluate(ModelBox.showStep, arguments: ["step": 1]) as? Bool ?? false
+        let errors = await evaluate(ModelBox.settle, arguments: [:]) as? Int ?? 1
+        guard isShown, errors == 0 else {
+            logger.error(
+                """
+                The model page broke on its first step: shown \(isShown, privacy: .public), \
+                errors \(errors, privacy: .public)
+                """
+            )
+            throw ModelSceneFailure.brokeBeforeFirstStep
+        }
+        shownSteps = 1
+        logger.notice("The model page showed step 1 behind its cover, no error")
     }
 
     private func showSteps(upTo target: Int) async {

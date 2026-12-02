@@ -72,14 +72,19 @@ enum ModelBox {
 
     static let guardWorld = WKContentWorld.world(name: "umi-box-guard")
 
-    // After the page has loaded: waits a few frames for a first-frame error, then reports what Umi needs.
-    static let check = """
+    // Waits a few frames, or 2.5 s when there are none, so an error in the first frames is counted.
+    private static let waitFrames = """
         await new Promise(resolve => {
           let frames = 0;
           const next = () => { frames += 1; if (frames >= 4) { resolve(); } else { requestAnimationFrame(next); } };
           requestAnimationFrame(next);
           setTimeout(resolve, 2500);
         });
+        """
+
+    // After the page has loaded: waits for a first-frame error, then reports what Umi needs.
+    static let check = waitFrames + """
+
         const steps = window.umiSteps;
         const valid = Array.isArray(steps) && typeof window.umiShowStep === 'function';
         return JSON.stringify({
@@ -88,6 +93,9 @@ enum ModelBox {
           says: valid ? steps.map(step => (step && typeof step.say === 'string') ? step.say : null) : []
         });
         """
+
+    // After step 1 was shown while the page is covered: the errors that step brought.
+    static let settle = waitFrames + "\nreturn window.__umiErrors || 0;"
 
     // Umi shows each step itself, as its sentence is spoken.
     static let showStep = """

@@ -48,6 +48,7 @@ final class BoardContent {
     }
 
     func modelShowing() {
+        model?.uncover()
         isWaiting = false
     }
 
