@@ -16,6 +16,7 @@ struct ModelPlayback {
 
     // The kept page runs in the board's closed box, as a new one does; its sentences come back once it is up.
     func play(_ title: String, page: ModelPage, forChat chatID: UUID) async throws {
+        try Task.checkCancellation()
         let sentences = try await board.openModel(title, page: page.html, forChat: chatID)
         try Task.checkCancellation()
         addSteps(sentences)
