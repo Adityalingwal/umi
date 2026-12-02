@@ -186,8 +186,9 @@ struct BrainReading {
         from start: AnswerStart,
         offering frontDocument: FrontWindowDocument?
     ) async -> AnswerAsks {
+        let picked = brain.picked()
         let first = await send(
-            brain.answer(brainQuestion), asking, from: start, mayAskForDocument: frontDocument != nil
+            picked.answer(brainQuestion), asking, from: start, mayAskForDocument: frontDocument != nil, using: picked
         )
         guard first.asksForDocument, let frontDocument, !Task.isCancelled else { return first.asks }
         var again = brainQuestion
@@ -199,7 +200,9 @@ struct BrainReading {
             asking.voice.speak(line)
         }
         logger.notice("The question goes to the brain again with the front window's document")
-        let second = await send(brain.answer(again), asking, from: start.adding(line), mayAskForDocument: false)
+        let second = await send(
+            picked.answer(again), asking, from: start.adding(line), mayAskForDocument: false, using: picked
+        )
         return first.asks.after(second.asks)
     }
 
@@ -229,7 +232,8 @@ struct BrainReading {
         _ answer: AsyncThrowingStream<String, any Error>,
         _ asking: Asking,
         from start: AnswerStart,
-        mayAskForDocument: Bool
+        mayAskForDocument: Bool,
+        using picked: any Brain
     ) async -> (asksForDocument: Bool, asks: AnswerAsks) {
         let (conversation, question, voice, pointing) = (conversation, asking.question, asking.voice, asking.pointing)
         var reader = AnswerReader(
@@ -239,7 +243,8 @@ struct BrainReading {
             board: board,
             jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, jobOfChat: start.jobOfChat),
             filesForJob: start.filesForJob,
-            mayAskForDocument: mayAskForDocument
+            mayAskForDocument: mayAskForDocument,
+            modelAnswer: ModelAnswer(make: { picked.makeModel($0) }, board: board)
         ) { text, sources in
             conversation.writeAnswer(start.shown(text), sources: sources, to: question.place)
         }

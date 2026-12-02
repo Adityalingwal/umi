@@ -6,6 +6,8 @@ struct AnswerReader {
         case undecided
         case spoken
         case drawing
+        // One line asking for a 3D model; the model itself comes from a second call once the answer has ended.
+        case model
     }
 
     private static let svgOpening = "<svg"
@@ -19,6 +21,7 @@ struct AnswerReader {
     // Only an answer to a question that offered the front window's document may ask for it.
     private let mayAskForDocument: Bool
     private let written: (String, [AnswerSource]) -> Void
+    private let modelAnswer: ModelAnswer?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
     private var undecidedText = ""
@@ -36,6 +39,7 @@ struct AnswerReader {
     private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
+    private var modelText = ""
     // A kept drawing the answer shows again once its sentence is said.
     private var replaying: SavedDrawing?
     private var regions = DrawingRegions()
@@ -43,6 +47,9 @@ struct AnswerReader {
 
     var arrivedText: String {
         if case .drawing = form {
+            return drawingSpokenText
+        }
+        if case .model = form {
             return drawingSpokenText
         }
         var rest = tags
@@ -92,6 +99,7 @@ struct AnswerReader {
         jobs: ChatJobs,
         filesForJob: [JobUserFile],
         mayAskForDocument: Bool,
+        modelAnswer: ModelAnswer? = nil,
         written: @escaping (String, [AnswerSource]) -> Void
     ) {
         self.voice = voice
@@ -101,6 +109,7 @@ struct AnswerReader {
         self.jobs = jobs
         self.filesForJob = filesForJob
         self.mayAskForDocument = mayAskForDocument
+        self.modelAnswer = modelAnswer
         self.written = written
     }
 
@@ -124,19 +133,19 @@ struct AnswerReader {
             }
             try Task.checkCancellation()
             try finishTagReaders()
-            logSources()
+            AnswerTagLog.sources(sourceTags)
             let nameTagCount = nameTags.tagCount
             if nameTagCount > 0 {
                 logger.notice("Chat-name tags taken out of the answer: \(nameTagCount, privacy: .public)")
             }
-            logNewChatTags()
-            logNextSteps()
+            AnswerTagLog.newChat(newChatTags)
+            AnswerTagLog.nextSteps(nextStepTags)
             if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
                 logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
             await actOnJobTag()
             try Task.checkCancellation()
-            try finish()
+            try await finish()
         } catch {
             if !Task.isCancelled, !(error is CancellationError) {
                 board.fail(atPiece: voice.pieceCount)
@@ -165,11 +174,16 @@ struct AnswerReader {
         case .undecided:
             undecidedText += piece
             let opening = undecidedText.drop(while: \.isWhitespace)
-            guard let first = opening.first, !Self.mayBecomeSVGOpening(opening) else { return }
+            guard let first = opening.first, !Self.mayBecomeSVGOpening(opening),
+                  !ModelHeader.mayBecomeOpening(opening) else { return }
             let text = undecidedText
             undecidedText = ""
+            if ModelHeader.isOpening(opening) {
+                form = .model
+                modelText = text
+                logger.notice("The answer asks for a 3D model")
             // An SVG with no first line is a drawing that cannot be read, never words for the voice.
-            if first == "{" || opening.hasPrefix(Self.svgOpening) {
+            } else if first == "{" || opening.hasPrefix(Self.svgOpening) {
                 form = .drawing
                 logger.notice("The answer is a drawing")
                 board.expectDrawing(forChat: chatID)
@@ -182,6 +196,8 @@ struct AnswerReader {
             readSpoken(piece)
         case .drawing:
             try readDrawing(piece)
+        case .model:
+            modelText += piece
         }
     }
 
@@ -189,7 +205,7 @@ struct AnswerReader {
         opening.count < svgOpening.count && svgOpening.hasPrefix(opening)
     }
 
-    private mutating func finish() throws {
+    private mutating func finish() async throws {
         switch form {
         case .undecided where asksForDocument:
             logger.notice("The answer asks for the front window's document")
@@ -207,6 +223,8 @@ struct AnswerReader {
             try useReadyLines()
             board.endReading()
             voice.endText()
+        case .model:
+            try await playModel()
         }
     }
 
@@ -250,21 +268,24 @@ struct AnswerReader {
         guard !text.isEmpty else { return }
         voice.stream(text)
     }
-
-    private func logSources() {
-        let named = sourceTags.tagCount
-        let shown = sourceTags.sources.count
-        let dropped = sourceTags.droppedCount
-        guard named > 0 || dropped > 0 else { return }
-        logger.notice("The answer named \(named, privacy: .public) sources; \(shown, privacy: .public) show as chips")
-        if dropped > 0 {
-            logger.notice("Source tags dropped as never closed: \(dropped, privacy: .public)")
-        }
-    }
 }
 
 // In its own extension, so the struct's body stays within SwiftLint's length limit.
 extension AnswerReader {
+    // The steps go to the board and the voice as a kept drawing's do: each step shows as its sentence is spoken.
+    private mutating func playModel() async throws {
+        let header = try ModelHeader.decode(modelText)
+        guard let modelAnswer else { throw ModelError.failed(title: header.title) }
+        let sentences = try await modelAnswer.sentences(for: header, picture: picture, forChat: chatID)
+        try Task.checkCancellation()
+        for sentence in sentences {
+            board.add(DrawingStep(say: sentence, markup: ""), piece: voice.pieceCount)
+            say(sentence)
+        }
+        board.endReading()
+        voice.endText()
+    }
+
     private mutating func readDrawing(_ text: String) throws {
         try drawing.add(text)
         try useReadyLines()
@@ -339,29 +360,6 @@ extension AnswerReader {
         regions.bodyEnded()
         if !footer.isEmpty {
             try add(through(nameTags.add(footer)))
-        }
-    }
-
-    private func logNextSteps() {
-        let count = nextStepTags.tagCount
-        if count > 0 {
-            logger.notice("Next-step tags taken out of the answer: \(count, privacy: .public)")
-        }
-        if nextStepTags.hasUnfinishedTag {
-            logger.notice("A next-step tag was never closed; it was taken out and gives no question")
-        }
-    }
-
-    private func logNewChatTags() {
-        let count = newChatTags.tagCount
-        if count > 0 {
-            logger.notice("New-chat tags taken out of the answer: \(count, privacy: .public)")
-        }
-        if newChatTags.hasUnfinishedTag {
-            logger.notice("A new-chat tag was never closed; it was taken out and asks for nothing")
-        }
-        if newChatTags.isNoteTooLong {
-            logger.notice("The new chat's note was too long to be a note, so the new chat starts empty")
         }
     }
 

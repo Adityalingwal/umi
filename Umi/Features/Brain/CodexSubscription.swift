@@ -79,6 +79,39 @@ final class CodexSubscription: Brain {
         return stream
     }
 
+    // The second call of a 3D model runs in a thread of its own on the same Codex, with the 3D prompt as its
+    // instructions, so the chat's own thread and its conversation stay as they are. The thread lasts one answer.
+    func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let building = Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard executable.locate(environment: environment) != nil else {
+                    stop()
+                    throw BrainError.notInstalled(.codex)
+                }
+                let thread = try await startThread(instructions: ModelPrompt.page)
+                try await CodexTurn(thread: thread, logger: logger).relay(
+                    model: request,
+                    effort: Self.effort,
+                    into: continuation
+                )
+                continuation.finish()
+            } catch is CancellationError {
+                continuation.finish(throwing: CancellationError())
+            } catch let error as BrainError {
+                continuation.finish(throwing: error)
+            } catch {
+                logger.error("Codex failed unexpectedly: \(error.localizedDescription)")
+                continuation.finish(throwing: BrainError.failed(.codex))
+            }
+        }
+        continuation.onTermination = { _ in
+            building.cancel()
+        }
+        return stream
+    }
+
     // A warm Codex keeps the login it started with, so a changed login file means starting it again.
     // It also keeps running after Codex is uninstalled, so a missing executable stops it.
     private func currentThread() async throws -> CodexThread {
@@ -110,12 +143,12 @@ final class CodexSubscription: Brain {
         return try await startThread()
     }
 
-    private func startThread() async throws -> CodexThread {
+    private func startThread(instructions: String = UmiPrompt.withWebLookups) async throws -> CodexThread {
         let (connection, login) = try await runningConnection()
         try await folders.prepare()
         let result = try await connection.request("thread/start", [
             "ephemeral": true,
-            "baseInstructions": UmiPrompt.withWebLookups,
+            "baseInstructions": instructions,
             "sandbox": "read-only",
             "approvalPolicy": "never",
             "model": Self.model,

@@ -1,7 +1,7 @@
 nonisolated enum UmiPrompt {
     static let withWebLookups = [
         context, spokenWords, spokenAnswer, showingAgain, teaching, DrawingPrompt.answer, DrawingPrompt.edits,
-        backgroundJobs, userMark, givenFiles, frontWindowDocument, webLookups, chatName, newChat
+        ModelPrompt.request, backgroundJobs, userMark, givenFiles, frontWindowDocument, webLookups, chatName, newChat
     ].joined(separator: "\n\n")
 
     private static let context = """
@@ -15,7 +15,8 @@ nonisolated enum UmiPrompt {
         and the background job: the one running now, or the last one that ended. \
         Use them to understand a follow-up question; \
         when the topic has changed, answer from the new question and screen. \
-        Answer the user's question, spoken or typed, in one of two forms: a spoken answer, or a drawing answer.
+        Answer the user's question, spoken or typed, in one of three forms: \
+        a spoken answer, a drawing answer, or a 3D model answer.
         """
 
     private static let spokenWords = """

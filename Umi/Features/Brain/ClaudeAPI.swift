@@ -25,11 +25,23 @@ final class ClaudeAPI {
         if failsOnPurpose {
             throw ClaudeAPIProblem.failedOnPurpose
         }
-        let request = try await ClaudeAPIRequest.make(for: question, key: key)
+        try await send(ClaudeAPIRequest.make(for: question, key: key), giving: give)
+    }
+
+    // The second call of a 3D model, with the same fallback rule: a problem before any text means the CLI may try.
+    func makeModel(_ model: ModelRequest, key: ClaudeAPIKey, giving give: @escaping (String) -> Void) async throws {
+        if failsOnPurpose {
+            throw ClaudeAPIProblem.failedOnPurpose
+        }
+        try await send(ClaudeAPIRequest.makeModel(for: model, key: key), giving: give)
+    }
+
+    private func send(_ request: ClaudeAPIRequest, giving give: @escaping (String) -> Void) async throws {
         let bytes = request.urlRequest.httpBody?.count ?? 0
         let pictures = request.pictureCount
         logger.notice("Sent Claude's API \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
-        logger.notice("Claude's API tools: \(ClaudeAPIWebTools.described, privacy: .public)")
+        let tools = request.toolsText
+        logger.notice("Claude's API tools: \(tools, privacy: .public)")
         let call = ClaudeAPICall(give: give)
         let reading = Task { try await read(request.urlRequest, in: call) }
         let deadline = Task {

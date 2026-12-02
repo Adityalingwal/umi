@@ -11,13 +11,34 @@ struct CodexTurn {
         effort: String,
         into continuation: AsyncThrowingStream<String, any Error>.Continuation
     ) async throws {
+        let threadID = thread.id
+        try await relay(into: continuation) { id in
+            try await CodexTurnRequest.line(id: id, threadID: threadID, effort: effort, question: question)
+        }
+    }
+
+    func relay(
+        model request: ModelRequest,
+        effort: String,
+        into continuation: AsyncThrowingStream<String, any Error>.Continuation
+    ) async throws {
+        let threadID = thread.id
+        try await relay(into: continuation) { id in
+            try CodexTurnRequest.line(id: id, threadID: threadID, effort: effort, model: request)
+        }
+    }
+
+    private func relay(
+        into continuation: AsyncThrowingStream<String, any Error>.Continuation,
+        line makeLine: (Int) async throws -> Data
+    ) async throws {
         let connection = thread.connection
         defer { connection.release(thread: thread.id) }
         try await CodexGate.checkSignIn(connection)
         try Task.checkCancellation()
         let events = connection.events(forThread: thread.id)
         let id = connection.nextRequestID()
-        let line = try await CodexTurnRequest.line(id: id, threadID: thread.id, effort: effort, question: question)
+        let line = try await makeLine(id)
         try Task.checkCancellation()
         let started = try await connection.send(line, awaiting: id)
         guard let turnID = (started["turn"] as? [String: Any])?["id"] as? String else {

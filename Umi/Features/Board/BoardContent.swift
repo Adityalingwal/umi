@@ -17,9 +17,12 @@ struct ShownDrawing {
 final class BoardContent {
     private(set) var shown = ShownDrawing()
     private(set) var isWaiting = false
+    // The 3D model on the board, which takes the place of the drawing.
+    private(set) var model: ModelScene?
+    private var modelSentences: [String] = []
 
     var summary: String {
-        shown.pieces.compactMap(\.say).joined(separator: " ")
+        model != nil ? modelSentences.joined(separator: " ") : shown.pieces.compactMap(\.say).joined(separator: " ")
     }
 
     var isEmpty: Bool {
@@ -27,8 +30,26 @@ final class BoardContent {
     }
 
     func startDrawing() {
+        dropModel()
         shown = ShownDrawing()
         isWaiting = true
+    }
+
+    // The model's page loads on the board, behind the waiting look, until its first step shows.
+    func startModel(_ scene: ModelScene) {
+        dropModel()
+        shown = ShownDrawing()
+        model = scene
+        isWaiting = true
+    }
+
+    func modelLoaded(sentences: [String]) {
+        modelSentences = sentences
+    }
+
+    func modelShowing() {
+        model?.uncover()
+        isWaiting = false
     }
 
     func startEditing(_ drawing: Drawing) {
@@ -47,13 +68,21 @@ final class BoardContent {
     }
 
     func show(_ drawing: Drawing) {
+        dropModel()
         shown = ShownDrawing(pieces: drawing.definitions.map { ShownPiece(markup: $0, say: nil, fades: false) }
             + drawing.steps.map { ShownPiece(markup: $0.markup, say: $0.say, fades: false) })
         isWaiting = false
     }
 
     func clear() {
+        dropModel()
         shown = ShownDrawing()
         isWaiting = false
+    }
+
+    private func dropModel() {
+        model?.stop()
+        model = nil
+        modelSentences = []
     }
 }

@@ -141,7 +141,13 @@ final class Board {
         guard var draft else { return }
         let reveal = draft.reveal(sentences: count)
         self.draft = draft
-        if !reveal.isEmpty {
+        if draft.isModel {
+            if !reveal.isEmpty {
+                content.model?.show(upTo: draft.revealedSteps)
+                content.modelShowing()
+                logger.notice("Board asked the model page for step \(draft.revealedSteps, privacy: .public)")
+            }
+        } else if !reveal.isEmpty {
             content.reveal(reveal, replacing: draft.isEdit && reveal.isFirst && !reveal.steps.isEmpty)
             logger.notice(
                 """
@@ -222,6 +228,10 @@ final class Board {
     private func end(because reason: String) {
         guard let draft else { return }
         self.draft = nil
+        if draft.isModel {
+            endModel(draft, because: reason)
+            return
+        }
         if let replayed = draft.replaying {
             endReplay(of: replayed, shown: draft.revealedSteps, because: reason)
             return
@@ -286,5 +296,49 @@ final class Board {
             window.hide()
             logger.notice("Board drawing dropped (\(reason, privacy: .public)); the board closed")
         }
+    }
+}
+
+// In its own extension, so the class's body stays within SwiftLint's length limit.
+extension Board {
+    // The model's page is put on the board and run in its closed box; its steps' sentences come back once it is up.
+    // With a page that does not run, the board goes back to what it showed before, and nothing is kept.
+    func openModel(_ title: String, page: String, forChat chatID: UUID) async throws -> [String] {
+        claim(for: chatID)
+        let scene = ModelScene()
+        let draft = DrawingDraft(title: title, isModel: true)
+        self.draft = draft
+        content.startModel(scene)
+        window.setTitle(title)
+        show(forChat: chatID)
+        logger.notice("Board opened for a new 3D model, Building… shows")
+        do {
+            let sentences = try await scene.load(page)
+            content.modelLoaded(sentences: sentences)
+            return sentences
+        } catch {
+            if self.draft?.id == draft.id {
+                self.draft = nil
+                restoreHeld(because: "its page did not run")
+            }
+            throw error
+        }
+    }
+
+    // A model is not kept yet. The steps shown stay on the board, which then holds no drawing for a question to change;
+    // with none shown the board goes back.
+    private func endModel(_ draft: DrawingDraft, because reason: String) {
+        guard draft.revealedSteps > 0 else {
+            restoreHeld(because: reason)
+            return
+        }
+        held = nil
+        let (shown, total) = (draft.revealedSteps, draft.steps.count)
+        logger.notice(
+            """
+            Board model ended after \(shown, privacy: .public) of \(total, privacy: .public) steps \
+            (\(reason, privacy: .public))
+            """
+        )
     }
 }
