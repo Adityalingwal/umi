@@ -232,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             group.addTask {
                 for await replay in sources.replays {
-                    await turn.replay(replay)
+                    await turn.replay(drawing: replay.drawingID, inChat: replay.chatID, readsAloud: replay.readsAloud)
                 }
             }
         }
