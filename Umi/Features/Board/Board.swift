@@ -338,6 +338,7 @@ extension Board {
     // board goes back.
     private func endModel(_ draft: DrawingDraft, because reason: String) {
         guard draft.revealedSteps > 0 else {
+            shownModel = nil
             restoreHeld(because: reason)
             return
         }
