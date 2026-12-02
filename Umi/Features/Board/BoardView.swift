@@ -5,11 +5,18 @@ struct BoardView: View {
 
     var body: some View {
         ZStack {
-            BoardPaper.color
-            BoardWebView(drawing: content.shown)
-                .accessibilityLabel(content.summary)
+            if let model = content.model {
+                BoardPaper.modelColor
+                ModelSceneView(scene: model)
+                    .id(ObjectIdentifier(model))
+                    .accessibilityLabel(content.summary)
+            } else {
+                BoardPaper.color
+                BoardWebView(drawing: content.shown)
+                    .accessibilityLabel(content.summary)
+            }
             if content.isWaiting {
-                DrawingStatus()
+                DrawingStatus(text: content.model == nil ? "Drawing…" : "Building…")
                     .padding(.bottom, content.isEmpty ? 0 : 18)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: content.isEmpty ? .center : .bottom)
                     .transition(.opacity)
@@ -20,11 +27,13 @@ struct BoardView: View {
 }
 
 private struct DrawingStatus: View {
+    let text: String
+
     var body: some View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
-            Text("Drawing…")
+            Text(text)
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 .foregroundStyle(BoardPaper.ink)
         }

@@ -18,6 +18,8 @@ struct DrawingDraft {
     let id = UUID()
     var title: String
     let isEdit: Bool
+    // A 3D model's steps: their markup is empty, the page itself shows each step.
+    let isModel: Bool
     // A kept drawing shown again, step by step with the voice: it is not kept a second time.
     let replaying: SavedDrawing?
     private(set) var steps: [DrawingStep] = []
@@ -29,9 +31,10 @@ struct DrawingDraft {
     private var definitions: [String] = []
     private var revealedDefinitions = 0
 
-    init(title: String?, isEdit: Bool = false, replaying: SavedDrawing? = nil) {
+    init(title: String?, isEdit: Bool = false, isModel: Bool = false, replaying: SavedDrawing? = nil) {
         self.title = title ?? Self.untitled
         self.isEdit = isEdit
+        self.isModel = isModel
         self.replaying = replaying
     }
 
