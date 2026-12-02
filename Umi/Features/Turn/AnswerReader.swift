@@ -11,6 +11,7 @@ struct AnswerReader {
     }
 
     private static let svgOpening = "<svg"
+    private static let reopenOpening = #"{"r"#
 
     private let voice: SpokenAnswer
     private let pointing: Pointing?
@@ -184,7 +185,10 @@ struct AnswerReader {
             } else if first == "{" || opening.hasPrefix(Self.svgOpening) {
                 form = .drawing
                 logger.notice("The answer is a drawing")
-                board.expectDrawing(forChat: chatID)
+                // A show-again opens the board itself, with the drawing or the model it shows.
+                if !opening.hasPrefix(Self.reopenOpening) {
+                    board.expectDrawing(forChat: chatID)
+                }
                 try readDrawing(text)
             } else {
                 form = .spoken
