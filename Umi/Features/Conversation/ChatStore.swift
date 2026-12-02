@@ -45,6 +45,7 @@ nonisolated struct ChatStore: Sendable {
     static let setAsideName = "chats-unreadable.sqlite"
     // One folder per chat inside it, for the pasted pictures sent in that chat.
     private static let chatFoldersName = "Chats"
+    private static let drawingExtension = "svg"
     private static let fileSuffixes = ["", "-journal", "-wal", "-shm"]
 
     private let folder: URL
@@ -72,6 +73,11 @@ nonisolated struct ChatStore: Sendable {
         "\(chatFoldersName)/\(chatID.uuidString)/\(fileID.uuidString).\(fileExtension)"
     }
 
+    // A drawing's SVG is kept in the same chat folder, so the chat's going takes it too.
+    static func drawingPath(of drawingID: UUID, inChat chatID: UUID) -> String {
+        keptPicturePath(of: drawingID, inChat: chatID, fileExtension: drawingExtension)
+    }
+
     func place(ofKeptPicture path: String) -> URL {
         folder.appending(path: path)
     }
@@ -82,6 +88,16 @@ nonisolated struct ChatStore: Sendable {
         let chatFolder = place.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: chatFolder, withIntermediateDirectories: true)
         try picture.write(to: place, options: .atomic)
+    }
+
+    @concurrent
+    func read(at path: String) async throws -> Data {
+        try Data(contentsOf: place(ofKeptPicture: path))
+    }
+
+    @concurrent
+    func fileExists(at path: String) async -> Bool {
+        FileManager.default.fileExists(atPath: place(ofKeptPicture: path).path)
     }
 
     // A pasted picture taken along to a new chat is copied into that chat's own folder, so the earlier chat's going
@@ -164,10 +180,10 @@ nonisolated struct ChatStore: Sendable {
         )
     }
 
-    // A picture is written when a question takes it; if Umi stopped before that question was kept, no row points to
-    // it. Such pictures, and the chat folders they leave empty, go at the next plain opening. Only the picture files
-    // Umi writes are looked at, never a folder or anything else; and not while a set-aside database is beside the
-    // store, since its rows may still point to pictures.
+    // A picture or a drawing is written before the save that points to it; if Umi stopped before that save, no row
+    // points to it. Such files, and the chat folders they leave empty, go at the next plain opening. Only the
+    // picture and drawing files Umi writes are looked at, never a folder or anything else; and not while a set-aside
+    // database is beside the store, since its rows may still point to them.
     private func removeLeftPictures(keeping kept: Set<String>) -> LeftPictures {
         let fileManager = FileManager.default
         let chats = folder.appending(path: Self.chatFoldersName)
@@ -179,7 +195,7 @@ nonisolated struct ChatStore: Sendable {
             var removed = 0
             for chatFolder in try entries(of: chats) where try isFolder(chatFolder) {
                 let chat = chatFolder.lastPathComponent
-                for picture in try entries(of: chatFolder) where try isWrittenPicture(picture)
+                for picture in try entries(of: chatFolder) where try isWrittenFile(picture)
                     && !kept.contains("\(Self.chatFoldersName)/\(chat)/\(picture.lastPathComponent)") {
                     try fileManager.removeItem(at: picture)
                     removed += 1
@@ -204,9 +220,9 @@ nonisolated struct ChatStore: Sendable {
         try entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
     }
 
-    private func isWrittenPicture(_ entry: URL) throws -> Bool {
+    private func isWrittenFile(_ entry: URL) throws -> Bool {
         try entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-            && ["png", "tiff"].contains(entry.pathExtension)
+            && ["png", "tiff", Self.drawingExtension].contains(entry.pathExtension)
     }
 
     // The old file goes only once the database holds what it read; an unreadable one is left where it is.

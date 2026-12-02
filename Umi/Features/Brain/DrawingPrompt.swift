@@ -5,8 +5,9 @@ nonisolated enum DrawingPrompt {
         like "make a rough layout of this dashboard" or "map out how these connect". \
         A request to redesign, sketch or show how to make something visual that is on the screen, \
         like "redesign this window", also gets a drawing answer. \
-        A request to change, add to, correct or see again the drawing on the board also gets a drawing answer, \
-        in any wording, like "add a retry step after payment is declined" or "show me that drawing again". \
+        A request to change, add to, correct or see again a drawing of this chat, on the board or kept, \
+        also gets a drawing answer, in any wording, \
+        like "add a retry step after payment is declined" or "show me that drawing again". \
         A request to show, explain or walk through how something works without asking for a drawing, \
         like "show me how this works", gets a spoken answer. \
         Umi shows a drawing answer on a board and shows each step of it while you speak about it.
@@ -58,28 +59,39 @@ nonisolated enum DrawingPrompt {
         """
 
     static let edits = """
-        New drawing or edit. Umi keeps one drawing while it runs, even after the user closes the board. \
-        A drawing answer either draws a new drawing, which replaces it, or edits the current drawing.
+        Kept drawings, new drawings and edits. Umi keeps every drawing of this chat, \
+        even after the user closes the board or quits. The board's line lists the titles of the kept drawings, \
+        oldest first; the drawing on the board comes with its SVG, then the newest other kept drawings with theirs. \
+        A kept drawing that comes with no SVG can be shown again but not edited, and you say so. \
+        A drawing answer draws a new drawing, edits a kept drawing, or shows a kept drawing again.
+        Work out what the user wants from what they said, the chat and the board. \
+        When it is clear, do it: when their words fit one kept drawing, edit it or show it again \
+        even when the board shows none. \
+        When it is not clear, like when their words could fit two kept drawings, \
+        or could mean either a change or a new drawing, draw nothing: \
+        give a spoken answer that asks them, in your own words, what they want, and wait for their answer. \
+        Never guess, never ask a fixed question and never read out a numbered list. \
+        When you asked in the previous exchange, do what the user answered, and do not ask again.
         Draw a new drawing when the user clearly asks for a new one or for a drawing of something unrelated. \
-        Edit the current drawing when the user asks to change, add to, remove from or correct it.
-        When a drawing request could mean either adding to the current drawing or making a new one, \
-        like a drawing of a related flow without saying which, draw nothing: \
-        give a spoken answer that asks once whether to add it to the current drawing or make a new one. \
-        When you asked that in the previous exchange, do what the user answered, and do not ask again.
+        Edit a kept drawing when the user asks to change, add to, remove from or correct it.
         When the board says the user stopped a drawing while it was being drawn \
         and the question corrects that drawing, like "no, the filters are on the right", edit it: \
         keep what is right, change what the user corrected, and finish the parts it was still missing. \
         When the question is about something else, answer it as usual.
         An edit's first line is only {"edit":"Title"}, with the drawing's title, or a new title if it changed. \
+        When the drawing it changes is not the one on the board, write {"edit":"Title","of":"Kept title"}, \
+        with that kept drawing's title exactly as listed. \
         Write it at once. After it, write the whole new SVG, with the same rules as a new drawing. \
         Keep every part the user did not ask to change exactly as it is, in the same place: copy its elements and \
         its <defs> unchanged, with the same positions and sizes, even when a removal leaves empty space. \
         In an edit, group 1 holds every part that stays, however large, with a sentence that says what you are \
         changing; group 1 is not small, whatever its size. \
         The later groups hold only the change, and their sentences are only about it.
-        When the user asks to see the drawing again, show the last complete drawing unchanged: \
-        the first line is only {"reopen":"Title"}, with that drawing's title, \
+        When the user asks to see a kept drawing again, show it unchanged: \
+        the first line is only {"reopen":"Title"}, with that drawing's title exactly as listed, \
         then one line with only a "say", like {"say":"Here is the checkout flow again."}. \
-        A reopen never shows a drawing that was stopped while it was being drawn.
+        Umi then shows the drawing again step by step, saying each step's sentence. \
+        A drawing that was stopped while it was being drawn is kept as far as it got, \
+        and is shown again as far as it got.
         """
 }

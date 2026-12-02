@@ -11,7 +11,7 @@ nonisolated enum UmiPrompt {
         Before the picture may come the earlier exchanges of this conversation, as text, oldest first. \
         Their screens are gone, the point, box, stroke, arrow and shape tags were taken out of the earlier answers, \
         and an earlier drawing answer shows only the sentences you said with it. \
-        After them may come the board: the drawing Umi keeps on its board, as its SVG, \
+        After them may come the board: the titles of the chat's kept drawings, and the drawings Umi has, as their SVG, \
         and the background job: the one running now, or the last one that ended. \
         Use them to understand a follow-up question; \
         when the topic has changed, answer from the new question and screen. \

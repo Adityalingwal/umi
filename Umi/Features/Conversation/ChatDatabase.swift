@@ -15,6 +15,7 @@ nonisolated struct ChatDatabase: Sendable {
         let current: SavedChat?
         // What the old chat file held when this opening took it in; nil when an earlier opening did.
         let oldChat: OldChatFile.Reading?
+        // The pictures and the drawing files some kept message still points to.
         let keptPictures: Set<String>
         // Nil when an earlier opening built it.
         let searchIndexBuild: SearchIndexBuild?
@@ -40,7 +41,7 @@ nonisolated struct ChatDatabase: Sendable {
             let (chats, current, pictures, entries) = try queue.read { database in
                 (
                     try ChatRows.summaries(in: database), try currentChat(in: database),
-                    try ChatRows.keptPicturePaths(in: database),
+                    try ChatRows.keptPicturePaths(in: database).union(ChatRows.keptDrawingPaths(in: database)),
                     buildsSearchIndex ? try ChatSearchIndex.entryCount(in: database) : 0
                 )
             }

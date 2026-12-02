@@ -21,7 +21,11 @@ struct ChatBubble: View {
         case .umi:
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    bubble(background: Self.answerColor, text: .white)
+                    if let drawing = message.drawing {
+                        DrewLine(drawing: drawing)
+                    } else {
+                        bubble(background: Self.answerColor, text: .white)
+                    }
                     if !message.sources.isEmpty {
                         SourceChips(sources: message.sources)
                     }

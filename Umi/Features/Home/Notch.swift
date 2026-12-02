@@ -23,6 +23,7 @@ final class Notch {
     private var isWindowFieldWanted = false
     @ObservationIgnored let questions: AsyncStream<SentQuestion>
     @ObservationIgnored private let questionContinuation: AsyncStream<SentQuestion>.Continuation
+    @ObservationIgnored let drawingReplays = DrawingReplays()
     @ObservationIgnored let chatDeletions: AsyncStream<UUID>
     @ObservationIgnored private let chatDeletionContinuation: AsyncStream<UUID>.Continuation
     @ObservationIgnored private let pasteboard: NSPasteboard

@@ -25,6 +25,8 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     var sources: [AnswerSource] = []
     // Set only on the first message of a chat started from an earlier chat; its files are the files taken along.
     var note: ChatNote?
+    // Set on the answer of a question that was answered with a drawing, as far as it was drawn.
+    var drawing: ChatDrawing?
 
     var isAnswer: Bool {
         author == .umi && !isFailureLine && madeFiles == nil && note == nil

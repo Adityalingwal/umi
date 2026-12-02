@@ -350,4 +350,41 @@ extension ChatShelf {
             }
         }
     }
+
+    // The drawing goes onto the answer of the chat's newest question, which is the answer that was drawn: nothing
+    // else is asked in a chat while an answer runs, and a new question stops it first. The file is written in the line
+    // of saves, before the save that points to it, so a delete or Clear chat always comes after it. False when the
+    // answer is gone or already has a drawing, and with no database, since nothing is kept after this run.
+    func keepDrawing(_ svg: Data, as drawing: ChatDrawing, underAnswerIn chatID: UUID) -> Bool {
+        guard database != nil, let messages = opened[chatID],
+              let question = messages.lastIndex(where: { $0.author == .user }), question + 1 < messages.endIndex,
+              messages[question + 1].isAnswer, messages[question + 1].drawing == nil else { return false }
+        opened[chatID]?[question + 1].drawing = drawing
+        let path = ChatStore.drawingPath(of: drawing.id, inChat: chatID)
+        afterEarlierSaves { [store, logger] in
+            do {
+                try await store.keep(svg, at: path)
+                logger.notice("A drawing was kept in its chat's folder")
+            } catch {
+                logger.error("A drawing could not be kept: \(ChatStoreLog.code(of: error), privacy: .public)")
+            }
+        }
+        return true
+    }
+
+    // Nil when the file is gone or cannot be read.
+    func drawingFile(_ drawingID: UUID, inChat chatID: UUID) async -> Data? {
+        await saved()
+        do {
+            return try await store.read(at: ChatStore.drawingPath(of: drawingID, inChat: chatID))
+        } catch {
+            logger.error("A saved drawing could not be read: \(ChatStoreLog.code(of: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    func hasDrawingFile(_ drawingID: UUID, inChat chatID: UUID) async -> Bool {
+        await saved()
+        return await store.fileExists(at: ChatStore.drawingPath(of: drawingID, inChat: chatID))
+    }
 }

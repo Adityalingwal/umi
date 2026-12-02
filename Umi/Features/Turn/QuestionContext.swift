@@ -32,7 +32,18 @@ struct QuestionContext {
         previousChatExchanges = conversation.previousChatExchanges(forChat: question.chatID)
         note = conversation.note(ofChat: question.chatID)
         job = jobs.first { $0.chatID == question.chatID }
+        await Self.teachBoard(board, of: question.chatID, from: conversation)
         boardBrief = board.brief(forChat: question.chatID)
+    }
+
+    // The board is told the chat's kept drawings as their files hold them now, after the saves asked for before.
+    private static func teachBoard(_ board: Board, of chatID: UUID, from conversation: Conversation) async {
+        var files: [KeptDrawingFile] = []
+        for drawing in conversation.drawings(inChat: chatID) {
+            guard let svg = await conversation.drawingFile(drawing.id, inChat: chatID) else { continue }
+            files.append(KeptDrawingFile(id: drawing.id, title: drawing.title, svg: svg))
+        }
+        board.know(files, forChat: chatID)
     }
 
     var jobBrief: String? {

@@ -66,6 +66,7 @@ final class Turn {
     }
 
     func escape() {
+        parts.userActions += 1
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
         logger.notice("Esc: the question stopped")
@@ -258,11 +259,13 @@ final class Turn {
     }
 
     private func failAnswer() {
-        cancel()
+        cancel(byUser: false)
         cursorStage.fail()
     }
 
-    private func cancel() {
+    // A user action that replaces the turn counts; a voice failure's own cancel does not.
+    private func cancel(byUser: Bool = true) {
+        if byUser { parts.userActions += 1 }
         parts.stop()
         board.stop()
         cursorStage.hide()
@@ -274,6 +277,47 @@ extension Turn {
     // Clear chat also forgets the files of a question still being answered.
     func forgetFiles() {
         files.forget()
+    }
+
+    // A click on a "Drew …" line stops whatever is being answered, as a new hold does, and says the drawing again with
+    // the voice, step by step. Nothing is asked of the brain and nothing is written into the chat.
+    func replay(drawing drawingID: UUID, inChat chatID: UUID, readsAloud: Bool) async {
+        parts.userActions += 1
+        let askedAt = parts.userActions
+        guard let kept = keptDrawing(drawingID, inChat: chatID),
+              let svg = await conversation.drawingFile(kept.id, inChat: chatID) else {
+            logger.error("A kept drawing could not be shown again: its file is missing")
+            return
+        }
+        // The read took a moment: a delete, or a new question, since the click drops the click.
+        guard askedAt == parts.userActions, keptDrawing(drawingID, inChat: chatID) != nil else {
+            logger.notice("A click on a kept drawing was dropped: its chat or drawing changed while it was read")
+            return
+        }
+        guard let saved = SavedDrawing(id: kept.id, title: kept.title, svg: svg) else {
+            logger.error("A kept drawing could not be shown again: its file is not a drawing")
+            return
+        }
+        cancel()
+        let voice = speaker.typedAnswer(readsAloud: readsAloud)
+        parts.speaking = voice
+        parts.questionChat = chatID
+        start(voice, for: .typed)
+        board.replay(saved, forChat: chatID)
+        DrawingPlayback(board: board, voice: voice).play(saved)
+        voice.endText()
+        board.endReading()
+        let steps = saved.drawing.steps.count
+        logger.notice("A kept drawing is shown again with the voice: \(steps, privacy: .public) steps")
+        parts.answering = Task { [weak self] in
+            guard let self else { return }
+            await follower.followToEnd(voice, pointing: nil)
+            parts.release(voice)
+        }
+    }
+
+    private func keptDrawing(_ drawingID: UUID, inChat chatID: UUID) -> ChatDrawing? {
+        conversation.drawings(inChat: chatID).first { $0.id == drawingID }
     }
 
     // Deleting a chat stops its answer exactly as Esc does; an answer in another chat goes on.
