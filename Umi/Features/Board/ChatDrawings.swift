@@ -2,9 +2,9 @@ import Foundation
 
 // What the board knows of one chat's drawings: the one it holds now, and the ones the chat has kept, oldest first.
 struct ChatDrawings {
-    // The drawing on the board, shown or closed, which "change this" changes. It has no id when nothing kept it.
+    // The drawing on the board, shown or closed, which "change this" changes.
     struct Held {
-        let id: UUID?
+        let id: UUID
         let drawing: Drawing
         // Stopped or failed while it was drawn: the next question may correct it.
         let isStopped: Bool
@@ -18,10 +18,10 @@ struct ChatDrawings {
         saved.last { $0.isNamed(title) }
     }
 
-    // The drawing an edit starts from: the one named, else the one on the board, else the newest kept.
+    // The drawing an edit starts from: the one named, which must exist, else the board's, else the newest kept.
     func base(named title: String?) -> Held? {
-        if let title, let named = saved(named: title) {
-            return Held(id: named.id, drawing: named.drawing, isStopped: false)
+        if let title {
+            return saved(named: title).map { Held(id: $0.id, drawing: $0.drawing, isStopped: false) }
         }
         if let held {
             return held

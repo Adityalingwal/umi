@@ -97,7 +97,11 @@ final class Board {
 
     // The newest kept drawing with that title is drawn again, step by step.
     func reopen(_ title: String, forChat chatID: UUID) throws -> SavedDrawing {
-        guard let saved = drawings[chatID]?.saved(named: title) else { throw DrawingError.noDiagram }
+        let state = drawings[chatID]
+        // With no chats database nothing is kept, but the drawing on the board can still be shown again.
+        let onBoard = state?.held.map { SavedDrawing(id: $0.id, drawing: $0.drawing) }
+            .flatMap { $0.isNamed(title) ? $0 : nil }
+        guard let saved = state?.saved(named: title) ?? onBoard else { throw DrawingError.noDiagram }
         replay(saved, forChat: chatID)
         return saved
     }
@@ -219,7 +223,7 @@ final class Board {
         guard let draft else { return }
         self.draft = nil
         if let replayed = draft.replaying {
-            endReplay(of: replayed, isWhole: draft.revealedSteps == draft.steps.count, because: reason)
+            endReplay(of: replayed, shown: draft.revealedSteps, because: reason)
             return
         }
         guard draft.isComplete else {
@@ -256,12 +260,20 @@ final class Board {
     }
 
     // A replay that was stopped shows the whole drawing again at once, and the drawing stays as it was kept.
-    private func endReplay(of saved: SavedDrawing, isWhole: Bool, because reason: String) {
+    private func endReplay(of saved: SavedDrawing, shown: Int, because reason: String) {
         held = ChatDrawings.Held(id: saved.id, drawing: saved.drawing, isStopped: false)
-        if !isWhole {
-            content.show(saved.drawing)
+        let total = saved.drawing.steps.count
+        guard shown < total else {
+            logger.notice("Board replay showed all \(total, privacy: .public) steps")
+            return
         }
-        logger.notice("Board replay ended (\(reason, privacy: .public)); the whole drawing shows")
+        content.show(saved.drawing)
+        logger.notice(
+            """
+            Board replay ended early (\(reason, privacy: .public)) after \(shown, privacy: .public) of \
+            \(total, privacy: .public) steps; the whole drawing shows
+            """
+        )
     }
 
     private func restoreHeld(because reason: String) {
