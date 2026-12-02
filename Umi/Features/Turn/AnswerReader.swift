@@ -8,6 +8,8 @@ struct AnswerReader {
         case drawing
     }
 
+    private static let svgOpening = "<svg"
+
     private let voice: SpokenAnswer
     private let pointing: Pointing?
     private let picture: ScreenPicture
@@ -159,10 +161,12 @@ struct AnswerReader {
         switch form {
         case .undecided:
             undecidedText += piece
-            guard let first = undecidedText.first(where: { !$0.isWhitespace }) else { return }
+            let opening = undecidedText.drop(while: \.isWhitespace)
+            guard let first = opening.first, !Self.mayBecomeSVGOpening(opening) else { return }
             let text = undecidedText
             undecidedText = ""
-            if first == "{" {
+            // An SVG with no first line is a drawing that cannot be read, never words for the voice.
+            if first == "{" || opening.hasPrefix(Self.svgOpening) {
                 form = .drawing
                 logger.notice("The answer is a drawing")
                 board.expectDrawing(forChat: chatID)
@@ -176,6 +180,10 @@ struct AnswerReader {
         case .drawing:
             try readDrawing(piece)
         }
+    }
+
+    private static func mayBecomeSVGOpening(_ opening: Substring) -> Bool {
+        opening.count < svgOpening.count && svgOpening.hasPrefix(opening)
     }
 
     private mutating func finish() throws {
@@ -224,13 +232,21 @@ struct AnswerReader {
                 try board.edit(title, forChat: chatID)
             case .reopen:
                 try board.reopen(forChat: chatID)
-            case let .part(say, marks, removedIDs):
-                try board.add(marks, removing: removedIDs)
-                voice.speak(say)
-                drawingSpokenText += drawingSpokenText.isEmpty ? say : " " + say
-                written(drawingSpokenText, sources)
+            case .definitions(let markup):
+                board.addDefinitions(markup)
+            case .step(let step):
+                board.add(step)
+                say(step.say)
+            case .say(let sentence):
+                say(sentence)
             }
         }
+    }
+
+    private mutating func say(_ sentence: String) {
+        voice.speak(sentence)
+        drawingSpokenText += drawingSpokenText.isEmpty ? sentence : " " + sentence
+        written(drawingSpokenText, sources)
     }
 
     private mutating func readSpoken(_ text: String) {

@@ -6,9 +6,11 @@ final class BoardWindow {
     private static let smallest = NSSize(width: 420, height: 290)
 
     private let window: NSPanel
+    private let content: BoardContent
     private var isPlaced = false
 
     init(content: BoardContent) {
+        self.content = content
         window = NSPanel(
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
@@ -24,7 +26,6 @@ final class BoardWindow {
         window.contentMinSize = Self.smallest
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.tabbingMode = .disallowed
-        window.contentView = NSHostingView(rootView: BoardView().environment(content))
     }
 
     var isShown: Bool {
@@ -37,6 +38,7 @@ final class BoardWindow {
 
     func show() {
         if !isPlaced {
+            window.contentView = NSHostingView(rootView: BoardView().environment(content))
             place()
         }
         if window.isMiniaturized {
