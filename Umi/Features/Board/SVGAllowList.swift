@@ -74,7 +74,8 @@ nonisolated enum SVGAllowList {
     // "url(" may only point at an id in the drawing itself; code and imports have no place in a value.
     private static func hasOnlyLocalReferences(_ value: String) -> Bool {
         let lowered = value.lowercased().filter { !$0.isWhitespace }
-        for banned in ["javascript:", "data:", "@import", "expression(", "<script"] where lowered.contains(banned) {
+        let banned = ["javascript:", "data:", "@import", "expression(", "<script", "image-set", "image(", "://"]
+        for word in banned where lowered.contains(word) {
             return false
         }
         var rest = Substring(lowered)

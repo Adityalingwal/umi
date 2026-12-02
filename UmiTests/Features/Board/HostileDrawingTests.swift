@@ -22,6 +22,8 @@ struct HostileDrawingTests {
         <div xmlns="http://www.w3.org/1999/xhtml"><img src="http://other.example/i.png"/></div></foreignObject>
         <a href="http://other.example/go" xlink:href="javascript:alert(4)">
         <circle cx="400" cy="100" r="40" fill="green"/></a>
+        <rect x="2" y="2" width="9" height="9" mask="image-set('//other.example/m.png' 1x)"
+        cursor="image-set('other.example/c.png' 1x), auto"/>
         <rect x="1" y="1" width="9" height="9" xlink:title="t" sodipodi:nodetypes="cc"
         fill="u\\72l(http://other.example/b)"/>
         <text x="40" y="260" font-family="Other" font-size="20">Sky label</text>
@@ -60,7 +62,8 @@ struct HostileDrawingTests {
         let shown = (definitions + [step.markup]).joined().lowercased()
         for banned in [
             "script", "alert", "onload", "onclick", "javascript", "http", "file:", "<image", "<style", "@import",
-            "foreignobject", "<img", "<a ", "style=", "xlink", "sodipodi", "font-face", "\\"
+            "foreignobject", "<img", "<a ", "style=", "xlink", "sodipodi", "font-face", "image-set", "image(",
+            "://", "\\"
         ] {
             #expect(!shown.contains(banned), "\(banned) stayed in the drawing")
         }
