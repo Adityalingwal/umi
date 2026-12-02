@@ -18,7 +18,7 @@ final class JobEndSpeech {
     }
 
     private var isTurnOver: Bool {
-        parts.hearing == nil && parts.speaking == nil && !board.isDrawing
+        parts.isQuiet(board: board)
     }
 
     func say(_ line: String) {
