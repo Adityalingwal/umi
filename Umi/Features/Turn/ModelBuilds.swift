@@ -75,20 +75,6 @@ final class ModelBuilds {
         return true
     }
 
-    // The brain's stop: the build it names, else the only one going in the chat. Nothing is stopped when it names none
-    // that is going or the chat has more than one.
-    func stop(titled title: String?, inChat chatID: UUID) -> Bool {
-        let running = building(inChat: chatID)
-        let named = title.flatMap { title in
-            running.first { $0.title.compare(title, options: [.caseInsensitive]) == .orderedSame }
-        }
-        guard let build = named ?? (running.count == 1 ? running.first : nil) else {
-            logger.notice("A stop for a 3D model matched none of the \(running.count, privacy: .public) going")
-            return false
-        }
-        return stop(build.id)
-    }
-
     // Clearing or deleting a chat stops what was asked in it: no ready line, nothing shown, and no card.
     func remove(inChat chatID: UUID) {
         let removed = all.filter { $0.chatID == chatID }

@@ -67,9 +67,7 @@ struct BrainReading {
         let line = UmiLine.cannotRead(
             (reading?.cannotRead ?? []) + context.filesNotRead, anyRead: !context.files.isEmpty
         )
-        let start = AnswerStart(
-            picture: screen, line: line, filesForJob: context.files.map(\.forJob), jobOfChat: context.job?.id
-        )
+        let start = AnswerStart(picture: screen, line: line, context: context)
         if let line {
             voice.speak(line)
         }
@@ -249,7 +247,9 @@ struct BrainReading {
             jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, jobOfChat: start.jobOfChat),
             filesForJob: start.filesForJob,
             mayAskForDocument: mayAskForDocument,
-            models: ChatModels(builds: builds, chatID: question.place.chatID) { picked.makeModel($0) }
+            models: ChatModels(builds: builds, chatID: question.place.chatID, told: start.buildsTold) {
+                picked.makeModel($0)
+            }
         ) { text, sources in
             conversation.writeAnswer(start.shown(text), sources: sources, to: question.place)
         }
@@ -288,6 +288,29 @@ private struct AnswerStart {
     let filesForJob: [JobUserFile]
     // The job the question was told about: the only one its answer may stop or message.
     let jobOfChat: UUID?
+    // The 3D models still being built that the question was told about.
+    let buildsTold: [ModelBuild]
+
+    init(picture: ScreenPicture, line: String?, context: QuestionContext) {
+        self.init(
+            picture: picture, line: line, filesForJob: context.files.map(\.forJob), jobOfChat: context.job?.id,
+            buildsTold: context.buildingModels
+        )
+    }
+
+    init(
+        picture: ScreenPicture,
+        line: String?,
+        filesForJob: [JobUserFile],
+        jobOfChat: UUID?,
+        buildsTold: [ModelBuild]
+    ) {
+        self.picture = picture
+        self.line = line
+        self.filesForJob = filesForJob
+        self.jobOfChat = jobOfChat
+        self.buildsTold = buildsTold
+    }
 
     func shown(_ answer: String) -> String {
         guard let line, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return answer }
@@ -296,6 +319,9 @@ private struct AnswerStart {
 
     func adding(_ newLine: String?) -> AnswerStart {
         guard let newLine else { return self }
-        return AnswerStart(picture: picture, line: shown(newLine), filesForJob: filesForJob, jobOfChat: jobOfChat)
+        return AnswerStart(
+            picture: picture, line: shown(newLine), filesForJob: filesForJob, jobOfChat: jobOfChat,
+            buildsTold: buildsTold
+        )
     }
 }
