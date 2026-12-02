@@ -1,8 +1,8 @@
 nonisolated enum UmiPrompt {
     static let withWebLookups = [
         context, spokenWords, spokenAnswer, showingAgain, teaching, DrawingPrompt.answer, DrawingPrompt.edits,
-        ModelPrompt.request, ModelPrompt.building, backgroundJobs, userMark, givenFiles, frontWindowDocument,
-        webLookups, chatName, newChat
+        ModelPrompt.request, ModelPrompt.kept, ModelPrompt.building, backgroundJobs, userMark, givenFiles,
+        frontWindowDocument, webLookups, chatName, newChat
     ].joined(separator: "\n\n")
 
     private static let context = """
@@ -14,7 +14,7 @@ nonisolated enum UmiPrompt {
         and an earlier drawing answer shows only the sentences you said with it. \
         After them may come the board: the titles of the chat's kept drawings, and the drawings Umi has, as their SVG, \
         the background job: the one running now, or the last one that ended, \
-        and the 3D models being built now. \
+        and the 3D models being built now or kept. \
         Use them to understand a follow-up question; \
         when the topic has changed, answer from the new question and screen. \
         Answer the user's question, spoken or typed, in one of three forms: \

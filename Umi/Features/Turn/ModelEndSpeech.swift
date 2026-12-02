@@ -155,11 +155,7 @@ final class ModelEndSpeech {
                 return .done
             }
             voice.speak(ModelLine.ready(build))
-            for sentence in sentences {
-                board.add(DrawingStep(say: sentence, markup: ""), piece: voice.pieceCount)
-                voice.speak(sentence)
-            }
-            board.endReading()
+            ModelPlayback(board: board, voice: voice).addSteps(sentences)
             voice.endText()
             var hasStarted = false
             await follower.followToEnd(voice, pointing: nil) { [builds, board, logger] in
@@ -170,6 +166,7 @@ final class ModelEndSpeech {
                     return
                 }
                 logger.notice("A 3D model is ready and shown: \(build.id, privacy: .public)")
+                self.keep(build, page: page)
             }
             guard !hasStarted else { return .done }
             guard !Task.isCancelled else { return .interrupted }
@@ -188,6 +185,16 @@ final class ModelEndSpeech {
             }
             return .done
         }
+    }
+
+    // A model that was ready and began to play is kept with the answer that asked for it, in the chat it was asked in
+    // even when another chat is open now; a page that breaks after its first step is kept whole.
+    private func keep(_ build: ModelBuild, page: ModelPage) {
+        let model = ChatDrawing(id: build.id, title: build.title, isModel: true)
+        conversation.keepDrawing(
+            Data(page.html.utf8), as: model, underAnswerIn: build.chatID, toQuestion: build.question.messageID
+        )
+        board.showing(model, keptIn: build.chatID)
     }
 
     private func sayFailure(of build: ModelBuild, with voice: SpokenAnswer) async {

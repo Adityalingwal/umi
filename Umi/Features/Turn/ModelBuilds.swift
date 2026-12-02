@@ -56,14 +56,14 @@ final class ModelBuilds {
     func start(
         _ header: ModelHeader,
         picture: ScreenPicture,
-        chatID: UUID,
+        question: QuestionPlace,
         usesVoice: Bool,
-        make: @escaping (ModelRequest) -> AsyncThrowingStream<String, any Error>
+        calls: ModelCalls
     ) {
-        all.removeAll { $0.chatID == chatID && !$0.isBuilding && !unsaidFailures.contains($0.id) }
+        all.removeAll { $0.chatID == question.chatID && !$0.isBuilding && !unsaidFailures.contains($0.id) }
         let build = ModelBuild(
             title: header.title,
-            chatID: chatID,
+            question: question,
             language: JobLanguage(task: header.title + (header.say ?? "")),
             usesVoice: usesVoice
         )
@@ -71,7 +71,9 @@ final class ModelBuilds {
         let running = all.count { $0.isBuilding }
         logger.notice("A 3D model build started: \(build.id, privacy: .public), \(running, privacy: .public) building")
         tasks[build.id] = Task { [weak self] in
-            await self?.run(build, header: header, picture: picture, answer: ModelAnswer(make: make))
+            await self?.run(
+                build, header: header, picture: picture, base: calls.base, answer: ModelAnswer(make: calls.make)
+            )
         }
     }
 
@@ -114,9 +116,22 @@ final class ModelBuilds {
         end(buildID, as: .didNotFinish)
     }
 
-    private func run(_ build: ModelBuild, header: ModelHeader, picture: ScreenPicture, answer: ModelAnswer) async {
+    private func run(
+        _ build: ModelBuild,
+        header: ModelHeader,
+        picture: ScreenPicture,
+        base: (() async -> ModelPage?)?,
+        answer: ModelAnswer
+    ) async {
         do {
-            let page = try await answer.page(for: header, picture: picture)
+            // A model that changes a kept one needs that page; with it gone the build does not start.
+            var basePage: ModelPage?
+            if let base {
+                basePage = await base()
+                try Task.checkCancellation()
+                guard basePage != nil else { throw ModelError.failed }
+            }
+            let page = try await answer.page(for: header, picture: picture, base: basePage)
             guard !Task.isCancelled, isBuilding(build.id) else { return }
             tasks[build.id] = nil
             endingContinuation.yield(.ready(build, page))

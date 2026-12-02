@@ -11,13 +11,18 @@ struct ModelBuild: Identifiable, Equatable {
 
     let id = UUID()
     let title: String
-    // The chat it was asked in, where its card shows.
-    let chatID: UUID
+    // The question that asked for it: its chat is where its card shows and its "Drew" line goes, and its answer is the
+    // one the model is kept with.
+    let question: QuestionPlace
     // The language Umi's own lines about it are said in, taken from the words the brain wrote for it.
     let language: JobLanguage
     // Whether the question it was asked in was answered with a voice, so its lines are spoken in the same way.
     let usesVoice: Bool
     var state = State.building
+
+    var chatID: UUID {
+        question.chatID
+    }
 
     var isBuilding: Bool {
         state == .building
