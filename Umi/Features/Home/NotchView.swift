@@ -73,6 +73,7 @@ private struct PanelContent: View {
             case .chat:
                 VStack(spacing: 0) {
                     JobSection(showReport: showReport)
+                    ModelBuildSection()
                     ChatView(jumpsToNewest: false, place: .panel, shownMessage: nil)
                         .clipped()
                     VStack(alignment: .leading, spacing: 0) {
