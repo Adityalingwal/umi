@@ -1,3 +1,5 @@
 protocol Brain {
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error>
+    // The second call of a 3D model: its answer is the HTML page.
+    func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error>
 }

@@ -43,6 +43,14 @@ final class ChosenBrain: Brain {
         }
     }
 
+    func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
+        logger.notice("Asking \(self.choice.title, privacy: .public) for a 3D model")
+        switch choice {
+        case .claude: return claude.makeModel(request)
+        case .codex: return codex.makeModel(request)
+        }
+    }
+
     private func prepare(_ brain: BrainKind) {
         switch brain {
         case .claude: claude.prepareIfNeeded()

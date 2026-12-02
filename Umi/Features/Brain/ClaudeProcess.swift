@@ -30,24 +30,35 @@ final class ClaudeProcess {
     }
 
     func ask(_ question: BrainQuestion) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
-        try Task.checkCancellation()
-        let message: ClaudeMessage
-        do {
-            message = try await Self.write(question, to: input.fileHandleForWriting)
-        } catch where Task.isCancelled {
-            throw CancellationError()
-        }
-        let bytes = message.line.count
-        let pictures = message.pictureCount
+        let lines = try await send { try ClaudeMessage(for: question) }
         let earlier = question.earlierExchanges.count
         let previous = question.previousChatExchanges.count
-        logger.notice("Sent Claude \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
         logger.notice(
             """
             The message carried \(earlier, privacy: .public) earlier exchanges and \(previous, privacy: .public) \
             of the previous chat
             """
         )
+        return lines
+    }
+
+    func ask(_ request: ModelRequest) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
+        try await send { try ClaudeMessage(for: request) }
+    }
+
+    private func send(
+        _ makeMessage: @Sendable () throws -> ClaudeMessage
+    ) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
+        try Task.checkCancellation()
+        let message: ClaudeMessage
+        do {
+            message = try await Self.write(makeMessage, to: input.fileHandleForWriting)
+        } catch where Task.isCancelled {
+            throw CancellationError()
+        }
+        let bytes = message.line.count
+        let pictures = message.pictureCount
+        logger.notice("Sent Claude \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
         return output.fileHandleForReading.bytes.lines
     }
 
@@ -69,8 +80,11 @@ final class ClaudeProcess {
     }
 
     @concurrent
-    private static func write(_ question: BrainQuestion, to handle: FileHandle) async throws -> ClaudeMessage {
-        let message = try ClaudeMessage(for: question)
+    private static func write(
+        _ makeMessage: @Sendable () throws -> ClaudeMessage,
+        to handle: FileHandle
+    ) async throws -> ClaudeMessage {
+        let message = try makeMessage()
         try Task.checkCancellation()
         try handle.write(contentsOf: message.line)
         try handle.close()

@@ -44,6 +44,48 @@ final class ClaudeBrain: Brain {
         return stream
     }
 
+    // The second call of a 3D model goes the way a question does: over the API with a key, else the CLI.
+    func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let relay = ClaudeRelay(continuation: continuation)
+        let task = Task { [weak self] in
+            do {
+                guard let self else { throw CancellationError() }
+                try await makeModel(request, through: relay)
+                continuation.finish()
+            } catch is CancellationError {
+                continuation.finish(throwing: CancellationError())
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in
+            task.cancel()
+        }
+        return stream
+    }
+
+    private func makeModel(_ request: ModelRequest, through relay: ClaudeRelay) async throws {
+        if let (api, key) = await apiWithKey() {
+            try Task.checkCancellation()
+            logger.notice("Claude makes the 3D model over the API")
+            relay.road = .api
+            do {
+                try await api.makeModel(request, key: key, giving: relay.give)
+                return
+            } catch let problem as ClaudeAPIProblem {
+                logger.notice("Claude falls back to the CLI: \(problem.reason, privacy: .public)")
+            }
+        }
+        try Task.checkCancellation()
+        logger.notice("Claude makes the 3D model over the CLI")
+        relay.road = .cli
+        for try await piece in subscription.makeModel(request) {
+            relay.give(piece)
+        }
+        try Task.checkCancellation()
+    }
+
     private func answer(_ question: BrainQuestion, through relay: ClaudeRelay) async throws {
         let apiWithKey = await apiWithKey()
         try Task.checkCancellation()

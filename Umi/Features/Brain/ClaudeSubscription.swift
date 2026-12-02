@@ -24,7 +24,7 @@ final class ClaudeSubscription: Brain {
 
     func prepare() {
         do {
-            spare = try startProcess()
+            spare = try startProcess(arguments: Self.arguments)
         } catch {
             logger.error("Claude could not be started ahead: \(String(describing: error), privacy: .public)")
         }
@@ -57,7 +57,7 @@ final class ClaudeSubscription: Brain {
                     }
                 }
                 try await process.stoppingOnCancel {
-                    try await relay(answerTo: question, from: process, into: continuation)
+                    try await relay(process.ask(question), into: continuation)
                 }
                 continuation.finish()
             } catch is CancellationError {
@@ -73,15 +73,40 @@ final class ClaudeSubscription: Brain {
         return stream
     }
 
+    // The second call of a 3D model runs in a process of its own, with the 3D prompt as its instructions and no tools,
+    // so the warm one and its web tools stay as they are. It lasts one answer.
+    func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let building = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let process = try startProcess(arguments: Self.modelArguments)
+                defer { process.stop() }
+                try await process.stoppingOnCancel {
+                    try await relay(process.ask(request), into: continuation)
+                }
+                continuation.finish()
+            } catch is CancellationError {
+                logger.notice("Claude was stopped before the 3D model's page ended")
+                continuation.finish(throwing: CancellationError())
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in
+            building.cancel()
+        }
+        return stream
+    }
+
     private func relay(
-        answerTo question: BrainQuestion,
-        from process: ClaudeProcess,
+        _ lines: AsyncLineSequence<FileHandle.AsyncBytes>,
         into continuation: AsyncThrowingStream<String, any Error>.Continuation
     ) async throws {
         var failure: BrainError?
         var hasText = false
         var gap = LookupGap()
-        for try await line in try await process.ask(question) {
+        for try await line in lines {
             try Task.checkCancellation()
             let event = ClaudeStreamEvent(line: line)
             switch event {
@@ -137,16 +162,16 @@ final class ClaudeSubscription: Brain {
         if let spare, spare.isRunning {
             return spare
         }
-        return try startProcess()
+        return try startProcess(arguments: Self.arguments)
     }
 
-    private func startProcess() throws -> ClaudeProcess {
+    private func startProcess(arguments: [String]) throws -> ClaudeProcess {
         guard let executableURL = executable.locate(environment: environment) else {
             throw BrainError.notInstalled(.claude)
         }
         let process = ClaudeProcess(
             executableURL: executableURL,
-            arguments: Self.arguments,
+            arguments: arguments,
             environment: Self.childEnvironment(from: environment)
         )
         do {
@@ -165,6 +190,23 @@ final class ClaudeSubscription: Brain {
 
     // Web search and page reading only: no tool that runs a command or reads or writes a file.
     static let tools = ["WebSearch", "WebFetch"]
+
+    // The 3D model call: the same model and effort, its own instructions, and no tool at all.
+    static let modelArguments = [
+        "-p",
+        "--input-format", "stream-json",
+        "--output-format", "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--model", model,
+        "--effort", effort,
+        "--system-prompt", ModelPrompt.page,
+        "--tools", "",
+        "--permission-prompts", "none",
+        "--setting-sources", "",
+        "--strict-mcp-config",
+        "--no-session-persistence"
+    ]
 
     static let arguments = [
         "-p",
