@@ -99,10 +99,10 @@ final class ClaudeSubscription: Brain {
         return stream
     }
 
-    private func relay(
-        _ lines: AsyncLineSequence<FileHandle.AsyncBytes>,
+    private func relay<Lines: AsyncSequence>(
+        _ lines: Lines,
         into continuation: AsyncThrowingStream<String, any Error>.Continuation
-    ) async throws {
+    ) async throws where Lines.Element == String {
         var failure: BrainError?
         var hasText = false
         var gap = LookupGap()
