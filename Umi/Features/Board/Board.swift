@@ -62,7 +62,7 @@ final class Board {
 
     func open(_ title: String?, forChat chatID: UUID) {
         claim(for: chatID)
-        if var draft, let title, !draft.isEdit, draft.rows.isEmpty {
+        if var draft, let title, !draft.isEdit, draft.steps.isEmpty {
             draft.title = title
             self.draft = draft
             window.setTitle(title)
@@ -82,34 +82,36 @@ final class Board {
         guard let base = drawings?.unfinished ?? drawings?.lastComplete else { throw DrawingError.noDiagram }
         claim(for: chatID)
         let source = unfinished == nil ? "the last complete drawing" : "the drawing that was stopped"
-        draft = DrawingDraft(title: title, base: base)
+        draft = DrawingDraft(title: title, isEdit: true)
         content.startEditing(base)
         window.setTitle(title)
         show(forChat: chatID)
-        logger.notice("Board edits \(source, privacy: .public): \(base.marks.count, privacy: .public) marks stay")
+        let count = base.steps.count
+        logger.notice("Board edits \(source, privacy: .public): \(count, privacy: .public) steps on the board")
     }
 
     func reopen(forChat chatID: UUID) throws {
         guard let lastComplete = drawings[chatID]?.lastComplete else { throw DrawingError.noDiagram }
         claim(for: chatID)
+        unfinished = nil
         content.show(lastComplete)
         window.setTitle(lastComplete.title)
         show(forChat: chatID)
-        let count = lastComplete.marks.count
-        logger.notice("Board shows the last complete drawing again: \(count, privacy: .public) marks")
+        let count = lastComplete.steps.count
+        logger.notice("Board shows the last complete drawing again: \(count, privacy: .public) steps")
     }
 
-    func add(_ marks: [BoardMark], removing removedIDs: [String]) throws {
+    func add(_ step: DrawingStep, piece: Int) {
         guard draft != nil else { return }
-        guard let row = try draft?.add(marks, removing: removedIDs) else { return }
-        let number = draft?.rows.count ?? 0
-        let total = draft?.markCount ?? 0
+        draft?.add(step, piece: piece)
+        let count = draft?.steps.count ?? 0
         logger.notice(
-            """
-            Board placed row \(number, privacy: .public): \(row.added.count, privacy: .public) added, \
-            \(row.removedIDs.count, privacy: .public) removed, \(total, privacy: .public) on the board
-            """
+            "Board read step \(count, privacy: .public): \(step.markup.count, privacy: .public) characters"
         )
+    }
+
+    func addDefinitions(_ markup: String) {
+        draft?.addDefinitions(markup)
     }
 
     func endReading() {
@@ -118,40 +120,31 @@ final class Board {
 
     func reveal(sentences count: Int) {
         guard var draft else { return }
-        let rows = draft.reveal(sentences: count)
+        let reveal = draft.reveal(sentences: count)
         self.draft = draft
-        if !rows.isEmpty {
-            content.reveal(rows)
-            let added = rows.reduce(0) { $0 + $1.added.count }
-            let removed = rows.reduce(0) { $0 + $1.removedIDs.count }
-            let row = draft.revealedRows
+        if !reveal.isEmpty {
+            content.reveal(reveal, replacing: draft.isEdit && reveal.isFirst && !reveal.steps.isEmpty)
             logger.notice(
                 """
-                Board drew up to row \(row, privacy: .public): \(added, privacy: .public) added, \
-                \(removed, privacy: .public) removed
+                Board showed up to step \(draft.revealedSteps, privacy: .public): \
+                \(reveal.steps.count, privacy: .public) steps and \(reveal.definitions.count, privacy: .public) \
+                definitions added
                 """
             )
         }
-        if let failsAt = draft.failsAtSentence, count > failsAt {
-            abandon(because: "its failure line started playing")
+        if let failsAt = draft.failsAtPiece, count > failsAt {
+            end(because: "its failure line started playing")
         }
     }
 
-    func fail() {
+    func fail(atPiece piece: Int) {
         guard draft != nil else { return }
-        draft?.fail()
+        draft?.fail(atPiece: piece)
         logger.notice("Board drawing failed; it goes when the failure line starts playing")
     }
 
     func answerEnded() {
         end(because: "the answer ended before it was complete")
-    }
-
-    // Only the answering chat's stopped drawing is forgotten.
-    func answerRead(forChat chatID: UUID) {
-        guard draft?.isEdit != true, drawings[chatID]?.unfinished != nil else { return }
-        drawings[chatID]?.unfinished = nil
-        logger.notice("Board forgets the stopped drawing: this answer did not edit it")
     }
 
     // Clear chat: the brain no longer knows any chat, so a drawing on screen goes too.
@@ -176,13 +169,6 @@ final class Board {
     }
 
     func stop() {
-        guard let draft else { return }
-        if !draft.isComplete, draft.revealedRows > 0 || !draft.isEdit && draft.isNamed {
-            let stopped = draft.shownDrawing
-            unfinished = stopped
-            let count = stopped.marks.count
-            logger.notice("Board keeps the stopped drawing for a correction: \(count, privacy: .public) marks")
-        }
         end(because: "it was stopped")
     }
 
@@ -216,22 +202,39 @@ final class Board {
 
     private func end(because reason: String) {
         guard let draft else { return }
+        self.draft = nil
         guard draft.isComplete else {
-            abandon(because: reason)
+            endIncomplete(draft, because: reason)
             return
         }
-        lastComplete = draft.drawing
+        var finished = draft
+        let late = finished.reveal(sentences: .max)
+        if !late.definitions.isEmpty {
+            content.reveal(late, replacing: false)
+        }
+        lastComplete = finished.drawing
         unfinished = nil
-        self.draft = nil
-        logger.notice("Board drawing complete with \(draft.drawing.marks.count, privacy: .public) marks")
+        logger.notice("Board drawing complete with \(draft.steps.count, privacy: .public) steps")
     }
 
-    private func abandon(because reason: String) {
-        draft = nil
-        if let lastComplete {
-            content.show(lastComplete)
-            window.setTitle(lastComplete.title)
-            logger.notice("Board drawing dropped (\(reason, privacy: .public)); the last complete drawing is back")
+    // The steps already shown stay on the board and are kept for a correction. With none shown, the board goes back
+    // to the last complete drawing, or closes.
+    private func endIncomplete(_ draft: DrawingDraft, because reason: String) {
+        guard draft.revealedSteps > 0 else {
+            restoreLastComplete(because: reason)
+            return
+        }
+        unfinished = draft.shownDrawing
+        logger.notice(
+            "Board keeps \(draft.revealedSteps, privacy: .public) shown steps (\(reason, privacy: .public))"
+        )
+    }
+
+    private func restoreLastComplete(because reason: String) {
+        if let kept = unfinished ?? lastComplete {
+            content.show(kept)
+            window.setTitle(kept.title)
+            logger.notice("Board drawing dropped (\(reason, privacy: .public)); the drawing kept before it is back")
         } else {
             content.clear()
             window.hide()

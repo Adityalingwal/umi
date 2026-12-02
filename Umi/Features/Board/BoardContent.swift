@@ -1,31 +1,33 @@
 import Foundation
 import Observation
 
-struct ShownMark: Identifiable {
-    let mark: PlacedMark
-    let appearsAt: Date
-    var disappearsAt: Date?
+struct ShownPiece {
+    let markup: String
+    // The sentence of a step; none for the definitions the steps use.
+    let say: String?
+    let fades: Bool
+}
 
-    var id: String { mark.id }
+struct ShownDrawing {
+    let id = UUID()
+    var pieces: [ShownPiece] = []
 }
 
 @Observable
 final class BoardContent {
-    static let markStagger = 0.14
-
-    private(set) var marks: [ShownMark] = []
+    private(set) var shown = ShownDrawing()
     private(set) var isWaiting = false
 
     var summary: String {
-        marks.filter { $0.disappearsAt == nil }.compactMap(\.mark.label).joined(separator: ", ")
+        shown.pieces.compactMap(\.say).joined(separator: " ")
     }
 
     var isEmpty: Bool {
-        !marks.contains { $0.disappearsAt == nil }
+        shown.pieces.allSatisfy { $0.say == nil }
     }
 
     func startDrawing() {
-        marks = []
+        shown = ShownDrawing()
         isWaiting = true
     }
 
@@ -34,29 +36,24 @@ final class BoardContent {
         isWaiting = true
     }
 
-    func reveal(_ rows: [DrawingRow]) {
-        let now = Date.now
-        var index = 0
-        for row in rows {
-            for position in marks.indices
-            where marks[position].disappearsAt == nil && row.removedIDs.contains(marks[position].id) {
-                marks[position].disappearsAt = now
-            }
-            for mark in row.added {
-                marks.append(ShownMark(mark: mark, appearsAt: now.addingTimeInterval(Double(index) * Self.markStagger)))
-                index += 1
-            }
+    // The steps the voice has reached. An edit's first steps hold what stays, so they replace the old drawing at once.
+    func reveal(_ reveal: DrawingDraft.Reveal, replacing: Bool) {
+        if replacing {
+            shown = ShownDrawing()
         }
+        shown.pieces += reveal.definitions.map { ShownPiece(markup: $0, say: nil, fades: false) }
+        shown.pieces += reveal.steps.map { ShownPiece(markup: $0.markup, say: $0.say, fades: !replacing) }
         isWaiting = false
     }
 
     func show(_ drawing: Drawing) {
-        marks = drawing.marks.map { ShownMark(mark: $0, appearsAt: .distantPast) }
+        shown = ShownDrawing(pieces: drawing.definitions.map { ShownPiece(markup: $0, say: nil, fades: false) }
+            + drawing.steps.map { ShownPiece(markup: $0.markup, say: $0.say, fades: false) })
         isWaiting = false
     }
 
     func clear() {
-        marks = []
+        shown = ShownDrawing()
         isWaiting = false
     }
 }

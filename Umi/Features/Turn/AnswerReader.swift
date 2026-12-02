@@ -8,6 +8,8 @@ struct AnswerReader {
         case drawing
     }
 
+    private static let svgOpening = "<svg"
+
     private let voice: SpokenAnswer
     private let pointing: Pointing?
     private let picture: ScreenPicture
@@ -34,6 +36,7 @@ struct AnswerReader {
     private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
+    private var regions = DrawingRegions()
     private var readText = ""
 
     var arrivedText: String {
@@ -110,7 +113,7 @@ struct AnswerReader {
                         logger.notice("The brain's first text arrived")
                     }
                     rawText += piece
-                    try add(through(nameTags.add(piece)))
+                    try route(piece)
                 }
             } catch is BrainAnswerCut {
                 mayStartNewChat = false
@@ -132,10 +135,8 @@ struct AnswerReader {
             await actOnJobTag()
             try Task.checkCancellation()
             try finish()
-            guard !asksForDocument else { return }
-            board.answerRead(forChat: chatID)
         } catch {
-            board.fail()
+            board.fail(atPiece: voice.pieceCount)
             throw error
         }
     }
@@ -159,10 +160,12 @@ struct AnswerReader {
         switch form {
         case .undecided:
             undecidedText += piece
-            guard let first = undecidedText.first(where: { !$0.isWhitespace }) else { return }
+            let opening = undecidedText.drop(while: \.isWhitespace)
+            guard let first = opening.first, !Self.mayBecomeSVGOpening(opening) else { return }
             let text = undecidedText
             undecidedText = ""
-            if first == "{" {
+            // An SVG with no first line is a drawing that cannot be read, never words for the voice.
+            if first == "{" || opening.hasPrefix(Self.svgOpening) {
                 form = .drawing
                 logger.notice("The answer is a drawing")
                 board.expectDrawing(forChat: chatID)
@@ -176,6 +179,10 @@ struct AnswerReader {
         case .drawing:
             try readDrawing(piece)
         }
+    }
+
+    private static func mayBecomeSVGOpening(_ opening: Substring) -> Bool {
+        opening.count < svgOpening.count && svgOpening.hasPrefix(opening)
     }
 
     private mutating func finish() throws {
@@ -192,7 +199,7 @@ struct AnswerReader {
             pointing?.answerTextEnded()
             voice.endText()
         case .drawing:
-            drawing.end()
+            try drawing.end()
             try useReadyLines()
             board.endReading()
             voice.endText()
@@ -208,29 +215,6 @@ struct AnswerReader {
             written(readText, sources)
         }
         voice.endText()
-    }
-
-    private mutating func readDrawing(_ text: String) throws {
-        drawing.add(text)
-        try useReadyLines()
-    }
-
-    private mutating func useReadyLines() throws {
-        while let line = try drawing.nextLine() {
-            switch line {
-            case .newDrawing(let title):
-                board.open(title, forChat: chatID)
-            case .edit(let title):
-                try board.edit(title, forChat: chatID)
-            case .reopen:
-                try board.reopen(forChat: chatID)
-            case let .part(say, marks, removedIDs):
-                try board.add(marks, removing: removedIDs)
-                voice.speak(say)
-                drawingSpokenText += drawingSpokenText.isEmpty ? say : " " + say
-                written(drawingSpokenText, sources)
-            }
-        }
     }
 
     private mutating func readSpoken(_ text: String) {
@@ -277,6 +261,79 @@ struct AnswerReader {
 
 // In its own extension, so the struct's body stays within SwiftLint's length limit.
 extension AnswerReader {
+    private mutating func readDrawing(_ text: String) throws {
+        try drawing.add(text)
+        try useReadyLines()
+        let footer = drawing.takeFooter()
+        if !footer.isEmpty {
+            regions.bodyEnded()
+            try add(through(nameTags.add(footer)))
+        }
+    }
+
+    private mutating func useReadyLines() throws {
+        while let line = try drawing.nextLine() {
+            switch line {
+            case .newDrawing(let title):
+                board.open(title, forChat: chatID)
+                regions.bodyBegins()
+            case .edit(let title):
+                try board.edit(title, forChat: chatID)
+                regions.bodyBegins()
+            case .reopen:
+                try board.reopen(forChat: chatID)
+            case .definitions(let markup):
+                board.addDefinitions(markup)
+            case .step(let step):
+                board.add(step, piece: voice.pieceCount)
+                say(step.say)
+            case .say(let sentence):
+                say(sentence)
+            }
+        }
+    }
+
+    private mutating func say(_ sentence: String) {
+        voice.speak(sentence)
+        drawingSpokenText += drawingSpokenText.isEmpty ? sentence : " " + sentence
+        written(drawingSpokenText, sources)
+    }
+
+    // The SVG of a drawing is drawing data: no answer tag inside it (a new chat, a job, a name) is ever read as one.
+    // Only the text before it, up to the first line, and after it goes through the tag readers.
+    // Until the first line has decoded as a drawing or an edit, the tag readers get the text a line at a time, so the
+    // rest of a chunk can go to the SVG with nothing held back by them.
+    private mutating func route(_ piece: String) throws {
+        var rest = Substring(piece)
+        while !rest.isEmpty {
+            guard regions.isInHead, !isSpoken else {
+                if regions.isInBody {
+                    try readBody(String(rest))
+                } else {
+                    try add(through(nameTags.add(String(rest))))
+                }
+                return
+            }
+            let end = rest.firstIndex(of: "\n").map { rest.index(after: $0) } ?? rest.endIndex
+            try add(through(nameTags.add(String(rest[..<end]))))
+            rest = rest[end...]
+        }
+    }
+
+    private var isSpoken: Bool {
+        if case .spoken = form { true } else { false }
+    }
+
+    private mutating func readBody(_ text: String) throws {
+        let footer = try drawing.add(text)
+        try useReadyLines()
+        guard drawing.isBodyClosed else { return }
+        regions.bodyEnded()
+        if !footer.isEmpty {
+            try add(through(nameTags.add(footer)))
+        }
+    }
+
     private func logNextSteps() {
         let count = nextStepTags.tagCount
         if count > 0 {

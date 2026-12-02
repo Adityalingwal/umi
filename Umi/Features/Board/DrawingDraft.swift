@@ -1,68 +1,70 @@
 struct DrawingDraft {
-    private static let mostMarks = 80
+    struct Reveal {
+        let definitions: [String]
+        let steps: [DrawingStep]
+        // The first steps of an edit replace the drawing it started from.
+        let isFirst: Bool
+
+        var isEmpty: Bool {
+            definitions.isEmpty && steps.isEmpty
+        }
+    }
+
     private static let untitled = "Umi Board"
 
-    var title: String {
-        didSet { isNamed = true }
-    }
-    private(set) var isNamed: Bool
+    var title: String
     let isEdit: Bool
-    private(set) var rows: [DrawingRow] = []
-    private(set) var revealedRows = 0
+    private(set) var steps: [DrawingStep] = []
+    private(set) var revealedSteps = 0
     private(set) var isRead = false
-    private(set) var failsAtSentence: Int?
-    private var shownMarks: [PlacedMark]
-    private var layout: BoardLayout
+    private(set) var failsAtPiece: Int?
+    // The voice piece each step is spoken in, so a piece of another line before it does not reveal it early.
+    private var pieces: [Int] = []
+    private var definitions: [String] = []
+    private var revealedDefinitions = 0
 
-    init(title: String?, base: Drawing? = nil) {
+    init(title: String?, isEdit: Bool = false) {
         self.title = title ?? Self.untitled
-        isNamed = title != nil
-        isEdit = base != nil
-        shownMarks = base?.marks ?? []
-        layout = BoardLayout(marks: base?.marks ?? [])
+        self.isEdit = isEdit
     }
 
     var isComplete: Bool {
-        isRead && failsAtSentence == nil && revealedRows == rows.count && !rows.isEmpty
+        isRead && failsAtPiece == nil && revealedSteps == steps.count && !steps.isEmpty
     }
 
     var drawing: Drawing {
-        Drawing(title: title, marks: layout.marks)
+        Drawing(title: title, definitions: definitions, steps: steps)
     }
 
     var shownDrawing: Drawing {
-        Drawing(title: title, marks: shownMarks)
+        Drawing(title: title, definitions: definitions, steps: Array(steps.prefix(revealedSteps)))
     }
 
-    var markCount: Int {
-        layout.marks.count
+    mutating func add(_ step: DrawingStep, piece: Int) {
+        steps.append(step)
+        pieces.append(piece)
     }
 
-    mutating func add(_ marks: [BoardMark], removing removedIDs: [String]) throws -> DrawingRow {
-        let removed = layout.remove(removedIDs + marks.map(\.id))
-        guard layout.marks.count + marks.count <= Self.mostMarks else { throw DrawingError.tooLarge }
-        let row = DrawingRow(added: try layout.place(marks), removedIDs: removed)
-        rows.append(row)
-        return row
+    mutating func addDefinitions(_ markup: String) {
+        definitions.append(markup)
     }
 
-    mutating func reveal(sentences count: Int) -> [DrawingRow] {
-        let target = min(count, rows.count)
-        guard target > revealedRows else { return [] }
-        let revealed = Array(rows[revealedRows..<target])
-        revealedRows = target
-        for row in revealed {
-            shownMarks.removeAll { row.removedIDs.contains($0.id) }
-            shownMarks += row.added
-        }
-        return revealed
+    // The steps whose voice pieces have started, `count` pieces in all.
+    mutating func reveal(sentences count: Int) -> Reveal {
+        let target = pieces.prefix { $0 < count }.count
+        let isFirst = revealedSteps == 0
+        let revealed = target > revealedSteps ? Array(steps[revealedSteps..<target]) : []
+        revealedSteps = max(revealedSteps, target)
+        let newDefinitions = Array(definitions[revealedDefinitions...])
+        revealedDefinitions = definitions.count
+        return Reveal(definitions: newDefinitions, steps: revealed, isFirst: isFirst)
     }
 
     mutating func endReading() {
         isRead = true
     }
 
-    mutating func fail() {
-        failsAtSentence = failsAtSentence ?? rows.count
+    mutating func fail(atPiece piece: Int) {
+        failsAtPiece = failsAtPiece ?? piece
     }
 }

@@ -95,6 +95,11 @@ final class SpokenAnswer {
         watchForSilence()
     }
 
+    // How many pieces of this answer's voice were opened so far: the next piece's number.
+    var pieceCount: Int {
+        turns.count
+    }
+
     func stream(_ text: String) {
         guard mode == .voiced else { return }
         if turns.openTurn == nil {
