@@ -74,7 +74,7 @@ enum UmiLine {
         case .limitReached(.claude): "Your Claude usage limit is reached. Try again after it resets."
         case .limitReached(.codex): "Your Codex usage limit is reached. Try again after it resets."
         case .noInternet: nil
-        case .codexCannotUseModel: "Your Codex account can't use GPT-6.2-Sol, so Codex can't answer."
+        case .codexCannotUseModel: "Your Codex account can't use GPT-6.2 Astra, so Codex can't answer."
         case .didNotStart(let brain), .failed(let brain), .answerEndedEarly(let brain):
             "\(brain.title) couldn't answer this time. Please try again."
         }
