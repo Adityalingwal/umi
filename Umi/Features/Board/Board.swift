@@ -207,7 +207,12 @@ final class Board {
             endIncomplete(draft, because: reason)
             return
         }
-        lastComplete = draft.drawing
+        var finished = draft
+        let late = finished.reveal(sentences: .max)
+        if !late.definitions.isEmpty {
+            content.reveal(late, replacing: false)
+        }
+        lastComplete = finished.drawing
         unfinished = nil
         logger.notice("Board drawing complete with \(draft.steps.count, privacy: .public) steps")
     }
