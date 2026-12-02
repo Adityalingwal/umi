@@ -41,8 +41,8 @@ enum BoardBrief {
         var characters = 0
         for other in others.reversed() {
             let document = other.drawing.document
+            guard characters + document.count <= mostCharacters else { continue }
             characters += document.count
-            guard characters <= mostCharacters else { break }
             parts.append("The kept drawing \"\(other.drawing.title)\", not on the board. Its SVG:\n\(document)")
         }
         return parts
