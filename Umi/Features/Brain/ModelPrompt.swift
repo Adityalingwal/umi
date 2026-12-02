@@ -27,7 +27,9 @@ nonisolated enum ModelPrompt {
         When the user asks to change a kept 3D model, like "make it red" or "add a spoiler", \
         write the same one line with "of" added: {"model":"Title","brief":"Brief","say":"Sentence","of":"Kept title"}, \
         with that kept model's title exactly as listed. Umi gives the second step that model's page, \
-        so the Brief says only what to change and that everything else stays as it is.
+        so the Brief says only what to change and that everything else stays as it is. \
+        The 3D model on the board may be one that another chat keeps; change it the same way, \
+        with its title exactly as listed.
         When the user asks to see a kept 3D model again, like "show the Mini again", \
         your whole answer is two lines: the first only {"reopen":"Kept title"}, with that title exactly as listed, \
         then one line with only a "say", like {"say":"Here is the Mini again."}, \

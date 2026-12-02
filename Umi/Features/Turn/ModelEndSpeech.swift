@@ -191,7 +191,10 @@ final class ModelEndSpeech {
     // even when another chat is open now; a page that breaks after its first step is kept whole.
     private func keep(_ build: ModelBuild, page: ModelPage) {
         let model = ChatDrawing(id: build.id, title: build.title, isModel: true)
-        conversation.keepModel(Data(page.html.utf8), as: model, underAnswerTo: build.question)
+        conversation.keepDrawing(
+            Data(page.html.utf8), as: model, underAnswerIn: build.chatID, toQuestion: build.question.messageID
+        )
+        board.showing(model, keptIn: build.chatID)
     }
 
     private func sayFailure(of build: ModelBuild, with voice: SpokenAnswer) async {

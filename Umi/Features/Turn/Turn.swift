@@ -343,6 +343,7 @@ extension Turn {
             defer { parts.release(voice) }
             do {
                 try await ModelPlayback(board: board, voice: voice).play(kept.title, page: page, forChat: chatID)
+                board.showing(kept, keptIn: chatID)
                 voice.endText()
                 logger.notice("A kept 3D model is shown again with the voice")
             } catch is CancellationError {

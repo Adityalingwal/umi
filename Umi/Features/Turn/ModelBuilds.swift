@@ -58,8 +58,7 @@ final class ModelBuilds {
         picture: ScreenPicture,
         question: QuestionPlace,
         usesVoice: Bool,
-        base: (() async -> ModelPage?)? = nil,
-        make: @escaping (ModelRequest) -> AsyncThrowingStream<String, any Error>
+        calls: ModelCalls
     ) {
         all.removeAll { $0.chatID == question.chatID && !$0.isBuilding && !unsaidFailures.contains($0.id) }
         let build = ModelBuild(
@@ -72,7 +71,9 @@ final class ModelBuilds {
         let running = all.count { $0.isBuilding }
         logger.notice("A 3D model build started: \(build.id, privacy: .public), \(running, privacy: .public) building")
         tasks[build.id] = Task { [weak self] in
-            await self?.run(build, header: header, picture: picture, base: base, answer: ModelAnswer(make: make))
+            await self?.run(
+                build, header: header, picture: picture, base: calls.base, answer: ModelAnswer(make: calls.make)
+            )
         }
     }
 

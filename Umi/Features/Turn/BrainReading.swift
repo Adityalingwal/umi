@@ -249,7 +249,7 @@ struct BrainReading {
             mayAskForDocument: mayAskForDocument,
             models: ChatModels(
                 builds: builds, place: question.place, told: start.buildsTold, conversation: conversation,
-                make: picked.makeModel
+                board: board, make: picked.makeModel
             )
         ) { text, sources in
             conversation.writeAnswer(start.shown(text), sources: sources, to: question.place)

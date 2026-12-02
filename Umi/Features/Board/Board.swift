@@ -15,6 +15,8 @@ final class Board {
     private var draft: DrawingDraft?
     // The chat whose drawing the board holds, or draws now.
     private var chatID: UUID?
+    // The kept 3D model the board shows or last showed, and the chat that keeps it.
+    private(set) var shownModel: ShownModel?
 
     private var held: ChatDrawings.Held? {
         get { chatID.flatMap { drawings[$0]?.held } }
@@ -36,9 +38,7 @@ final class Board {
         self.keep = keep
     }
 
-    var isDrawing: Bool {
-        draft != nil
-    }
+    var isDrawing: Bool { draft != nil }
 
     // The board shows a chat's drawing only while it holds that chat's.
     func brief(forChat chatID: UUID) -> String? {
@@ -175,6 +175,7 @@ final class Board {
     // Clear chat: the brain no longer knows any chat, so a drawing on screen goes too.
     func forget() {
         draft = nil
+        shownModel = nil
         drawings = [:]
         chatID = nil
         content.clear()
@@ -185,6 +186,7 @@ final class Board {
     // A deleted chat's drawings go; the board closes when it held one of them.
     func forget(chat chatID: UUID) {
         drawings[chatID] = nil
+        shownModel = shownModel?.chatID == chatID ? nil : shownModel
         guard self.chatID == chatID else { return }
         draft = nil
         self.chatID = nil
@@ -223,6 +225,7 @@ final class Board {
     // chat is drawing.
     private func claim(for chatID: UUID) {
         self.chatID = chatID
+        shownModel = nil
     }
 
     private func end(because reason: String) {
@@ -325,8 +328,13 @@ extension Board {
         }
     }
 
-    // A model is not kept yet. The steps shown stay on the board, which then holds no drawing for a question to change;
-    // with none shown the board goes back.
+    // The model the board now plays is kept in `source`, which may not be the chat whose board it is on.
+    func showing(_ model: ChatDrawing, keptIn source: UUID) {
+        shownModel = ShownModel(chatID: source, model: model)
+    }
+
+    // The steps shown stay on the board, which then holds no drawing for a question to change; with none shown the
+    // board goes back.
     private func endModel(_ draft: DrawingDraft, because reason: String) {
         guard draft.revealedSteps > 0 else {
             restoreHeld(because: reason)

@@ -15,12 +15,13 @@ struct ChatModels {
         place: QuestionPlace,
         told: [ModelBuild],
         conversation: Conversation,
+        board: Board,
         make: @escaping (ModelRequest) -> AsyncThrowingStream<String, any Error>
     ) {
         self.builds = builds
         self.place = place
         self.told = told
-        kept = KeptModels(chatID: place.chatID, conversation: conversation)
+        kept = KeptModels(chatID: place.chatID, conversation: conversation, board: board)
         self.make = make
     }
 
@@ -35,7 +36,8 @@ struct ChatModels {
             guard let model = kept.named(title) else { throw ModelError.failed }
             base = { await kept.page(of: model) }
         }
-        builds.start(header, picture: picture, question: place, usesVoice: usesVoice, base: base, make: make)
+        let calls = ModelCalls(base: base, make: make)
+        builds.start(header, picture: picture, question: place, usesVoice: usesVoice, calls: calls)
     }
 
     // A kept model shown again by voice: its page runs in the board's closed box and its steps follow the voice.
@@ -43,6 +45,7 @@ struct ChatModels {
         guard let page = await kept.page(of: model) else { throw ModelError.cannotShow }
         do {
             try await ModelPlayback(board: board, voice: voice).play(model.title, page: page, forChat: chatID)
+            board.showing(model, keptIn: kept.source(of: model))
         } catch is CancellationError {
             throw CancellationError()
         } catch {

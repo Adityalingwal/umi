@@ -68,7 +68,13 @@ struct SavedDrawingsTests {
         let later = conversation.addQuestion("What is two plus two?", way: .typed)
         conversation.writeAnswer("Four.", to: later)
         conversation.endAnswer(to: later)
-        #expect(conversation.keepModel(Data("<html></html>".utf8), as: model, underAnswerTo: asked))
+        #expect(conversation.keepDrawing(
+            Data("<html></html>".utf8), as: model, underAnswerIn: asked.chatID, toQuestion: asked.messageID
+        ))
+        let messages = conversation.messages
+        let index = messages.firstIndex { $0.id == asked.messageID }
+        #expect(index.map { messages[$0 + 1].drawing } == model)
+        #expect(messages.last?.drawing == nil)
     }
 
     private func file(of drawing: ChatDrawing, inChat chatID: UUID, in folder: URL) -> URL {

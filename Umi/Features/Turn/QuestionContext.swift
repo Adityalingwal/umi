@@ -17,6 +17,8 @@ struct QuestionContext {
     // The 3D models still being built in the question's chat, and those it has kept.
     let buildingModels: [ModelBuild]
     let keptModels: [ChatDrawing]
+    // The model on the board that another chat keeps.
+    let boardModel: ChatDrawing?
 
     // The jobs are those that may be told to a question, newest first. A follow-up's files are read again first,
     // once the picture a question kept is written.
@@ -38,6 +40,7 @@ struct QuestionContext {
         job = jobs.first { $0.chatID == question.chatID }
         buildingModels = builds
         keptModels = conversation.models(inChat: question.chatID)
+        boardModel = KeptModels.shown(on: board, notIn: question.chatID, conversation: conversation)?.model
         await Self.teachBoard(board, of: question.chatID, from: conversation)
         boardBrief = board.brief(forChat: question.chatID)
     }
@@ -57,6 +60,8 @@ struct QuestionContext {
     }
 
     var modelBrief: String? {
-        ModelBrief.text(forBuilding: buildingModels.map(\.title), kept: keptModels.map(\.title))
+        ModelBrief.text(
+            forBuilding: buildingModels.map(\.title), kept: keptModels.map(\.title), onBoard: boardModel?.title
+        )
     }
 }
