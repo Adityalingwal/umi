@@ -1,0 +1,152 @@
+import OSLog
+
+// A model that is ready, or a build that failed, is said only once Umi is quiet: no answer running or being said, and
+// no hold. A ready model then opens the board on the chat that is current, says its ready line and plays its steps with
+// the voice, as an answer does. It is played as an answer of the moment: Esc or a new hold stops it, and a build ends
+// by being ready, so the next one waits for its own quiet moment.
+final class ModelEndSpeech {
+    private enum Outcome {
+        case done
+        // Stopped before its ready line was said, so it waits for the next quiet moment.
+        case interrupted
+    }
+
+    private static let checkInterval = Duration.milliseconds(200)
+
+    private let builds: ModelBuilds
+    private let speaker: Speaker
+    private let parts: TurnParts
+    private let board: Board
+    private let conversation: Conversation
+    private let follower: VoiceFollower
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
+    private var waiting: [ModelBuilds.Ending] = []
+    private var saying: Task<Void, Never>?
+    private var outcome = Outcome.done
+
+    init(
+        builds: ModelBuilds,
+        speaker: Speaker,
+        parts: TurnParts,
+        board: Board,
+        conversation: Conversation,
+        follower: VoiceFollower
+    ) {
+        self.builds = builds
+        self.speaker = speaker
+        self.parts = parts
+        self.board = board
+        self.conversation = conversation
+        self.follower = follower
+    }
+
+    private var isTurnOver: Bool {
+        parts.hearing == nil && parts.speaking == nil && !board.isDrawing
+    }
+
+    func follow() async {
+        for await ending in builds.endings {
+            waiting.append(ending)
+            if !isTurnOver {
+                logger.notice("A 3D model build ended while a turn goes on: it waits until the turn is over")
+            }
+            guard saying == nil else { continue }
+            saying = Task { [weak self] in
+                await self?.sayWaiting()
+            }
+        }
+        saying?.cancel()
+        saying = nil
+    }
+
+    private func sayWaiting() async {
+        defer { saying = nil }
+        while let ending = waiting.first {
+            guard isStillWanted(ending) else {
+                waiting.removeFirst()
+                continue
+            }
+            while !isTurnOver {
+                try? await Task.sleep(for: Self.checkInterval)
+                guard !Task.isCancelled else { return }
+            }
+            guard isStillWanted(ending) else { continue }
+            if await say(ending) == .done {
+                waiting.removeFirst()
+            }
+        }
+    }
+
+    // A build that was stopped, or whose chat was cleared or deleted, says nothing.
+    private func isStillWanted(_ ending: ModelBuilds.Ending) -> Bool {
+        switch ending {
+        case .ready(let build, _): builds.isBuilding(build.id)
+        case .failed(let build): builds.contains(build.id)
+        }
+    }
+
+    // The voice is taken in the same step that found Umi quiet, so a job's line or another build never takes the same
+    // moment.
+    private func say(_ ending: ModelBuilds.Ending) async -> Outcome {
+        let build = ending.build
+        let chatID = conversation.currentChatID
+        let voice = speaker.typedAnswer(readsAloud: build.usesVoice)
+        parts.speaking = voice
+        parts.questionChat = chatID
+        voice.start { [logger] _ in
+            logger.error("The voice failed while it said a 3D model's lines")
+        }
+        outcome = .done
+        let playing = Task { [weak self] in
+            guard let self else { return }
+            outcome = await play(ending, with: voice, onChat: chatID)
+        }
+        parts.answering = playing
+        await playing.value
+        parts.release(voice)
+        return outcome
+    }
+
+    private func play(_ ending: ModelBuilds.Ending, with voice: SpokenAnswer, onChat chatID: UUID) async -> Outcome {
+        switch ending {
+        case .failed(let build):
+            await sayFailure(of: build, with: voice)
+            return .done
+        case .ready(let build, let page):
+            do {
+                let sentences = try await board.openModel(build.title, page: page.html, forChat: chatID)
+                try Task.checkCancellation()
+                guard builds.markReady(build.id) else {
+                    board.stop()
+                    return .done
+                }
+                logger.notice("A 3D model is ready and shown: \(build.id, privacy: .public)")
+                voice.speak(ModelLine.ready(build))
+                for sentence in sentences {
+                    board.add(DrawingStep(say: sentence, markup: ""), piece: voice.pieceCount)
+                    voice.speak(sentence)
+                }
+                board.endReading()
+                voice.endText()
+                await follower.followToEnd(voice, pointing: nil)
+                return .done
+            } catch is CancellationError {
+                logger.notice("The playing of a 3D model was stopped before its ready line")
+                return builds.isBuilding(build.id) ? .interrupted : .done
+            } catch {
+                logger.error("A 3D model could not be shown: \(StopReason.text(for: error), privacy: .public)")
+                if builds.markDidNotFinish(build.id) {
+                    await sayFailure(of: build, with: voice)
+                }
+                return .done
+            }
+        }
+    }
+
+    private func sayFailure(of build: ModelBuild, with voice: SpokenAnswer) async {
+        logger.notice("A 3D model's failure line is spoken: \(build.id, privacy: .public)")
+        voice.speak(ModelLine.failure(build))
+        voice.endText()
+        await follower.followToEnd(voice, pointing: nil)
+    }
+}

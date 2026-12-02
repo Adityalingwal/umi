@@ -21,7 +21,7 @@ struct AnswerReader {
     // Only an answer to a question that offered the front window's document may ask for it.
     private let mayAskForDocument: Bool
     private let written: (String, [AnswerSource]) -> Void
-    private let modelAnswer: ModelAnswer?
+    private let models: ChatModels?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private var form = Form.undecided
     private var undecidedText = ""
@@ -34,7 +34,7 @@ struct AnswerReader {
     private var mayStartNewChat = true
     private var sourceTags = SourceTagReader()
     private var documentTags = DocumentTagReader()
-    private var jobTags = JobTagReader()
+    private var jobTags = BackgroundTagReader()
     private var tags = MarkTagParser()
     private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
@@ -99,7 +99,7 @@ struct AnswerReader {
         jobs: ChatJobs,
         filesForJob: [JobUserFile],
         mayAskForDocument: Bool,
-        modelAnswer: ModelAnswer? = nil,
+        models: ChatModels? = nil,
         written: @escaping (String, [AnswerSource]) -> Void
     ) {
         self.voice = voice
@@ -109,7 +109,7 @@ struct AnswerReader {
         self.jobs = jobs
         self.filesForJob = filesForJob
         self.mayAskForDocument = mayAskForDocument
-        self.modelAnswer = modelAnswer
+        self.models = models
         self.written = written
     }
 
@@ -224,7 +224,7 @@ struct AnswerReader {
             board.endReading()
             voice.endText()
         case .model:
-            try await playModel()
+            try startModel()
         }
     }
 
@@ -272,17 +272,13 @@ struct AnswerReader {
 
 // In its own extension, so the struct's body stays within SwiftLint's length limit.
 extension AnswerReader {
-    // The steps go to the board and the voice as a kept drawing's do: each step shows as its sentence is spoken.
-    private mutating func playModel() async throws {
+    // The model is built in the background: the answer is only the one line that says so, and the board stays shut
+    // until the model is ready and Umi is quiet.
+    private mutating func startModel() throws {
         let header = try ModelHeader.decode(modelText)
-        guard let modelAnswer else { throw ModelError.failed(title: header.title) }
-        let sentences = try await modelAnswer.sentences(for: header, picture: picture, forChat: chatID)
-        try Task.checkCancellation()
-        for sentence in sentences {
-            board.add(DrawingStep(say: sentence, markup: ""), piece: voice.pieceCount)
-            say(sentence)
-        }
-        board.endReading()
+        guard let models else { throw ModelError.failed(title: header.title) }
+        models.start(header, picture: picture, usesVoice: !voice.isSilent)
+        say(ModelLine.start(for: header))
         voice.endText()
     }
 
@@ -363,17 +359,18 @@ extension AnswerReader {
         }
     }
 
-    // The job tag is never spoken: Umi says the brain's line once it was done, or why nothing was done.
+    // The job tag and the model-stop tag are never spoken: Umi says the brain's line once it was done, or why nothing
+    // was done.
     private mutating func actOnJobTag() async {
-        jobTags.problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
-        guard newChatTags.tagCount == 0 || (jobTags.ask == nil && jobTags.problems.isEmpty) else {
+        AnswerTagLog.jobProblems(jobTags.jobProblems)
+        guard newChatTags.tagCount == 0 || !jobTags.asksAnything else {
             mayStartNewChat = false
             logger.notice("A job tag and a new-chat tag came in one answer, so neither acts")
             return
         }
-        guard let ask = jobTags.ask else { return }
+        guard jobTags.jobAsk != nil || jobTags.modelStop != nil else { return }
         guard case .drawing = form else {
-            guard let line = await line(after: ask), !Task.isCancelled else { return }
+            guard let line = await backgroundLine(), !Task.isCancelled else { return }
             form = .spoken
             readText += readText.isEmpty ? line : " " + line
             voice.speak(line)
@@ -383,16 +380,13 @@ extension AnswerReader {
         logger.notice("A job tag in a drawing answer was dropped")
     }
 
-    private func line(after ask: JobAsk) async -> String? {
-        switch ask {
-        case .start(let request):
-            return await jobs.start(request, offering: filesForJob).line
-        case .stop:
-            logger.notice("The answer asks to stop the job")
-            return ask.line(after: jobs.stop() ? .done : .noJobRunning)
-        case .message(let message, _):
-            logger.notice("The answer asks to pass a message to the job")
-            return ask.line(after: await jobs.send(message))
+    // A job's tag is acted on first; a model-stop tag beside it is dropped.
+    private func backgroundLine() async -> String? {
+        if let ask = jobTags.jobAsk {
+            return await jobs.line(after: ask, offering: filesForJob)
         }
+        guard let stop = jobTags.modelStop else { return nil }
+        logger.notice("The answer asks to stop a 3D model")
+        return models?.stop(stop)
     }
 }

@@ -12,6 +12,7 @@ final class NotchPanel {
     private let notch: Notch
     private let conversation: Conversation
     private let jobs: Jobs
+    private let builds: ModelBuilds
     private let chatWindow: ChatWindowKeeper
     private let settings: UmiSettings
     private let hover = NotchHover()
@@ -26,10 +27,18 @@ final class NotchPanel {
     private var bannerFolding: Task<Void, Never>?
     private var isShowingWorking = false
 
-    init(notch: Notch, conversation: Conversation, jobs: Jobs, chatWindow: ChatWindowKeeper, settings: UmiSettings) {
+    init(
+        notch: Notch,
+        conversation: Conversation,
+        jobs: Jobs,
+        builds: ModelBuilds,
+        chatWindow: ChatWindowKeeper,
+        settings: UmiSettings
+    ) {
         self.notch = notch
         self.conversation = conversation
         self.jobs = jobs
+        self.builds = builds
         self.chatWindow = chatWindow
         self.settings = settings
     }
@@ -152,7 +161,8 @@ final class NotchPanel {
             showReport: { [weak self] in self?.showReport() }
         )
         let hostingView = NSHostingView(
-            rootView: view.environment(notch).environment(conversation).environment(jobs).environment(settings)
+            rootView: view.environment(notch).environment(conversation).environment(jobs).environment(builds)
+                .environment(settings)
         )
         hostingView.sizingOptions = []
         hostingView.addTrackingArea(NSTrackingArea(
@@ -273,21 +283,6 @@ final class NotchPanel {
             resize(window, to: place.restFrame(showing: restWord), duration: Self.closeDuration)
         }
     }
-
-    private func resize(_ window: NotchWindow, to frame: CGRect, duration: TimeInterval) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            window.animator().setFrame(frame, display: true)
-        }
-    }
-
-    // The window stays in the window list at rest, so a full-screen Space never leaves it behind.
-    private func giveUpKey(_ window: NotchWindow) {
-        guard window.isKeyWindow else { return }
-        window.orderOut(nil)
-        window.orderFrontRegardless()
-    }
 }
 
 extension NotchPanel {
@@ -299,5 +294,20 @@ extension NotchPanel {
                 conversation.windowShows(shown)
             }
         }
+    }
+
+    fileprivate func resize(_ window: NotchWindow, to frame: CGRect, duration: TimeInterval) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().setFrame(frame, display: true)
+        }
+    }
+
+    // The window stays in the window list at rest, so a full-screen Space never leaves it behind.
+    fileprivate func giveUpKey(_ window: NotchWindow) {
+        guard window.isKeyWindow else { return }
+        window.orderOut(nil)
+        window.orderFrontRegardless()
     }
 }

@@ -1,13 +1,13 @@
 import OSLog
 
-// The second call of a 3D model: it asks the picked brain for the page, puts the page on the board and gives back the
-// sentence of each step. The first call's title is what a failure's line names.
+// The second call of a 3D model: it asks the picked brain for the page and gives it back whole. It runs in the
+// background, apart from any answer; the page is put on the board only once the model is ready and Umi is quiet. The
+// first call's title is what a failure's line names.
 struct ModelAnswer {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     let make: (ModelRequest) -> AsyncThrowingStream<String, any Error>
-    let board: Board
 
-    func sentences(for header: ModelHeader, picture: ScreenPicture, forChat chatID: UUID) async throws -> [String] {
+    func page(for header: ModelHeader, picture: ScreenPicture) async throws -> ModelPage {
         let request = ModelRequest(
             title: header.title,
             brief: header.brief,
@@ -24,15 +24,7 @@ struct ModelAnswer {
         logger.notice(
             "The 3D model's page arrived after \(seconds, privacy: .public) s: \(length, privacy: .public) characters"
         )
-        do {
-            return try await board.openModel(header.title, page: page.html, forChat: chatID)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            guard !Task.isCancelled else { throw CancellationError() }
-            logger.error("The 3D model's page could not be shown: \(StopReason.text(for: error), privacy: .public)")
-            throw ModelError.failed(title: header.title)
-        }
+        return page
     }
 
     private func collectPage(

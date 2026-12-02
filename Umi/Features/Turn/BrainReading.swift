@@ -4,6 +4,7 @@ struct BrainReading {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Turn")
     private let brain: any Brain
     private let jobs: Jobs
+    private let builds: ModelBuilds
     private let conversation: Conversation
     private let board: Board
     private let follower: VoiceFollower
@@ -13,6 +14,7 @@ struct BrainReading {
 
     init(
         brain: BrainWithJobs,
+        builds: ModelBuilds,
         conversation: Conversation,
         board: Board,
         follower: VoiceFollower,
@@ -21,6 +23,7 @@ struct BrainReading {
     ) {
         self.brain = brain.brain
         jobs = brain.jobs
+        self.builds = builds
         self.conversation = conversation
         self.board = board
         self.follower = follower
@@ -53,7 +56,8 @@ struct BrainReading {
         }
         files.use(reading, for: question.place)
         let context = await QuestionContext(
-            for: question.place, conversation: conversation, files: files, jobs: jobs.toldToQuestions, board: board
+            for: question.place, conversation: conversation, files: files, jobs: jobs.toldToQuestions, board: board,
+            builds: builds.building(inChat: question.place.chatID)
         )
         guard !Task.isCancelled else { return AnswerAsks() }
         let brainQuestion = makeBrainQuestion(
@@ -134,6 +138,7 @@ struct BrainReading {
             previousChatExchanges: context.previousChatExchanges,
             boardBrief: context.boardBrief,
             jobBrief: context.jobBrief,
+            modelBrief: context.modelBrief,
             userMark: question.mark.flatMap { mark in
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
             },
@@ -244,7 +249,7 @@ struct BrainReading {
             jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, jobOfChat: start.jobOfChat),
             filesForJob: start.filesForJob,
             mayAskForDocument: mayAskForDocument,
-            modelAnswer: ModelAnswer(make: { picked.makeModel($0) }, board: board)
+            models: ChatModels(builds: builds, chatID: question.place.chatID) { picked.makeModel($0) }
         ) { text, sources in
             conversation.writeAnswer(start.shown(text), sources: sources, to: question.place)
         }

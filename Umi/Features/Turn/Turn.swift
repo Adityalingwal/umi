@@ -7,6 +7,7 @@ final class Turn {
     private let speaker: Speaker
     private let screen: ScreenCapture
     private let brain: BrainWithJobs
+    private let builds: ModelBuilds
     private let conversation: Conversation
     private let cursorStage: CursorStage
     private let pointer: Pointer
@@ -17,8 +18,11 @@ final class Turn {
     private let failureLines: FailureLines
     private let files = GivenFiles()
     private let frontWindow = FrontWindowReader()
+    private lazy var modelEnds = ModelEndSpeech(
+        builds: builds, speaker: speaker, parts: parts, board: board, conversation: conversation, follower: follower
+    )
     private lazy var reading = BrainReading(
-        brain: brain, conversation: conversation, board: board, follower: follower, files: files
+        brain: brain, builds: builds, conversation: conversation, board: board, follower: follower, files: files
     ) { [weak self] error, voice, question in
         self?.stop(because: error, voice: voice, showingUnder: question.failureShownUnder)
     }
@@ -29,6 +33,7 @@ final class Turn {
         speaker: Speaker,
         screen: ScreenCapture,
         brain: BrainWithJobs,
+        builds: ModelBuilds,
         conversation: Conversation,
         cursor: UmiCursor,
         cursorPanel: CursorPanel,
@@ -41,6 +46,7 @@ final class Turn {
         self.speaker = speaker
         self.screen = screen
         self.brain = brain
+        self.builds = builds
         self.conversation = conversation
         failureLines = FailureLines(conversation: conversation)
         cursorStage = CursorStage(cursor: cursor, panel: cursorPanel)
@@ -199,22 +205,6 @@ final class Turn {
         asks = await reading.answer(text, to: question, picture: picture, voice: voice, pointing: pointing)
     }
 
-    private func stopWithoutScreen(voice: SpokenAnswer, showingUnder typedQuestion: QuestionPlace?) {
-        parts.answering = Task { [weak self, screen] in
-            let refusal = await screen.refusal()
-            guard let self else { return }
-            defer {
-                parts.release(voice)
-                if let typedQuestion {
-                    conversation.endAnswer(to: typedQuestion)
-                }
-            }
-            guard !Task.isCancelled else { return }
-            stop(because: refusal, voice: voice, showingUnder: typedQuestion)
-            await follower.followToEnd(voice, pointing: nil)
-        }
-    }
-
     private func start(_ voice: SpokenAnswer, for way: ChatMessage.Way) {
         voice.start { [weak self] voice in
             self?.voiceFailed(voice, for: way)
@@ -274,6 +264,22 @@ final class Turn {
 
 // In its own extension, so the class's body stays within SwiftLint's length limit.
 extension Turn {
+    fileprivate func stopWithoutScreen(voice: SpokenAnswer, showingUnder typedQuestion: QuestionPlace?) {
+        parts.answering = Task { [weak self, screen] in
+            let refusal = await screen.refusal()
+            guard let self else { return }
+            defer {
+                parts.release(voice)
+                if let typedQuestion {
+                    conversation.endAnswer(to: typedQuestion)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            stop(because: refusal, voice: voice, showingUnder: typedQuestion)
+            await follower.followToEnd(voice, pointing: nil)
+        }
+    }
+
     // Clear chat also forgets the files of a question still being answered.
     func forgetFiles() {
         files.forget()
@@ -318,6 +324,11 @@ extension Turn {
 
     private func keptDrawing(_ drawingID: UUID, inChat chatID: UUID) -> ChatDrawing? {
         conversation.drawings(inChat: chatID).first { $0.id == drawingID }
+    }
+
+    // A 3D model that is ready, or a build that failed, is said once Umi is quiet; this runs for the whole run.
+    func followModelEndings() async {
+        await modelEnds.follow()
     }
 
     // Deleting a chat stops its answer exactly as Esc does; an answer in another chat goes on.

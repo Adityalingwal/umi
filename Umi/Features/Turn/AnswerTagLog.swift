@@ -37,4 +37,8 @@ enum AnswerTagLog {
             logger.notice("The new chat's note was too long to be a note, so the new chat starts empty")
         }
     }
+
+    static func jobProblems(_ problems: [JobTagReader.Problem]) {
+        problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
+    }
 }

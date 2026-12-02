@@ -9,17 +9,18 @@ enum ChatChanges {
         _ changes: (clears: AsyncStream<Void>, deletions: AsyncStream<UUID>),
         of conversation: Conversation,
         turn: Turn,
-        board: Board
+        board: Board,
+        builds: ModelBuilds
     ) async {
         await withDiscardingTaskGroup { group in
             group.addTask {
                 for await _ in changes.clears {
-                    await clearChat(turn: turn, board: board, conversation: conversation)
+                    await clearChat(turn: turn, board: board, conversation: conversation, builds: builds)
                 }
             }
             group.addTask {
                 for await chatID in changes.deletions {
-                    await deleteChat(chatID, turn: turn, board: board, conversation: conversation)
+                    await deleteChat(chatID, turn: turn, board: board, conversation: conversation, builds: builds)
                 }
             }
             group.addTask {
@@ -30,16 +31,25 @@ enum ChatChanges {
         }
     }
 
-    // A running answer stops exactly as Esc stops it, and first, so nothing it writes later finds its question.
-    private static func clearChat(turn: Turn, board: Board, conversation: Conversation) {
+    // The builds go first, so none says it is ready; a running answer stops exactly as Esc stops it, and first, so
+    // nothing it writes later finds its question.
+    private static func clearChat(turn: Turn, board: Board, conversation: Conversation, builds: ModelBuilds) {
+        builds.removeAll()
         turn.escape()
         turn.forgetFiles()
         board.forget()
         conversation.clear()
     }
 
-    // The same order for one chat: its running answer stops first.
-    private static func deleteChat(_ chatID: UUID, turn: Turn, board: Board, conversation: Conversation) {
+    // The same order for one chat: its builds and its running answer stop first.
+    private static func deleteChat(
+        _ chatID: UUID,
+        turn: Turn,
+        board: Board,
+        conversation: Conversation,
+        builds: ModelBuilds
+    ) {
+        builds.remove(inChat: chatID)
         turn.stopAnswer(inChat: chatID)
         board.forget(chat: chatID)
         conversation.delete(chatID)
