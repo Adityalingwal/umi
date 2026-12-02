@@ -239,7 +239,8 @@ struct BrainReading {
             board: board,
             jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, jobOfChat: start.jobOfChat),
             filesForJob: start.filesForJob,
-            mayAskForDocument: mayAskForDocument
+            mayAskForDocument: mayAskForDocument,
+            modelAnswer: ModelAnswer(make: { [brain] in brain.makeModel($0) }, board: board)
         ) { text, sources in
             conversation.writeAnswer(start.shown(text), sources: sources, to: question.place)
         }

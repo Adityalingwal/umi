@@ -6,6 +6,8 @@ enum StopReason {
         case let error as ScreenError: "screen: \(error)"
         case let error as BrainError: "brain: \(error)"
         case let error as DrawingError: "drawing: \(error)"
+        case let error as ModelError: "3D model: \(error.kind)"
+        case let error as ModelSceneFailure: "3D model page: \(error)"
         default: "unexpected"
         }
     }

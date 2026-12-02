@@ -2,6 +2,7 @@ enum UmiLine {
     static let couldNotHear = "Couldn't hear you, say it again"
     static let documentNotRead = "I couldn't read that document, so I can answer only from what's on the screen."
     private static let couldNotDraw = "Sorry, I couldn't make that drawing."
+    private static let couldNotMakeModel = "Sorry, I couldn't make that 3D model."
 
     private static let somethingWentWrong = "Something went wrong. Please try again."
     private static let noInternet = "Umi can't reach the internet. Check your connection and try again."
@@ -32,6 +33,8 @@ enum UmiLine {
         case let error as ScreenError: screen(error)
         case let error as BrainError: brain(error)
         case is DrawingError: couldNotDraw
+        case ModelError.failed(let title): "The \(title) 3D model could not be made."
+        case is ModelError: couldNotMakeModel
         default: somethingWentWrong
         }
     }
