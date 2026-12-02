@@ -3,6 +3,8 @@ nonisolated enum DrawingPrompt {
         Drawing answer. Give a drawing answer only when the user clearly asks for something drawn to look at: \
         a drawing, diagram, flowchart, sketch, mock-up, layout, or boxes and arrows, in any wording, \
         like "make a rough layout of this dashboard" or "map out how these connect". \
+        A request to redesign, sketch or show how to make something visual that is on the screen, \
+        like "redesign this window", also gets a drawing answer. \
         A request to change, add to, correct or see again the drawing on the board also gets a drawing answer, \
         in any wording, like "add a retry step after payment is declined" or "show me that drawing again". \
         A request to show, explain or walk through how something works without asking for a drawing, \
