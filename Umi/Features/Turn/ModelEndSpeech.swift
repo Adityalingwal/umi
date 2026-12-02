@@ -171,7 +171,13 @@ final class ModelEndSpeech {
                 }
                 logger.notice("A 3D model is ready and shown: \(build.id, privacy: .public)")
             }
-            return hasStarted ? .done : .interrupted
+            guard !hasStarted else { return .done }
+            guard !Task.isCancelled else { return .interrupted }
+            // The voice ended with no sound and no cancel: a retry would only fail again.
+            logger.error("The voice ended before a 3D model's ready line started: the model ends")
+            board.stop()
+            _ = builds.markDidNotFinish(build.id)
+            return .done
         } catch is CancellationError {
             logger.notice("The playing of a 3D model was stopped before its ready line")
             return builds.isBuilding(build.id) ? .interrupted : .done
