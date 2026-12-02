@@ -16,8 +16,6 @@ final class Turn {
     private lazy var follower = VoiceFollower(board: board) { [cursorStage] in cursorStage.hide() }
     private let failureLines: FailureLines
     private let files = GivenFiles()
-    // Every stop of the turn counts, so a click that waited for its file can tell a newer action came.
-    private var cancellations = 0
     private let frontWindow = FrontWindowReader()
     private lazy var reading = BrainReading(
         brain: brain, conversation: conversation, board: board, follower: follower, files: files
@@ -68,6 +66,7 @@ final class Turn {
     }
 
     func escape() {
+        parts.userActions += 1
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
         logger.notice("Esc: the question stopped")
@@ -260,12 +259,13 @@ final class Turn {
     }
 
     private func failAnswer() {
-        cancel()
+        cancel(byUser: false)
         cursorStage.fail()
     }
 
-    private func cancel() {
-        cancellations += 1
+    // A user action that replaces the turn counts; a voice failure's own cancel does not.
+    private func cancel(byUser: Bool = true) {
+        if byUser { parts.userActions += 1 }
         parts.stop()
         board.stop()
         cursorStage.hide()
@@ -282,14 +282,15 @@ extension Turn {
     // A click on a "Drew …" line stops whatever is being answered, as a new hold does, and says the drawing again with
     // the voice, step by step. Nothing is asked of the brain and nothing is written into the chat.
     func replay(drawing drawingID: UUID, inChat chatID: UUID, readsAloud: Bool) async {
-        let askedAt = cancellations
+        parts.userActions += 1
+        let askedAt = parts.userActions
         guard let kept = keptDrawing(drawingID, inChat: chatID),
               let svg = await conversation.drawingFile(kept.id, inChat: chatID) else {
             logger.error("A kept drawing could not be shown again: its file is missing")
             return
         }
         // The read took a moment: a delete, or a new question, since the click drops the click.
-        guard askedAt == cancellations, keptDrawing(drawingID, inChat: chatID) != nil else {
+        guard askedAt == parts.userActions, keptDrawing(drawingID, inChat: chatID) != nil else {
             logger.notice("A click on a kept drawing was dropped: its chat or drawing changed while it was read")
             return
         }

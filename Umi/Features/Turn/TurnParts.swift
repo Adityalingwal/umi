@@ -10,6 +10,8 @@ final class TurnParts {
     var trail: TrailDrawing?
     // The chat of the question being answered, once its words are in; it goes with the answer's voice.
     var questionChat: UUID?
+    // Every user action that replaces a waiting click counts: a hold, a typed question, Esc, another click.
+    var userActions = 0
 
     func release(_ hearing: HoldHearing) {
         if self.hearing === hearing {
