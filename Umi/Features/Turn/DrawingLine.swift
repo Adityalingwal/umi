@@ -2,8 +2,9 @@ import Foundation
 
 nonisolated enum DrawingLine {
     case newDrawing(String)
-    case edit(String)
-    case reopen
+    // An edit may name the kept drawing it changes, when it is not the one on the board.
+    case edit(String, base: String?)
+    case reopen(String)
     case say(String)
     case definitions(String)
     case step(DrawingStep)
@@ -27,11 +28,13 @@ nonisolated enum DrawingLine {
         guard wire.say == nil, headers.count == 1,
               let title = headers.first?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty
         else { throw DrawingError.unreadableLine }
-        if wire.reopen != nil {
-            return .reopen
-        }
         let shortTitle = String(title.prefix(longestTitle))
-        return wire.edit == nil ? .newDrawing(shortTitle) : .edit(shortTitle)
+        if wire.reopen != nil {
+            return .reopen(shortTitle)
+        }
+        guard wire.edit != nil else { return .newDrawing(shortTitle) }
+        let base = wire.base?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(longestTitle)
+        return .edit(shortTitle, base: base.flatMap { $0.isEmpty ? nil : String($0) })
     }
 }
 
@@ -39,5 +42,11 @@ private nonisolated struct Wire: Decodable {
     let drawing: String?
     let edit: String?
     let reopen: String?
+    let base: String?
     let say: String?
+
+    enum CodingKeys: String, CodingKey {
+        case drawing, edit, reopen, say
+        case base = "of"
+    }
 }

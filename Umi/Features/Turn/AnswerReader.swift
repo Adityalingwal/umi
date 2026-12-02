@@ -36,6 +36,8 @@ struct AnswerReader {
     private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
+    // A kept drawing the answer shows again once its sentence is said.
+    private var replaying: SavedDrawing?
     private var regions = DrawingRegions()
     private var readText = ""
 
@@ -277,11 +279,11 @@ extension AnswerReader {
             case .newDrawing(let title):
                 board.open(title, forChat: chatID)
                 regions.bodyBegins()
-            case .edit(let title):
-                try board.edit(title, forChat: chatID)
+            case let .edit(title, base):
+                try board.edit(title, of: base, forChat: chatID)
                 regions.bodyBegins()
-            case .reopen:
-                try board.reopen(forChat: chatID)
+            case .reopen(let title):
+                replaying = try board.reopen(title, forChat: chatID)
             case .definitions(let markup):
                 board.addDefinitions(markup)
             case .step(let step):
@@ -289,6 +291,10 @@ extension AnswerReader {
                 say(step.say)
             case .say(let sentence):
                 say(sentence)
+                if let kept = replaying {
+                    DrawingPlayback(board: board, voice: voice).play(kept)
+                    replaying = nil
+                }
             }
         }
     }

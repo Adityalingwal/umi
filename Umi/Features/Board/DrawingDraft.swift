@@ -1,3 +1,5 @@
+import Foundation
+
 struct DrawingDraft {
     struct Reveal {
         let definitions: [String]
@@ -12,8 +14,12 @@ struct DrawingDraft {
 
     private static let untitled = "Umi Board"
 
+    // The id the drawing is kept under, once it is kept.
+    let id = UUID()
     var title: String
     let isEdit: Bool
+    // A kept drawing shown again, step by step with the voice: it is not kept a second time.
+    let replaying: SavedDrawing?
     private(set) var steps: [DrawingStep] = []
     private(set) var revealedSteps = 0
     private(set) var isRead = false
@@ -23,9 +29,10 @@ struct DrawingDraft {
     private var definitions: [String] = []
     private var revealedDefinitions = 0
 
-    init(title: String?, isEdit: Bool = false) {
+    init(title: String?, isEdit: Bool = false, replaying: SavedDrawing? = nil) {
         self.title = title ?? Self.untitled
         self.isEdit = isEdit
+        self.replaying = replaying
     }
 
     var isComplete: Bool {
