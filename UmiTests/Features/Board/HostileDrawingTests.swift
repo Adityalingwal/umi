@@ -37,12 +37,12 @@ struct HostileDrawingTests {
     @Test func aDrawingThatAsksToRunOrLoadSomethingKeepsItsShapesAndNothingElse() throws {
         var scanner = SVGScanner()
         for piece in Self.chunks(of: Self.hostile, size: 7) {
-            scanner.add(piece)
+            _ = try scanner.add(piece)
         }
-        scanner.end()
+        try scanner.end()
         var steps: [DrawingStep] = []
         var definitions: [String] = []
-        while let part = try scanner.nextPart() {
+        while let part = scanner.nextPart() {
             switch part {
             case .step(let step): steps.append(step)
             case .definitions(let markup): definitions.append(markup)

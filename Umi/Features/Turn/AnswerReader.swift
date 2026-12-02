@@ -36,6 +36,7 @@ struct AnswerReader {
     private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
     private var drawingSpokenText = ""
+    private var regions = DrawingRegions()
     private var readText = ""
 
     var arrivedText: String {
@@ -112,7 +113,7 @@ struct AnswerReader {
                         logger.notice("The brain's first text arrived")
                     }
                     rawText += piece
-                    try add(through(nameTags.add(piece)))
+                    try route(piece)
                 }
             } catch is BrainAnswerCut {
                 mayStartNewChat = false
@@ -120,6 +121,7 @@ struct AnswerReader {
                 logger.notice("The brain cut the answer at its length limit, so it starts no new chat")
             }
             try Task.checkCancellation()
+            try add(through(nameTags.add(regions.finish())))
             try finishTagReaders()
             logSources()
             let nameTagCount = nameTags.tagCount
@@ -198,7 +200,7 @@ struct AnswerReader {
             pointing?.answerTextEnded()
             voice.endText()
         case .drawing:
-            drawing.end()
+            try drawing.end()
             try useReadyLines()
             board.endReading()
             voice.endText()
@@ -217,7 +219,7 @@ struct AnswerReader {
     }
 
     private mutating func readDrawing(_ text: String) throws {
-        drawing.add(text)
+        try drawing.add(text)
         try useReadyLines()
     }
 
@@ -291,6 +293,37 @@ struct AnswerReader {
 
 // In its own extension, so the struct's body stays within SwiftLint's length limit.
 extension AnswerReader {
+    // The SVG of a drawing is drawing data: no answer tag inside it (a new chat, a job, a name) is ever read as one.
+    // Only the text before and after it goes through the tag readers.
+    private mutating func route(_ piece: String) throws {
+        let routed = regions.route(piece)
+        try add(through(nameTags.add(routed.outside)))
+        if !routed.body.isEmpty {
+            try readBody(routed.body)
+        }
+    }
+
+    private mutating func readBody(_ text: String) throws {
+        let footer = try drawing.add(text)
+        try useReadyLines()
+        guard drawing.isBodyClosed else { return }
+        regions.bodyEnded()
+        if !footer.isEmpty {
+            try add(through(nameTags.add(footer)))
+        }
+    }
+
+    // The end of the text may be the first letters of the SVG still arriving.
+    private static func partialOpening(at text: String) -> String {
+        for length in stride(from: min(svgOpening.count - 1, text.count), through: 1, by: -1) {
+            let suffix = String(text.suffix(length))
+            if svgOpening.hasPrefix(suffix) {
+                return suffix
+            }
+        }
+        return ""
+    }
+
     private func logNextSteps() {
         let count = nextStepTags.tagCount
         if count > 0 {

@@ -51,20 +51,33 @@ nonisolated struct SVGScanner {
         frames.contains(where: \.isKept)
     }
 
-    mutating func add(_ text: String) {
+    // True once the root's own closing tag was read: an SVG that stops before it is not a whole drawing.
+    var isClosed: Bool {
+        state == .closed
+    }
+
+    // Reads what came in; the text after the root's closing tag is given back, for the reader of what follows it.
+    mutating func add(_ text: String) throws -> String {
+        guard state != .closed else { return text }
         tokenizer.add(text)
+        return try pump()
     }
 
-    mutating func end() {
+    mutating func end() throws {
         tokenizer.end()
+        _ = try pump()
     }
 
-    mutating func nextPart() throws -> SVGPart? {
+    mutating func nextPart() -> SVGPart? {
+        ready.isEmpty ? nil : ready.removeFirst()
+    }
+
+    private mutating func pump() throws -> String {
         guard tokenizer.byteCount <= Self.mostCharacters else { throw DrawingError.tooLarge }
-        while ready.isEmpty, let token = tokenizer.next() {
+        while state != .closed, let token = tokenizer.next() {
             try read(token)
         }
-        return ready.isEmpty ? nil : ready.removeFirst()
+        return state == .closed ? tokenizer.takeRemainder() : ""
     }
 
     private mutating func read(_ token: SVGToken) throws {
@@ -135,7 +148,10 @@ nonisolated struct SVGScanner {
 
     private mutating func close(_ name: String) {
         if name == "svg" {
-            closeFrames(downTo: 0)
+            // A closing tag inside something dropped is not the root's; groups never closed are not shown.
+            guard !frames.contains(where: \.isSkipped) else { return }
+            frames = []
+            child = Child()
             state = .closed
             return
         }

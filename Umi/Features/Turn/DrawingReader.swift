@@ -17,17 +17,23 @@ struct DrawingReader {
     private var steps = 0
     private var hasSay = false
 
-    mutating func add(_ piece: String) {
-        if start == .newDrawing || start == .edit {
-            scanner.add(piece)
-        } else {
+    // The text after the SVG's closing tag, once it has closed; what is read before it is never given back.
+    @discardableResult
+    mutating func add(_ piece: String) throws -> String {
+        guard start == .newDrawing || start == .edit else {
             pending += piece
+            return ""
         }
+        return try scanner.add(piece)
     }
 
-    mutating func end() {
+    mutating func end() throws {
         isEnded = true
-        scanner.end()
+        try scanner.end()
+    }
+
+    var isBodyClosed: Bool {
+        scanner.isClosed
     }
 
     mutating func nextLine() throws -> DrawingLine? {
@@ -60,14 +66,14 @@ struct DrawingReader {
             throw DrawingError.unreadableLine
         }
         if start != .reopen {
-            scanner.add(pending)
+            _ = try scanner.add(pending)
             pending = ""
         }
         return line
     }
 
     private mutating func readSVG() throws -> DrawingLine? {
-        while let part = try scanner.nextPart() {
+        while let part = scanner.nextPart() {
             switch part {
             case .definitions(let markup):
                 return .definitions(markup)
@@ -76,6 +82,9 @@ struct DrawingReader {
                 guard steps <= Self.mostSteps else { throw DrawingError.tooLarge }
                 return .step(step)
             }
+        }
+        if isEnded, !scanner.isClosed {
+            throw DrawingError.incomplete
         }
         if isEnded, steps == 0 {
             throw DrawingError.empty

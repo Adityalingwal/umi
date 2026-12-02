@@ -17,6 +17,12 @@ nonisolated struct SVGTokenizer {
         bytes.count
     }
 
+    // What came after the last token read, taken out for good.
+    mutating func takeRemainder() -> String {
+        defer { position = bytes.count }
+        return string(position..<bytes.count)
+    }
+
     mutating func add(_ text: String) {
         bytes += Array(text.utf8)
     }
