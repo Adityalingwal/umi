@@ -276,7 +276,7 @@ extension AnswerReader {
     // until the model is ready and Umi is quiet.
     private mutating func startModel() throws {
         let header = try ModelHeader.decode(modelText)
-        guard let models else { throw ModelError.failed(title: header.title) }
+        guard let models else { throw ModelError.failed }
         models.start(header, picture: picture, usesVoice: !voice.isSilent)
         say(ModelLine.start(for: header))
         voice.endText()

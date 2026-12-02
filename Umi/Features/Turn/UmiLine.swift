@@ -33,7 +33,6 @@ enum UmiLine {
         case let error as ScreenError: screen(error)
         case let error as BrainError: brain(error)
         case is DrawingError: couldNotDraw
-        case ModelError.failed(let title): "The \(title) 3D model could not be made."
         case is ModelError: couldNotMakeModel
         default: somethingWentWrong
         }
