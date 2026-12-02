@@ -9,6 +9,10 @@ nonisolated struct DrawingRegions {
 
     private var region = Region.head
 
+    var isInHead: Bool {
+        region == .head
+    }
+
     var isInBody: Bool {
         region == .body
     }

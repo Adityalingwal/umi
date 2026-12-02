@@ -301,12 +301,27 @@ extension AnswerReader {
 
     // The SVG of a drawing is drawing data: no answer tag inside it (a new chat, a job, a name) is ever read as one.
     // Only the text before it, up to the first line, and after it goes through the tag readers.
+    // Until the first line has decoded as a drawing or an edit, the tag readers get the text a line at a time, so the
+    // rest of a chunk can go to the SVG with nothing held back by them.
     private mutating func route(_ piece: String) throws {
-        if regions.isInBody {
-            try readBody(piece)
-        } else {
-            try add(through(nameTags.add(piece)))
+        var rest = Substring(piece)
+        while !rest.isEmpty {
+            guard regions.isInHead, !isSpoken else {
+                if regions.isInBody {
+                    try readBody(String(rest))
+                } else {
+                    try add(through(nameTags.add(String(rest))))
+                }
+                return
+            }
+            let end = rest.firstIndex(of: "\n").map { rest.index(after: $0) } ?? rest.endIndex
+            try add(through(nameTags.add(String(rest[..<end]))))
+            rest = rest[end...]
         }
+    }
+
+    private var isSpoken: Bool {
+        if case .spoken = form { true } else { false }
     }
 
     private mutating func readBody(_ text: String) throws {
