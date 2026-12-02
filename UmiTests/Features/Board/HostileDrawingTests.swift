@@ -21,7 +21,7 @@ struct HostileDrawingTests {
         <foreignObject width="10" height="10">
         <div xmlns="http://www.w3.org/1999/xhtml"><img src="http://other.example/i.png"/></div></foreignObject>
         <a href="http://other.example/go" xlink:href="javascript:alert(4)">
-        <circle cx="400" cy="100" r="40" fill="green"/></a>
+        <circle cx="400" cy="100" r="40" fill="green" stroke="url(#image-set-sky)"/></a>
         <rect x="2" y="2" width="9" height="9" mask="image-set('//other.example/m.png' 1x)"
         cursor="image-set('other.example/c.png' 1x), auto"/>
         <rect x="1" y="1" width="9" height="9" xlink:title="t" sodipodi:nodetypes="cc"
@@ -58,11 +58,12 @@ struct HostileDrawingTests {
             #expect(step.markup.contains(shape))
         }
         #expect(definitions.joined().contains("<linearGradient"))
+        #expect(step.markup.contains("url(#image-set-sky)"))
 
         let shown = (definitions + [step.markup]).joined().lowercased()
         for banned in [
             "script", "alert", "onload", "onclick", "javascript", "http", "file:", "<image", "<style", "@import",
-            "foreignobject", "<img", "<a ", "style=", "xlink", "sodipodi", "font-face", "image-set", "image(",
+            "foreignobject", "<img", "<a ", "style=", "xlink", "sodipodi", "font-face", "image-set(", "image(",
             "://", "\\"
         ] {
             #expect(!shown.contains(banned), "\(banned) stayed in the drawing")
