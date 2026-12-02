@@ -219,7 +219,7 @@ final class Board {
         guard let draft else { return }
         self.draft = nil
         if let replayed = draft.replaying {
-            endReplay(of: replayed, because: reason)
+            endReplay(of: replayed, isWhole: draft.revealedSteps == draft.steps.count, because: reason)
             return
         }
         guard draft.isComplete else {
@@ -256,9 +256,11 @@ final class Board {
     }
 
     // A replay that was stopped shows the whole drawing again at once, and the drawing stays as it was kept.
-    private func endReplay(of saved: SavedDrawing, because reason: String) {
+    private func endReplay(of saved: SavedDrawing, isWhole: Bool, because reason: String) {
         held = ChatDrawings.Held(id: saved.id, drawing: saved.drawing, isStopped: false)
-        content.show(saved.drawing)
+        if !isWhole {
+            content.show(saved.drawing)
+        }
         logger.notice("Board replay ended (\(reason, privacy: .public)); the whole drawing shows")
     }
 
