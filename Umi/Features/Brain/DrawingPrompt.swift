@@ -23,7 +23,7 @@ nonisolated enum DrawingPrompt {
         Steps. Every visible part sits inside one of three to seven groups, in order, \
         each written as <g data-step="N" data-say="Sentence">, with N counting from 1. \
         Sentence is one short sentence in spoken words, with numbers written as words, about what the group adds. \
-        Umi shows each group while its sentence is spoken. Make group 1 small, so it is spoken soon. \
+        Umi shows each group while its sentence is spoken. In a new drawing make group 1 small, so it is spoken soon. \
         Put gradients and anything else a group uses in <defs> before the first group.
         Labels. Write labels as SVG <text>. Umi shows every label in the handwriting font Noteworthy, \
         whatever font you set, and it is wider than Helvetica, so make labels at least sixteen pixels tall \
@@ -73,8 +73,10 @@ nonisolated enum DrawingPrompt {
         An edit's first line is only {"edit":"Title"}, with the drawing's title, or a new title if it changed. \
         Write it at once. After it, write the whole new SVG, with the same rules as a new drawing. \
         Keep every part the user did not ask to change exactly as it is, in the same place: copy its elements and \
-        its <defs> unchanged. Put the parts that stay in group 1, with a sentence that says what you are changing; \
-        the later groups hold only the change, and their sentences are only about it.
+        its <defs> unchanged, with the same positions and sizes, even when a removal leaves empty space. \
+        In an edit, group 1 holds every part that stays, however large, with a sentence that says what you are \
+        changing; group 1 is not small, whatever its size. \
+        The later groups hold only the change, and their sentences are only about it.
         When the user asks to see the drawing again, show the last complete drawing unchanged: \
         the first line is only {"reopen":"Title"}, with that drawing's title, \
         then one line with only a "say", like {"say":"Here is the checkout flow again."}. \
