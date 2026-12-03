@@ -4,18 +4,17 @@ import OSLog
 
 nonisolated struct MicrophoneEngine: Sendable {
     private let engine = AVAudioEngine()
-    // Nil records from the system default.
-    private let device: AudioDeviceID?
+    private let microphone: HoldMicrophone
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Voice")
 
-    init(device: AudioDeviceID?) {
-        self.device = device
+    init(microphone: HoldMicrophone) {
+        self.microphone = microphone
     }
 
     @concurrent
     func start(yieldingTo continuation: AsyncThrowingStream<AudioChunk, any Error>.Continuation) async {
         let input = engine.inputNode
-        if let device, !use(device, on: input) {
+        if let device = microphone.device, !use(device, on: input) {
             continuation.finish(throwing: AudioSourceError.microphoneUnavailable)
             return
         }
@@ -38,7 +37,9 @@ nonisolated struct MicrophoneEngine: Sendable {
         }
         if Task.isCancelled {
             stop()
+            return
         }
+        logger.notice("The hold records from the \(microphone.route.rawValue) microphone \(microphone.name)")
     }
 
     // The engine stops itself when the hardware format changes, as when the chosen microphone is unplugged.

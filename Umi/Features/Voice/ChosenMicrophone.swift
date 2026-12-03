@@ -57,20 +57,21 @@ final class ChosenMicrophone {
     // Looked up at each hold and nowhere else. Each hold publishes its line, or none, so an earlier line is cleared.
     // A chosen microphone that is gone falls back to the system default for this hold, with one line in the notch,
     // and is used again from the hold after it comes back.
-    func deviceForHold() -> AudioDeviceID? {
+    func deviceForHold() -> HoldMicrophone {
+        let defaultName = source.systemDefault()?.name ?? "the system default"
+        let systemDefault = HoldMicrophone(device: nil, name: defaultName, route: .systemDefault)
         guard let saved else {
-            logger.notice("The hold records from the system default microphone")
+            logger.notice("No microphone is chosen: the hold will use the system default")
             fallbackContinuation.yield(nil)
-            return nil
+            return systemDefault
         }
         if let device = source.audioDeviceID(forUID: saved.id) {
-            logger.notice("The hold records from the chosen microphone \(saved.name)")
+            logger.notice("The chosen microphone was found")
             fallbackContinuation.yield(nil)
-            return device
+            return HoldMicrophone(device: device, name: saved.name, route: .chosen)
         }
-        let fallback = source.systemDefault()?.name ?? "the system default"
-        logger.notice("The chosen microphone \(saved.name) is gone: the hold uses the default \(fallback)")
-        fallbackContinuation.yield("\(saved.name) not found, using \(fallback)")
-        return nil
+        logger.notice("The chosen microphone \(saved.name) is gone: the hold will use the default \(defaultName)")
+        fallbackContinuation.yield("\(saved.name) not found, using \(defaultName)")
+        return systemDefault
     }
 }

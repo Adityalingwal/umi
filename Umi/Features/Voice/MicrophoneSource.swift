@@ -8,7 +8,7 @@ struct MicrophoneSource: AudioSource {
             continuation.finish(throwing: AudioSourceError.microphoneNotAllowed)
             return stream
         }
-        let microphone = MicrophoneEngine(device: choice.deviceForHold())
+        let microphone = MicrophoneEngine(microphone: choice.deviceForHold())
         let starting = Task {
             await microphone.start(yieldingTo: continuation)
         }
