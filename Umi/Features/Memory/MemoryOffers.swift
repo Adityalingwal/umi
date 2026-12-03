@@ -88,9 +88,7 @@ final class MemoryOffers {
 
     // Memory switched off, cleared or changed while the card shows: it closes at once and is not kept as declined.
     private func memoryChanged() {
-        guard card != nil else { return }
-        close()
-        log.cardEnded("memory changed")
+        end(because: "memory changed")
     }
 
     private func end(because reason: StaticString) {
