@@ -76,7 +76,7 @@ final class MemoryStore {
             switch apply(change) {
             case .remembered(let line): lines.append(line)
             case .full: isFull = true
-            case .unchanged: break
+            case .unchanged, .forgotten: break
             }
         }
         return lines + (isFull ? ["Memory is full"] : [])
@@ -85,6 +85,7 @@ final class MemoryStore {
     private enum Outcome {
         case remembered(String)
         case full
+        case forgotten
         case unchanged
     }
 
@@ -94,7 +95,19 @@ final class MemoryStore {
             return save(MemoryNote.clean(text), kind: kind)
         case let .replace(id, kind, text):
             return replace(id, with: MemoryNote.clean(text), kind: kind)
+        case let .forget(id):
+            return forget(id)
         }
+    }
+
+    // A removal by voice: no line in the chat, the answer said so and the Memory page shows it.
+    private func forget(_ id: Int) -> Outcome {
+        guard notes.contains(where: { $0.id == id }) else {
+            log.forgetMissed(id)
+            return .unchanged
+        }
+        delete(id)
+        return .forgotten
     }
 
     // A note is full when it does not fit in the free room, judged before any old note goes.

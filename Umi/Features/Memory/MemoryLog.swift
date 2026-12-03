@@ -64,6 +64,10 @@ struct MemoryLog {
         logger.notice("A note was deleted: id \(id, privacy: .public)")
     }
 
+    func forgetMissed(_ id: Int) {
+        logger.notice("A forget named id \(id, privacy: .public), which is not there: nothing removed")
+    }
+
     func cleared(_ count: Int) {
         logger.notice("Clear all removed \(count, privacy: .public) notes")
     }

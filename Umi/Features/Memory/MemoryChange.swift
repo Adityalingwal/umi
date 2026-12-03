@@ -2,4 +2,5 @@
 nonisolated enum MemoryChange: Equatable, Sendable {
     case save(kind: MemoryKind, text: String)
     case replace(id: Int, kind: MemoryKind, text: String)
+    case forget(id: Int)
 }
