@@ -9,10 +9,11 @@ struct NotchView: View {
     let showReport: () -> Void
     @Environment(Notch.self) private var notch
     @Environment(Jobs.self) private var jobs
+    @Environment(UnderNotchLine.self) private var underLine
 
     var body: some View {
         let word = NotchWord.atRest(isWorking: jobs.isWorking, ended: notch.endedWord)
-        let isLow = notch.isOpen || notch.banner != nil
+        let isLow = notch.isOpen || notch.banner != nil || underLine.text != nil
         let shape = NotchShape(
             shoulder: NotchPlace.shoulder,
             bottomRadius: isLow ? NotchPlace.openBottomRadius : NotchPlace.restBottomRadius
@@ -30,6 +31,9 @@ struct NotchView: View {
             } else if let banner = notch.banner {
                 JobBanner(job: banner, notchHeight: notchHeight, showReport: showReport)
                     .transition(.opacity)
+            } else if let line = underLine.text {
+                NotchLine(text: line, notchHeight: notchHeight)
+                    .transition(.opacity)
             } else if let word {
                 NotchWordView(word: word, height: notchHeight)
                     .transition(.opacity)
@@ -38,6 +42,7 @@ struct NotchView: View {
         .clipShape(shape)
         .animation(Self.motion, value: notch.isOpen)
         .animation(Self.motion, value: notch.banner?.id)
+        .animation(Self.motion, value: underLine.text)
         .animation(Self.motion, value: word)
     }
 }

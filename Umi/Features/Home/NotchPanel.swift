@@ -25,6 +25,7 @@ final class NotchPanel {
     private var shortcuts: Task<Void, Never>?
     private var jobChanges: Task<Void, Never>?
     private var bannerFolding: Task<Void, Never>?
+    private let underLine = UnderNotchLine()
     private var isShowingWorking = false
 
     init(
@@ -114,7 +115,7 @@ final class NotchPanel {
             return
         }
         let window = makeWindow(notchHeight: place.notchHeight)
-        window.setFrame(notch.banner == nil ? place.restFrame(showing: restWord) : place.bannerFrame, display: true)
+        window.setFrame(closedFrame(of: place), display: true)
         window.orderFrontRegardless()
         self.window = window
         self.place = place
@@ -162,7 +163,7 @@ final class NotchPanel {
         )
         let hostingView = NSHostingView(
             rootView: view.environment(notch).environment(conversation).environment(jobs).environment(builds)
-                .environment(settings)
+                .environment(settings).environment(underLine)
         )
         hostingView.sizingOptions = []
         hostingView.addTrackingArea(NSTrackingArea(
@@ -270,15 +271,16 @@ final class NotchPanel {
         guard let window, let place else { return }
         clicks.stop()
         moves.stop()
+        if notch.isOpen || notch.banner != nil { underLine.fold() }
         if notch.isOpen {
             bannerFolding?.cancel()
             moves.start { [weak self] in self?.pointerMayHaveLeft() }
             clicks.start { [weak self] click in self?.clicked(at: click.place) }
             resize(window, to: place.openFrame(showing: notch.panelContent), duration: Self.openDuration)
-        } else if notch.banner != nil {
+        } else if notch.banner != nil || underLine.text != nil {
             moves.start { [weak self] in self?.pointerEntered() }
             clicks.start { [weak self] click in self?.clickedNearBanner(at: click.place) }
-            resize(window, to: place.bannerFrame, duration: Self.openDuration)
+            resize(window, to: closedFrame(of: place), duration: Self.openDuration)
         } else {
             giveUpKey(window)
             resize(window, to: place.restFrame(showing: restWord), duration: Self.closeDuration)
@@ -287,6 +289,25 @@ final class NotchPanel {
 }
 
 extension NotchPanel {
+    // The line comes by itself and folds away after a few seconds; it is not shown over an open panel or a banner.
+    func show(line: String) {
+        guard !notch.isOpen, notch.banner == nil else {
+            logger.notice("A notch line came while the panel or a banner showed, so it is not shown")
+            return
+        }
+        underLine.show(line) { [weak self] in
+            self?.logger.notice("The notch line folded after a few seconds")
+            self?.sizeToState()
+        }
+        logger.notice("The notch shows a line under it")
+        sizeToState()
+    }
+
+    fileprivate func closedFrame(of place: NotchPlace) -> CGRect {
+        if notch.banner != nil { return place.bannerFrame }
+        return underLine.text == nil ? place.restFrame(showing: restWord) : place.lineFrame
+    }
+
     // Here, since the panel lives as long as Umi: the window's chat is followed also while the window is closed, and
     // on a Mac with no notched screen.
     fileprivate func followChatShownInWindow() {
