@@ -242,7 +242,9 @@ extension BrainReading {
         let applied = memory.apply(asks.memoryChanges)
         conversation.keepMemoryLines(applied.lines, underAnswerTo: question)
         guard let offer = memory.card(from: asks.memoryChanges, applied: applied) else { return }
-        offers.show(offer, stamp: stamp) { [conversation] lines in
+        // A removal this answer made moved the version on, so the card is judged from here.
+        let afterAnswer = MemoryOffers.Stamp(version: memory.version, turnStarts: stamp.turnStarts)
+        offers.show(offer, stamp: afterAnswer) { [conversation] lines in
             conversation.keepMemoryLines(lines, underAnswerTo: question, addingToThoseKept: true)
         }
     }
