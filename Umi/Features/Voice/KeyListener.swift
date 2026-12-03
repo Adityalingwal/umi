@@ -12,13 +12,13 @@ final class KeyListener {
 
     let holds: AsyncStream<HoldEvent>
     let escapes: AsyncStream<Void>
-    let typingPresses: AsyncStream<ModifierKey>
+    let typingPresses: AsyncStream<Void>
 
     private let accessibility: AccessibilityPermission
     private let keys: ChosenKeys
     private let holdContinuation: AsyncStream<HoldEvent>.Continuation
     private let escapeContinuation: AsyncStream<Void>.Continuation
-    private let typingContinuation: AsyncStream<ModifierKey>.Continuation
+    private let typingContinuation: AsyncStream<Void>.Continuation
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Voice")
     private var hold: TalkHold
     private var doublePress: ModifierDoublePress
@@ -34,7 +34,7 @@ final class KeyListener {
         doublePress = ModifierDoublePress(modifier: keys.typing)
         (holds, holdContinuation) = AsyncStream.makeStream(of: HoldEvent.self)
         (escapes, escapeContinuation) = AsyncStream.makeStream(of: Void.self)
-        (typingPresses, typingContinuation) = AsyncStream.makeStream(of: ModifierKey.self)
+        (typingPresses, typingContinuation) = AsyncStream.makeStream(of: Void.self)
     }
 
     func start() {
@@ -90,7 +90,7 @@ final class KeyListener {
             return
         }
         logger.notice("\(modifier.title, privacy: .public) was pressed twice")
-        typingContinuation.yield(modifier)
+        typingContinuation.yield()
     }
 
     // A new choice is used from the next press: a hold under way keeps its key.

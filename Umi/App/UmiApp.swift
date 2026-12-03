@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         conversation: Conversation,
         jobs: Jobs,
         settings: UmiSettings,
-        typingPresses: AsyncStream<ModifierKey>
+        typingPresses: AsyncStream<Void>
     ) {
         let chatWindow = ChatWindowKeeper(
             notch: notch,
