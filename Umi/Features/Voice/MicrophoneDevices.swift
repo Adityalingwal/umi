@@ -38,7 +38,7 @@ struct MicrophoneDevices {
         return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
-    // The system makes a private aggregate device of its own while an audio engine runs; it is not a microphone to pick.
+    // The system makes a private aggregate device while an audio engine runs; it is not a microphone to pick.
     private func isPrivateAggregate(uid: String) -> Bool {
         guard let device = translatedDeviceID(forUID: uid) else { return false }
         var address = Self.address(kAudioAggregateDevicePropertyComposition)
