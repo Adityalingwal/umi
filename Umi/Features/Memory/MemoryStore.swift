@@ -23,7 +23,11 @@ final class MemoryStore {
     }
 
     // Each removal, edit, "Clear all" and switch counts, so an answer that was asked before one drops its changes.
-    @ObservationIgnored private(set) var version = 0
+    @ObservationIgnored private(set) var version = 0 {
+        didSet { onVersionChange() }
+    }
+    // Told at each change of the version, so a card that asks about the memory as it was can close.
+    @ObservationIgnored var onVersionChange: () -> Void = {}
     @ObservationIgnored private var lastID = 0
     @ObservationIgnored private var lastDeclinedID = 0
     @ObservationIgnored private var database: MemoryDatabase?
@@ -333,6 +337,7 @@ extension MemoryStore {
 
     func deleteDeclined(_ id: Int) {
         guard declined.contains(where: { $0.id == id }) else { return }
+        version += 1
         afterEarlierWrites({ database in try await database.deleteDeclined(id) }, onSuccess: { [weak self] in
             self?.declined.removeAll { $0.id == id }
             self?.log.declinedDeleted(id)

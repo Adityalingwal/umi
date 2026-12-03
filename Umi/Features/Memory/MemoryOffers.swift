@@ -35,6 +35,7 @@ final class MemoryOffers {
     init(memory: MemoryStore, duration: Duration = .seconds(5)) {
         self.memory = memory
         self.duration = duration
+        memory.onVersionChange = { [weak self] in self?.memoryChanged() }
     }
 
     func stamp() -> Stamp {
@@ -83,6 +84,13 @@ final class MemoryOffers {
     func userMovedOn() {
         turnStarts += 1
         end(because: "a new turn started")
+    }
+
+    // Memory switched off, cleared or changed while the card shows: it closes at once and is not kept as declined.
+    private func memoryChanged() {
+        guard card != nil else { return }
+        close()
+        log.cardEnded("memory changed")
     }
 
     private func end(because reason: StaticString) {
