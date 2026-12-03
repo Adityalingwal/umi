@@ -39,15 +39,18 @@ enum AnswerTagLog {
     }
 
     static func memory(_ tags: MemoryTagReader) {
-        let count = tags.tagCount
-        if count > 0 {
-            logger.notice("Remember tags taken out of the answer: \(count, privacy: .public)")
+        let rememberCount = tags.tagCount - tags.forgetCount
+        if rememberCount > 0 {
+            logger.notice("Remember tags taken out of the answer: \(rememberCount, privacy: .public)")
+        }
+        if tags.forgetCount > 0 {
+            logger.notice("Forget tags taken out of the answer: \(tags.forgetCount, privacy: .public)")
         }
         if tags.droppedCount > 0 {
-            logger.notice("Remember tags that asked for nothing: \(tags.droppedCount, privacy: .public)")
+            logger.notice("Memory tags that asked for nothing: \(tags.droppedCount, privacy: .public)")
         }
         if tags.hasUnfinishedTag {
-            logger.notice("A remember tag was never closed; it was taken out and asks for nothing")
+            logger.notice("A memory tag was never closed; it was taken out and asks for nothing")
         }
     }
 

@@ -24,6 +24,8 @@ final class MemoryStore {
     @ObservationIgnored private var lastID = 0
     @ObservationIgnored private var database: MemoryDatabase?
     @ObservationIgnored private var saving: Task<Void, Never>?
+    // The ids an answer being applied has forgotten: later tags of that answer see the notes without them.
+    @ObservationIgnored private var forgottenInThisAnswer: Set<Int> = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let log = MemoryLog()
 
@@ -72,19 +74,30 @@ final class MemoryStore {
     func apply(_ changes: [MemoryChange]) -> [String] {
         var lines: [String] = []
         var isFull = false
+        forgottenInThisAnswer = []
+        defer { forgottenInThisAnswer = [] }
         for change in changes {
             switch apply(change) {
             case .remembered(let line): lines.append(line)
             case .full: isFull = true
-            case .unchanged: break
+            case .unchanged, .forgotten: break
             }
         }
         return lines + (isFull ? ["Memory is full"] : [])
     }
 
+    private var liveNotes: [MemoryNote] {
+        notes.filter { !forgottenInThisAnswer.contains($0.id) }
+    }
+
+    private var liveFreeCharacters: Int {
+        MemoryLimit.characters - liveNotes.reduce(0) { $0 + $1.text.count }
+    }
+
     private enum Outcome {
         case remembered(String)
         case full
+        case forgotten
         case unchanged
     }
 
@@ -94,17 +107,30 @@ final class MemoryStore {
             return save(MemoryNote.clean(text), kind: kind)
         case let .replace(id, kind, text):
             return replace(id, with: MemoryNote.clean(text), kind: kind)
+        case let .forget(id):
+            return forget(id)
         }
+    }
+
+    // A removal by voice: no line in the chat, the answer said so and the Memory page shows it.
+    private func forget(_ id: Int) -> Outcome {
+        guard liveNotes.contains(where: { $0.id == id }) else {
+            log.forgetMissed(id)
+            return .unchanged
+        }
+        forgottenInThisAnswer.insert(id)
+        delete(id)
+        return .forgotten
     }
 
     // A note is full when it does not fit in the free room, judged before any old note goes.
     private func save(_ words: String, kind: MemoryKind) -> Outcome {
-        guard !words.isEmpty, !notes.contains(where: { $0.text == words }) else {
+        guard !words.isEmpty, !liveNotes.contains(where: { $0.text == words }) else {
             log.unchanged("a repeat or empty note")
             return .unchanged
         }
-        guard words.count <= freeCharacters else {
-            log.noRoom(for: words.count, free: freeCharacters)
+        guard words.count <= liveFreeCharacters else {
+            log.noRoom(for: words.count, free: liveFreeCharacters)
             return .full
         }
         lastID += 1
@@ -116,16 +142,16 @@ final class MemoryStore {
     }
 
     private func replace(_ id: Int, with words: String, kind: MemoryKind) -> Outcome {
-        guard let index = notes.firstIndex(where: { $0.id == id }) else {
+        guard !forgottenInThisAnswer.contains(id), let index = notes.firstIndex(where: { $0.id == id }) else {
             log.unchanged("a replace of an id that is not there")
             return .unchanged
         }
-        guard !words.isEmpty, !notes.contains(where: { $0.text == words }) else {
+        guard !words.isEmpty, !liveNotes.contains(where: { $0.text == words }) else {
             log.unchanged("a repeat or empty replace")
             return .unchanged
         }
-        guard words.count <= freeCharacters else {
-            log.noRoom(for: words.count, free: freeCharacters)
+        guard words.count <= liveFreeCharacters else {
+            log.noRoom(for: words.count, free: liveFreeCharacters)
             return .full
         }
         notes[index] = MemoryNote(id: id, text: words, kind: kind, savedAt: .now)
