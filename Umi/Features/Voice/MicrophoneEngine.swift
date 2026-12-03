@@ -41,6 +41,11 @@ nonisolated struct MicrophoneEngine: Sendable {
         }
     }
 
+    // The engine stops itself when the hardware format changes, as when the chosen microphone is unplugged.
+    var stops: NotificationCenter.Notifications {
+        NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange, object: engine)
+    }
+
     func stop() {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)

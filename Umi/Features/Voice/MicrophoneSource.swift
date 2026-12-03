@@ -12,8 +12,16 @@ struct MicrophoneSource: AudioSource {
         let starting = Task {
             await microphone.start(yieldingTo: continuation)
         }
+        let watching = Task {
+            for await _ in microphone.stops {
+                microphone.stop()
+                continuation.finish(throwing: AudioSourceError.microphoneUnavailable)
+                return
+            }
+        }
         continuation.onTermination = { _ in
             starting.cancel()
+            watching.cancel()
             microphone.stop()
         }
         return stream
