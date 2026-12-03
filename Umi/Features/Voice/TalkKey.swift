@@ -43,11 +43,14 @@ struct TalkKey: Equatable, Hashable, Sendable {
         self.deviceBit = deviceBit
     }
 
-    // A saved key is taken only when its code and modifier name one of the keys offered.
+    // A saved key is taken only when its code, modifier and side name one of the keys offered.
     init?(saved: [String: Any]) {
         guard let code = saved[Self.codeName] as? Int,
               let name = saved[Self.modifierName] as? String,
-              let found = Self.choices.first(where: { $0.keyCode == code && $0.modifier.rawValue == name }) else {
+              let side = saved[Self.sideName] as? String,
+              let found = Self.choices.first(where: {
+                  $0.keyCode == code && $0.modifier.rawValue == name && $0.side.rawValue == side
+              }) else {
             return nil
         }
         self = found
