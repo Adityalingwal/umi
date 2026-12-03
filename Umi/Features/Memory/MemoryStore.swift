@@ -8,6 +8,8 @@ final class MemoryStore {
     private static let switchKey = "memoryIsOn"
 
     private(set) var notes: [MemoryNote] = []
+    // Set when a removal could not be written; the note then stays, so what the page shows is what the file holds.
+    private(set) var problem: String?
     var isOn: Bool {
         didSet {
             guard isOn != oldValue else { return }
@@ -159,18 +161,19 @@ final class MemoryStore {
 
     func delete(_ id: Int) {
         guard notes.contains(where: { $0.id == id }) else { return }
-        notes.removeAll { $0.id == id }
         version += 1
-        afterEarlierWrites { database in try await database.delete(id) }
-        log.deleted(id)
+        afterEarlierWrites({ database in try await database.delete(id) }, onSuccess: { [weak self] in
+            self?.notes.removeAll { $0.id == id }
+            self?.log.deleted(id)
+        })
     }
 
     func clearAll() {
-        let count = notes.count
-        notes.removeAll()
         version += 1
-        afterEarlierWrites { database in try await database.deleteAll() }
-        log.cleared(count)
+        afterEarlierWrites({ database in try await database.deleteAll() }, onSuccess: { [weak self] in
+            self?.log.cleared(self?.notes.count ?? 0)
+            self?.notes.removeAll()
+        })
     }
 
     func saved() async {
@@ -181,15 +184,25 @@ final class MemoryStore {
         afterEarlierWrites { database in try await database.write(note) }
     }
 
-    private func afterEarlierWrites(_ work: @escaping (MemoryDatabase) async throws -> Void) {
-        guard let database else { return }
+    // A removal takes effect on the page only once the file has it, so a note that is shown is a note that is kept.
+    private func afterEarlierWrites(
+        _ work: @escaping (MemoryDatabase) async throws -> Void,
+        onSuccess: @escaping () -> Void = {}
+    ) {
+        guard let database else {
+            onSuccess()
+            return
+        }
         let previous = saving
-        saving = Task { [log] in
+        saving = Task { [weak self, log] in
             await previous?.value
             do {
                 try await work(database)
+                self?.problem = nil
+                onSuccess()
             } catch {
                 log.failed("Memory could not be saved", error: error)
+                self?.problem = "The change could not be saved. Try again."
             }
         }
     }

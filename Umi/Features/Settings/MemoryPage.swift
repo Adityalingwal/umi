@@ -13,6 +13,13 @@ struct MemoryPage: View {
                         .toggleStyle(.switch)
                 }
             }
+            if let problem = memory.problem {
+                Text(problem)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+            }
             MemoryFullness(used: memory.usedCharacters, limit: MemoryLimit.characters)
             if memory.notes.isEmpty {
                 Text("Nothing is remembered yet. Say or type \"remember that ...\".")

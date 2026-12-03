@@ -141,9 +141,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brain?.stop()
         guard let conversation else { return .terminateNow }
         let jobs = jobs
+        let memory = memory
         Task {
             await conversation.saveAnswerBeforeQuit()
             await jobs?.saved()
+            await memory.saved()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
