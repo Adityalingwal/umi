@@ -14,7 +14,6 @@ struct MicrophoneSource: AudioSource {
         }
         let watching = Task {
             for await _ in microphone.stops {
-                microphone.stop()
                 continuation.finish(throwing: AudioSourceError.microphoneUnavailable)
                 return
             }
