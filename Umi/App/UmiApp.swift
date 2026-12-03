@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let modelBuilds = ModelBuilds()
     private var turns: Task<Void, Never>?
     private var holdTagging: Task<Void, Never>?
+    private var microphoneLines: Task<Void, Never>?
     private let turnParts = TurnParts()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -69,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         startTurns(
             questions: QuestionSources(
-                audio: Self.audioSource(defaults: .standard), holds: keyListener.holds, notch: notch
+                audio: Self.audioSource(microphone: settings.microphone), holds: keyListener.holds, notch: notch
             ),
             escapes: keyListener.escapes,
             chatChanges: (settings.chatClears, notch.chatDeletions),
@@ -106,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             brains: BrainOptions(brain: brain, check: check),
             keys: keys,
+            microphone: ChosenMicrophone(defaults: .standard, source: MicrophoneDevices()),
             bundle: .main
         )
     }
@@ -137,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chatWindow.reopenIfItWasOpen()
         self.notchPanel = notchPanel
         self.chatWindow = chatWindow
+        followMicrophoneLines(of: settings.microphone)
     }
 
     // The shared scheme's Test action sets this variable in the app that hosts the tests.
@@ -168,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         turns?.cancel()
         holdTagging?.cancel()
+        microphoneLines?.cancel()
         jobs?.stopAtQuit()
         keyListener?.stop()
         notchPanel?.stop()
@@ -281,13 +285,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 // In its own extension, so the class's body stays within SwiftLint's length limit.
 extension AppDelegate {
-    fileprivate static func audioSource(defaults: UserDefaults) -> any AudioSource {
+    fileprivate static func audioSource(
+        defaults: UserDefaults = .standard,
+        microphone: ChosenMicrophone
+    ) -> any AudioSource {
         #if DEBUG
         if let path = defaults.string(forKey: "UmiMicrophoneFile") {
-            return AudioFileSource(fileURL: URL(filePath: path))
+            return MicrophoneFileSource(choice: microphone, file: AudioFileSource(fileURL: URL(filePath: path)))
         }
         #endif
-        return MicrophoneSource(permission: MicrophonePermission())
+        return MicrophoneSource(permission: MicrophonePermission(), choice: microphone)
+    }
+
+    fileprivate func followMicrophoneLines(of microphone: ChosenMicrophone) {
+        microphoneLines = Task { [weak self] in
+            for await line in microphone.fallbackLines {
+                self?.notchPanel?.show(line: line)
+            }
+        }
     }
 
     fileprivate static func makePointer() -> Pointer {

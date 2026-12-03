@@ -4,6 +4,7 @@ enum SettingsPage: CaseIterable, Identifiable {
     case permissions
     case brain
     case shortcuts
+    case microphone
     case general
 
     var id: Self { self }
@@ -13,6 +14,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .permissions: "Permissions"
         case .brain: "Brain"
         case .shortcuts: "Shortcuts"
+        case .microphone: "Microphone"
         case .general: "General"
         }
     }
@@ -22,6 +24,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .permissions: "What Umi may use on this Mac."
         case .brain: "Who answers your questions."
         case .shortcuts: "The keys that talk to Umi and open typing."
+        case .microphone: "Which microphone Umi listens with."
         case .general: "Your chat and this copy of Umi."
         }
     }
@@ -31,6 +34,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .permissions: "hand.raised.fill"
         case .brain: "sparkles"
         case .shortcuts: "keyboard.fill"
+        case .microphone: "mic.fill"
         case .general: "gearshape.fill"
         }
     }
@@ -40,6 +44,7 @@ enum SettingsPage: CaseIterable, Identifiable {
         case .permissions: .blue
         case .brain: .purple
         case .shortcuts: .orange
+        case .microphone: .pink
         case .general: .gray
         }
     }
