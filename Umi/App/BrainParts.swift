@@ -36,11 +36,12 @@ struct BrainParts {
         )
     }
 
-    func makeJobs(folder: URL, workspace: NSWorkspace) -> Jobs {
+    func makeJobs(folder: URL, workspace: NSWorkspace, memory: MemoryStore) -> Jobs {
         Jobs(
             runner: ClaudeJobRunner(executable: claudeExecutable, environment: environment, jobsFolder: folder),
             opener: JobFileOpener(workspace: workspace),
-            records: JobRecords(folder: folder)
+            records: JobRecords(folder: folder),
+            memory: memory
         )
     }
 

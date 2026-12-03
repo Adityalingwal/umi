@@ -14,6 +14,7 @@ final class Jobs {
     @ObservationIgnored private let settledContinuation: AsyncStream<Job>.Continuation
     @ObservationIgnored private let runner: ClaudeJobRunner
     @ObservationIgnored private let opener: JobFileOpener
+    @ObservationIgnored private let memory: MemoryStore
     @ObservationIgnored private let savedJobs: SavedJobs
     @ObservationIgnored private let folderWatch: JobFolderWatch
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
@@ -23,9 +24,10 @@ final class Jobs {
     @ObservationIgnored private var process: JobProcess?
     @ObservationIgnored private var following: Task<Void, Never>?
 
-    init(runner: ClaudeJobRunner, opener: JobFileOpener, records: JobRecords) {
+    init(runner: ClaudeJobRunner, opener: JobFileOpener, records: JobRecords, memory: MemoryStore) {
         self.runner = runner
         self.opener = opener
+        self.memory = memory
         savedJobs = SavedJobs(records: records)
         folderWatch = JobFolderWatch(runner: runner)
         (endings, endingContinuation) = AsyncStream.makeStream(of: Job.self)
@@ -159,6 +161,8 @@ final class Jobs {
             await runner.removeUnusedFolder(jobID: id)
             return .cancelled
         }
+        // Built right before the job launches, after its files are copied: a running job keeps what it started with.
+        let firstMessage = JobInstructions.firstMessage(task: task, memory: memory.jobText())
         let process = JobProcess(launch: launch)
         do {
             try process.run()
@@ -172,7 +176,7 @@ final class Jobs {
         log.started(launch, process: process, jobID: id, chatID: chatID)
         let lines: AsyncStream<String>
         do {
-            lines = try await process.send(task: task)
+            lines = try await process.send(task: firstMessage)
         } catch {
             process.stop()
             if self.process === process {

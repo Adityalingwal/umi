@@ -2,7 +2,7 @@ nonisolated enum UmiPrompt {
     static let withWebLookups = [
         context, spokenWords, spokenAnswer, showingAgain, teaching, DrawingPrompt.answer, DrawingPrompt.edits,
         ModelPrompt.request, ModelPrompt.kept, ModelPrompt.building, backgroundJobs, userMark, givenFiles,
-        frontWindowDocument, webLookups, chatName, newChat
+        frontWindowDocument, webLookups, chatName, newChat, MemoryPrompt.rules
     ].joined(separator: "\n\n")
 
     private static let context = """

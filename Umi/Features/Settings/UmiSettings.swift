@@ -8,6 +8,7 @@ final class UmiSettings {
     let brains: BrainOptions
     let keys: ChosenKeys
     let microphone: ChosenMicrophone
+    let memory: MemoryStore
     let version: String
     @ObservationIgnored let chatClears: AsyncStream<Void>
     @ObservationIgnored private let chatClearContinuation: AsyncStream<Void>.Continuation
@@ -22,12 +23,14 @@ final class UmiSettings {
         brains: BrainOptions,
         keys: ChosenKeys,
         microphone: ChosenMicrophone,
+        memory: MemoryStore,
         bundle: Bundle
     ) {
         self.permissions = permissions
         self.brains = brains
         self.keys = keys
         self.microphone = microphone
+        self.memory = memory
         version = Self.version(of: bundle)
         (chatClears, chatClearContinuation) = AsyncStream.makeStream(of: Void.self)
     }

@@ -6,11 +6,19 @@ struct AnswerAsks {
     var chatName: String?
     var newChat: NewChatRequest?
     var nextSteps: [String] = []
+    // What the answer asked of the memory, and the memory's version when the question was asked (nil when it was off
+    // then): the changes are made only if the memory is still as the question found it.
+    var memoryChanges: [MemoryChange] = []
+    var memoryVersion: Int?
 
     // After a second ask for the front window's document, the answer the user gets decides, else the first.
     func after(_ second: AnswerAsks) -> AnswerAsks {
         AnswerAsks(
-            chatName: second.chatName ?? chatName, newChat: second.newChat ?? newChat, nextSteps: second.nextSteps
+            chatName: second.chatName ?? chatName,
+            newChat: second.newChat ?? newChat,
+            nextSteps: second.nextSteps,
+            memoryChanges: second.memoryChanges.isEmpty ? memoryChanges : second.memoryChanges,
+            memoryVersion: memoryVersion
         )
     }
 }

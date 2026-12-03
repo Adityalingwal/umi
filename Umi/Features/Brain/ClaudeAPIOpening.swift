@@ -27,11 +27,14 @@ nonisolated struct ClaudeAPIOpening {
 
     // Held text never reaches the reader, so a fallback replays the question into a clean parser.
     // A mark is drawn at the first letter of its name and a job tag acts only once the answer ends;
-    // a drawing's first brace opens the board at once. A source, chat-name, next-step or new-chat tag is never shown,
-    // so the text after it decides.
+    // a drawing's first brace opens the board at once.
+    // A source, chat-name, next-step, new-chat or remember tag is never shown, so the text after it decides.
     private static func reachesUser(_ text: Substring) -> Bool {
         let start = text.drop { $0.isWhitespace }
-        for tag in [sourceTag(at: start), nameTag(at: start), nextStepTag(at: start), newChatTag(at: start)] {
+        for tag in [
+            sourceTag(at: start), nameTag(at: start), nextStepTag(at: start), newChatTag(at: start),
+            rememberTag(at: start)
+        ] {
             switch tag {
             case .unfinished: return false
             case .whole(let rest): return reachesUser(rest)
@@ -102,6 +105,19 @@ nonisolated struct ClaudeAPIOpening {
             return .whole(rest: afterOpening)
         }
         guard let closing = afterOpening.range(of: "</new-chat>", options: .caseInsensitive) else { return .unfinished }
+        return .whole(rest: afterOpening[closing.upperBound...])
+    }
+
+    // The answer reader's own form: "<remember", then a space, ">" or "/", and everything up to "/>" or its closing,
+    // however long, is never shown.
+    private static func rememberTag(at text: Substring) -> UnshownTag {
+        guard text.prefixMatch(of: /<remember[\s>\/]/.ignoresCase()) != nil else { return .notOne }
+        guard let openingEnd = tagEnd(in: text) else { return .unfinished }
+        let afterOpening = text[text.index(after: openingEnd)...]
+        if text[text.index(before: openingEnd)] == "/" {
+            return .whole(rest: afterOpening)
+        }
+        guard let closing = afterOpening.range(of: "</remember>", options: .caseInsensitive) else { return .unfinished }
         return .whole(rest: afterOpening[closing.upperBound...])
     }
 

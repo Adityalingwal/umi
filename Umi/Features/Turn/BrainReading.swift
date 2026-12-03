@@ -6,6 +6,7 @@ struct BrainReading {
     private let jobs: Jobs
     private let builds: ModelBuilds
     private let conversation: Conversation
+    private let memory: MemoryStore
     private let board: Board
     private let follower: VoiceFollower
     private let files: GivenFiles
@@ -16,6 +17,7 @@ struct BrainReading {
         brain: BrainWithJobs,
         builds: ModelBuilds,
         conversation: Conversation,
+        memory: MemoryStore,
         board: Board,
         follower: VoiceFollower,
         files: GivenFiles,
@@ -25,6 +27,7 @@ struct BrainReading {
         jobs = brain.jobs
         self.builds = builds
         self.conversation = conversation
+        self.memory = memory
         self.board = board
         self.follower = follower
         self.files = files
@@ -60,6 +63,9 @@ struct BrainReading {
             builds: builds.building(inChat: question.place.chatID)
         )
         guard !Task.isCancelled else { return AnswerAsks() }
+        // The block is built here, once, from the notes as they are now; the version says what the answer's changes
+        // were made against.
+        let memoryVersion = memory.isOn ? memory.version : nil
         let brainQuestion = makeBrainQuestion(
             text, for: question, screen: screen, context: context, frontDocument: frontDocument
         )
@@ -71,7 +77,7 @@ struct BrainReading {
         if let line {
             voice.speak(line)
         }
-        let asking = Asking(question: question, voice: voice, pointing: pointing)
+        let asking = Asking(question: question, voice: voice, pointing: pointing, memoryVersion: memoryVersion)
         let asks = await withTaskGroup(of: AnswerAsks?.self) { group in
             group.addTask { await ask(brainQuestion, asking, from: start, offering: frontDocument) }
             group.addTask {
@@ -96,6 +102,7 @@ struct BrainReading {
         let isAnswered = conversation.endAnswer(to: question.place)
         files.end(question.place, isAnswered: isAnswered)
         guard isAnswered else { return }
+        applyMemory(asks, to: question.place)
         let staysInChat = asks.newChat.map { conversation.startChat(askedIn: question.place, $0) } ?? true
         if asks.newChat == nil {
             showNextSteps(asks.nextSteps, after: question.place)
@@ -118,66 +125,6 @@ struct BrainReading {
             return
         }
         conversation.showNextSteps(steps, after: question)
-    }
-
-    private func makeBrainQuestion(
-        _ text: String,
-        for question: AskedQuestion,
-        screen: ScreenPicture,
-        context: QuestionContext,
-        frontDocument: FrontWindowDocument?
-    ) -> BrainQuestion {
-        BrainQuestion(
-            text: text,
-            screenJPEG: screen.jpegData,
-            screenWidth: screen.width,
-            screenHeight: screen.height,
-            earlierExchanges: context.earlierExchanges,
-            previousChatExchanges: context.previousChatExchanges,
-            boardBrief: context.boardBrief,
-            jobBrief: context.jobBrief,
-            modelBrief: context.modelBrief,
-            userMark: question.mark.flatMap { mark in
-                UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
-            },
-            givenFiles: context.files.map(\.file),
-            frontDocument: frontDocument?.offer,
-            asksForChatName: conversation.naming.needsName(question.place.chatID),
-            chatNote: context.note,
-            asksForNextSteps: conversation.nextStepSwitch.isOn
-        )
-    }
-
-    // Counts and kinds only; the chat's id in Debug builds, where proofs follow a chat across launches.
-    private func log(
-        _ brainQuestion: BrainQuestion,
-        context: QuestionContext,
-        of question: AskedQuestion,
-        offering frontDocument: FrontWindowDocument?
-    ) {
-        #if DEBUG
-        logger.notice("The question's chat: \(question.place.chatID, privacy: .public)")
-        #endif
-        let exchanges = context.earlierExchanges.count
-        logger.notice(
-            """
-            From its own chat the question gets \(exchanges, privacy: .public) earlier exchanges and \
-            \(context.files.count, privacy: .public) files; it is told about a job: \
-            \(context.job != nil, privacy: .public)
-            """
-        )
-        let previous = context.previousChatExchanges.count
-        logger.notice("From the previous chat the question gets \(previous, privacy: .public) exchanges")
-        logger.notice("The question gets the note its chat started from: \(context.note != nil, privacy: .public)")
-        let hasMark = brainQuestion.userMark != nil
-        logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
-        files.logSent(brainQuestion.givenFiles)
-        let asksForName = brainQuestion.asksForChatName
-        logger.notice("The question asks the brain to name its chat: \(asksForName, privacy: .public)")
-        let asksForSteps = brainQuestion.asksForNextSteps
-        logger.notice("The question asks the brain for next steps: \(asksForSteps, privacy: .public)")
-        let offered = frontDocument?.kind ?? "none"
-        logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
     }
 
     // #108's route: the brain first gets only the front window's document's name or kind, and gets its text, or a
@@ -260,7 +207,8 @@ struct BrainReading {
         do {
             try await reader.read(answer)
             let asks = AnswerAsks(
-                chatName: reader.chatName, newChat: reader.newChatRequest, nextSteps: reader.nextSteps
+                chatName: reader.chatName, newChat: reader.newChatRequest, nextSteps: reader.nextSteps,
+                memoryChanges: reader.memoryChanges, memoryVersion: asking.memoryVersion
             )
             return (reader.asksForDocument, asks)
         } catch is CancellationError {
@@ -274,10 +222,90 @@ struct BrainReading {
     }
 }
 
+// In its own extension, so the struct's body stays within SwiftLint's length limit.
+extension BrainReading {
+    // The memory changes of an answer that ended as it should: not one that was stopped, even while it was still being
+    // said, and not one asked before a removal, an edit, "Clear all" or the switch. The lines go under the answer.
+    private func applyMemory(_ asks: AnswerAsks, to question: QuestionPlace) {
+        guard !asks.memoryChanges.isEmpty else { return }
+        guard !Task.isCancelled else {
+            logger.notice("The answer was stopped, so its memory changes are not made")
+            return
+        }
+        guard let version = asks.memoryVersion, memory.isOn, memory.version == version else {
+            logger.notice("Memory changed or was off while the answer ran, so its memory changes are not made")
+            return
+        }
+        conversation.keepMemoryLines(memory.apply(asks.memoryChanges), underAnswerTo: question)
+    }
+
+    private func makeBrainQuestion(
+        _ text: String,
+        for question: AskedQuestion,
+        screen: ScreenPicture,
+        context: QuestionContext,
+        frontDocument: FrontWindowDocument?
+    ) -> BrainQuestion {
+        BrainQuestion(
+            text: text,
+            memoryText: memory.questionText(),
+            screenJPEG: screen.jpegData,
+            screenWidth: screen.width,
+            screenHeight: screen.height,
+            earlierExchanges: context.earlierExchanges,
+            previousChatExchanges: context.previousChatExchanges,
+            boardBrief: context.boardBrief,
+            jobBrief: context.jobBrief,
+            modelBrief: context.modelBrief,
+            userMark: question.mark.flatMap { mark in
+                UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
+            },
+            givenFiles: context.files.map(\.file),
+            frontDocument: frontDocument?.offer,
+            asksForChatName: conversation.naming.needsName(question.place.chatID),
+            chatNote: context.note,
+            asksForNextSteps: conversation.nextStepSwitch.isOn
+        )
+    }
+
+    // Counts and kinds only; the chat's id in Debug builds, where proofs follow a chat across launches.
+    private func log(
+        _ brainQuestion: BrainQuestion,
+        context: QuestionContext,
+        of question: AskedQuestion,
+        offering frontDocument: FrontWindowDocument?
+    ) {
+        #if DEBUG
+        logger.notice("The question's chat: \(question.place.chatID, privacy: .public)")
+        #endif
+        let exchanges = context.earlierExchanges.count
+        logger.notice(
+            """
+            From its own chat the question gets \(exchanges, privacy: .public) earlier exchanges and \
+            \(context.files.count, privacy: .public) files; it is told about a job: \
+            \(context.job != nil, privacy: .public)
+            """
+        )
+        let previous = context.previousChatExchanges.count
+        logger.notice("From the previous chat the question gets \(previous, privacy: .public) exchanges")
+        logger.notice("The question gets the note its chat started from: \(context.note != nil, privacy: .public)")
+        let hasMark = brainQuestion.userMark != nil
+        logger.notice("The question goes to the brain with the user's mark: \(hasMark, privacy: .public)")
+        files.logSent(brainQuestion.givenFiles)
+        let asksForName = brainQuestion.asksForChatName
+        logger.notice("The question asks the brain to name its chat: \(asksForName, privacy: .public)")
+        let asksForSteps = brainQuestion.asksForNextSteps
+        logger.notice("The question asks the brain for next steps: \(asksForSteps, privacy: .public)")
+        let offered = frontDocument?.kind ?? "none"
+        logger.notice("The question offers the brain the front window's document: \(offered, privacy: .public)")
+    }
+}
+
 private struct Asking {
     let question: AskedQuestion
     let voice: SpokenAnswer
     let pointing: Pointing?
+    let memoryVersion: Int?
 }
 
 private struct AnswerStart {

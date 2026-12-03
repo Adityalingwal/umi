@@ -9,6 +9,7 @@ final class Turn {
     private let brain: BrainWithJobs
     private let builds: ModelBuilds
     private let conversation: Conversation
+    private let memory: MemoryStore
     private let cursorStage: CursorStage
     private let pointer: Pointer
     private let board: Board
@@ -22,7 +23,8 @@ final class Turn {
         builds: builds, speaker: speaker, parts: parts, board: board, conversation: conversation, follower: follower
     )
     private lazy var reading = BrainReading(
-        brain: brain, builds: builds, conversation: conversation, board: board, follower: follower, files: files
+        brain: brain, builds: builds, conversation: conversation, memory: memory, board: board, follower: follower,
+        files: files
     ) { [weak self] error, voice, question in
         self?.stop(because: error, voice: voice, showingUnder: question.failureShownUnder)
     }
@@ -35,6 +37,7 @@ final class Turn {
         brain: BrainWithJobs,
         builds: ModelBuilds,
         conversation: Conversation,
+        memory: MemoryStore,
         cursor: UmiCursor,
         cursorPanel: CursorPanel,
         pointer: Pointer,
@@ -48,6 +51,7 @@ final class Turn {
         self.brain = brain
         self.builds = builds
         self.conversation = conversation
+        self.memory = memory
         failureLines = FailureLines(conversation: conversation)
         cursorStage = CursorStage(cursor: cursor, panel: cursorPanel)
         self.pointer = pointer

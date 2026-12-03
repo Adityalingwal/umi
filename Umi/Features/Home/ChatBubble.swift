@@ -26,6 +26,9 @@ struct ChatBubble: View {
                     } else {
                         bubble(background: Self.answerColor, text: .white)
                     }
+                    if !message.memoryLines.isEmpty {
+                        MemoryLines(lines: message.memoryLines)
+                    }
                     if !message.sources.isEmpty {
                         SourceChips(sources: message.sources)
                     }

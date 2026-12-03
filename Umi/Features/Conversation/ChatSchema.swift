@@ -22,6 +22,8 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("chatMarks", migrate: addChatMarks)
         migrator.registerMigration("chatDrawings", migrate: createDrawings)
         migrator.registerMigration("chatModels", migrate: addModelKind)
+        migrator.registerMigration("chatMemoryLines", migrate: createMemoryLines)
+        migrator.registerMigration(MemorySchema.migration, migrate: MemorySchema.create)
         return migrator
     }
 
@@ -112,6 +114,13 @@ nonisolated enum ChatSchema {
     private static func addModelKind(_ database: Database) throws {
         try database.alter(table: "drawing") { table in
             table.add(column: "isModel", .boolean).notNull().defaults(to: false)
+        }
+    }
+
+    // The lines under an answer that say what Umi did with its memory, kept with the answer.
+    private static func createMemoryLines(_ database: Database) throws {
+        try createAttachmentTable("memoryLine", database: database) { table in
+            table.column("text", .text).notNull()
         }
     }
 

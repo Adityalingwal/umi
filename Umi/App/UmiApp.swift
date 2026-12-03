@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var chatWindow: ChatWindowKeeper?
     private var conversation: Conversation?
     private var jobs: Jobs?
+    private let memory = MemoryStore(defaults: .standard)
     private let modelBuilds = ModelBuilds()
     private var turns: Task<Void, Never>?
     private var holdTagging: Task<Void, Never>?
@@ -36,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brain.prepare()
         self.brain = brain
         let check = parts.makeCheck()
-        let settings = Self.makeSettings(brain: brain, check: check, accessibility: accessibility, keys: keys)
+        let settings = makeSettings(brain: brain, check: check, accessibility: accessibility, keys: keys)
         keyListener.start()
         self.keyListener = keyListener
         let conversation = Conversation(
@@ -44,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             newChatAfter: ChatGap.length(defaults: .standard)
         )
         self.conversation = conversation
-        let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared)
+        let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared, memory: memory)
         self.jobs = jobs
         let notch = Notch(pasteboard: .general, workspace: .shared, defaults: .standard)
         showHome(
@@ -90,26 +91,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static var umiFolder: URL {
         URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier ?? "Umi")
-    }
-
-    private static func makeSettings(
-        brain: ChosenBrain,
-        check: BrainCheck,
-        accessibility: AccessibilityPermission,
-        keys: ChosenKeys
-    ) -> UmiSettings {
-        UmiSettings(
-            permissions: PermissionRows(
-                microphone: MicrophonePermission(),
-                screen: .atLaunch(defaults: .standard),
-                accessibility: accessibility,
-                relauncher: AppRelauncher()
-            ),
-            brains: BrainOptions(brain: brain, check: check),
-            keys: keys,
-            microphone: ChosenMicrophone(defaults: .standard, source: MicrophoneDevices()),
-            bundle: .main
-        )
     }
 
     private func showHome(
@@ -160,9 +141,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brain?.stop()
         guard let conversation else { return .terminateNow }
         let jobs = jobs
+        let memory = memory
         Task {
             await conversation.saveAnswerBeforeQuit()
             await jobs?.saved()
+            await memory.saved()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -191,11 +174,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
+        let memory = memory
         let builds = modelBuilds
         let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
         holdTagging = tagging
         turns = Task { [notchPanel = self.notchPanel] in
-            await Self.loadSaved(conversation: conversation, jobs: brain.jobs)
+            await Self.loadSaved(conversation: conversation, jobs: brain.jobs, memory: memory)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)
             let turn = Turn(
                 audioSource: questions.audio,
@@ -205,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 brain: brain,
                 builds: builds,
                 conversation: conversation,
+                memory: memory,
                 cursor: cursor,
                 cursorPanel: cursorPanel,
                 pointer: pointer,
@@ -255,12 +240,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // Read before any question is taken, so no question, answer or job can replace what was saved first.
-    private static func loadSaved(conversation: Conversation, jobs: Jobs) async {
-        await jobs.load()
-        await conversation.load()
-    }
-
     private static func escape(turn: Turn, notchPanel: NotchPanel?) {
         let wasAnswering = turn.isAnswering
         turn.escape()
@@ -285,6 +264,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 // In its own extension, so the class's body stays within SwiftLint's length limit.
 extension AppDelegate {
+    // Read before any question is taken, so no question, answer or job can replace what was saved first.
+    fileprivate static func loadSaved(conversation: Conversation, jobs: Jobs, memory: MemoryStore) async {
+        await jobs.load()
+        await conversation.load()
+        await memory.load(from: conversation.memoryDatabase)
+    }
+
+    fileprivate func makeSettings(
+        brain: ChosenBrain,
+        check: BrainCheck,
+        accessibility: AccessibilityPermission,
+        keys: ChosenKeys
+    ) -> UmiSettings {
+        UmiSettings(
+            permissions: PermissionRows(
+                microphone: MicrophonePermission(),
+                screen: .atLaunch(defaults: .standard),
+                accessibility: accessibility,
+                relauncher: AppRelauncher()
+            ),
+            brains: BrainOptions(brain: brain, check: check),
+            keys: keys,
+            microphone: ChosenMicrophone(defaults: .standard, source: MicrophoneDevices()),
+            memory: memory,
+            bundle: .main
+        )
+    }
+
     fileprivate static func audioSource(
         defaults: UserDefaults = .standard,
         microphone: ChosenMicrophone

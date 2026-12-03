@@ -27,6 +27,8 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     var note: ChatNote?
     // Set on the answer of a question that was answered with a drawing, as far as it was drawn.
     var drawing: ChatDrawing?
+    // What Umi did with its memory while it answered, such as "Remembered: ...", shown under the answer.
+    var memoryLines: [String] = []
 
     var isAnswer: Bool {
         author == .umi && !isFailureLine && madeFiles == nil && note == nil
