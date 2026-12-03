@@ -31,6 +31,7 @@ private struct SettingsPageContent: View {
         case .brain: BrainPage()
         case .shortcuts: ShortcutsPage()
         case .microphone: MicrophonePage()
+        case .memory: MemoryPage()
         case .general: GeneralPage()
         }
     }
