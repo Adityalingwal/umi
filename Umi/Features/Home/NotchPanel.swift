@@ -331,9 +331,12 @@ extension NotchPanel {
         sizeToState()
     }
 
-    // The card shows only on a notched screen, and not over the open panel; the notch resizes as it comes and goes.
+    // The card shows only on a notched screen, under the notch or in the open chat panel; the notch resizes with it.
     fileprivate func followCard() {
-        offers.canShow = { [weak self] in self?.window != nil && self?.notch.isOpen == false }
+        offers.canShow = { [weak self] in
+            guard let self, window != nil else { return false }
+            return !notch.isOpen || notch.panelContent == .chat
+        }
         cardChanges = Task { [weak self, offers] in
             for await _ in Observations({ offers.card != nil }) {
                 self?.sizeToState()
@@ -342,7 +345,7 @@ extension NotchPanel {
     }
 
     fileprivate func closedFrame(of place: NotchPlace) -> CGRect {
-        if offers.card != nil { return place.cardFrame }
+        if let card = offers.card { return place.cardFrame(forTextOf: card.offer.question.count) }
         if notch.banner != nil { return place.bannerFrame }
         return underLine.text == nil ? place.restFrame(showing: restWord) : place.lineFrame
     }

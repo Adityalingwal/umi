@@ -82,6 +82,7 @@ private struct PanelContent: View {
     let content: PanelPage
     let openWindow: () -> Void
     let showReport: () -> Void
+    @Environment(MemoryOffers.self) private var offers
 
     var body: some View {
         Group {
@@ -92,6 +93,11 @@ private struct PanelContent: View {
                     ModelBuildSection()
                     ChatView(jumpsToNewest: false, place: .panel, shownMessage: nil)
                         .clipped()
+                    if let card = offers.card {
+                        MemoryOfferRow(question: card.offer.question, accept: offers.accept, refuse: offers.refuse)
+                            .id(card.id)
+                            .transition(.opacity)
+                    }
                     VStack(alignment: .leading, spacing: 0) {
                         WaitingFilesRow()
                         HStack(spacing: 8) {
