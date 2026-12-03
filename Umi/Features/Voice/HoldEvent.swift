@@ -1,4 +1,4 @@
-nonisolated enum HoldEvent: Sendable {
+nonisolated enum HoldEvent: Sendable, Equatable {
     case began
     case ended
     case cancelled

@@ -1,6 +1,6 @@
 import Foundation
 
-// The file or web page the front window showed when Right Option went down: its place or address only.
+// The file or web page the front window showed when the talk key went down: its place or address only.
 nonisolated enum FrontWindowDocument: Sendable {
     case file(URL)
     case page(URL)

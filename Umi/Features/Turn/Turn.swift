@@ -374,7 +374,7 @@ extension Turn {
     }
 }
 
-// What a hold looked at when Right Option went down, kept for its answer.
+// What a hold looked at when the talk key went down, kept for its answer.
 private struct Looked {
     let picture: Task<ScreenPicture, any Error>
     let frontDocument: Task<FrontWindowDocument?, Never>

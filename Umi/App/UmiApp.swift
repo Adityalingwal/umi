@@ -28,12 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !Self.isTestHost(ProcessInfo.processInfo.environment) else { return }
         let accessibility = AccessibilityPermission(defaults: .standard)
-        let keyListener = KeyListener(accessibility: accessibility)
+        let keys = ChosenKeys(defaults: .standard)
+        let keyListener = KeyListener(accessibility: accessibility, keys: keys)
         let parts = BrainParts(environment: ProcessInfo.processInfo.environment, defaults: .standard)
         let brain = parts.makeChosenBrain(defaults: .standard)
         brain.prepare()
         self.brain = brain
-        let settings = Self.makeSettings(brain: brain, check: parts.makeCheck(), accessibility: accessibility)
+        let check = parts.makeCheck()
+        let settings = Self.makeSettings(brain: brain, check: check, accessibility: accessibility, keys: keys)
         keyListener.start()
         self.keyListener = keyListener
         let conversation = Conversation(
@@ -49,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             conversation: conversation,
             jobs: jobs,
             settings: settings,
-            commandDoublePresses: keyListener.commandDoublePresses
+            typingPresses: keyListener.typingPresses
         )
         #if DEBUG
         if let holdFile = HoldFile.atLaunch(defaults: .standard) {
@@ -67,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         startTurns(
             questions: QuestionSources(
-                audio: MicrophoneSource(permission: MicrophonePermission()), holds: keyListener.holds, notch: notch
+                audio: Self.audioSource(defaults: .standard), holds: keyListener.holds, notch: notch
             ),
             escapes: keyListener.escapes,
             chatChanges: (settings.chatClears, notch.chatDeletions),
@@ -92,7 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func makeSettings(
         brain: ChosenBrain,
         check: BrainCheck,
-        accessibility: AccessibilityPermission
+        accessibility: AccessibilityPermission,
+        keys: ChosenKeys
     ) -> UmiSettings {
         UmiSettings(
             permissions: PermissionRows(
@@ -102,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 relauncher: AppRelauncher()
             ),
             brains: BrainOptions(brain: brain, check: check),
+            keys: keys,
             bundle: .main
         )
     }
@@ -111,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         conversation: Conversation,
         jobs: Jobs,
         settings: UmiSettings,
-        commandDoublePresses: AsyncStream<Void>
+        typingPresses: AsyncStream<ModifierKey>
     ) {
         let chatWindow = ChatWindowKeeper(
             notch: notch,
@@ -129,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chatWindow: chatWindow,
             settings: settings
         )
-        notchPanel.show(notificationCenter: .default, commandDoublePresses: commandDoublePresses)
+        notchPanel.show(notificationCenter: .default, typingPresses: typingPresses)
         chatWindow.reopenIfItWasOpen()
         self.notchPanel = notchPanel
         self.chatWindow = chatWindow
@@ -277,6 +281,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 // In its own extension, so the class's body stays within SwiftLint's length limit.
 extension AppDelegate {
+    fileprivate static func audioSource(defaults: UserDefaults) -> any AudioSource {
+        #if DEBUG
+        if let path = defaults.string(forKey: "UmiMicrophoneFile") {
+            return AudioFileSource(fileURL: URL(filePath: path))
+        }
+        #endif
+        return MicrophoneSource(permission: MicrophonePermission())
+    }
+
     fileprivate static func makePointer() -> Pointer {
         let overlay = PointerOverlay()
         let trail = Trail()

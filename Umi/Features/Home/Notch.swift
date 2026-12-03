@@ -89,7 +89,7 @@ final class Notch {
     }
 
     // Held at once, so the panel stays while the pointer is elsewhere.
-    func commandPressedTwice() {
+    func typingKeyPressedTwice() {
         guard !(isOpen && isHeld) else {
             close()
             return

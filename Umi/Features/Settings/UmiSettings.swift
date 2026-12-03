@@ -6,6 +6,7 @@ import OSLog
 final class UmiSettings {
     let permissions: PermissionRows
     let brains: BrainOptions
+    let keys: ChosenKeys
     let version: String
     @ObservationIgnored let chatClears: AsyncStream<Void>
     @ObservationIgnored private let chatClearContinuation: AsyncStream<Void>.Continuation
@@ -15,9 +16,10 @@ final class UmiSettings {
         category: "Settings"
     )
 
-    init(permissions: PermissionRows, brains: BrainOptions, bundle: Bundle) {
+    init(permissions: PermissionRows, brains: BrainOptions, keys: ChosenKeys, bundle: Bundle) {
         self.permissions = permissions
         self.brains = brains
+        self.keys = keys
         version = Self.version(of: bundle)
         (chatClears, chatClearContinuation) = AsyncStream.makeStream(of: Void.self)
     }
