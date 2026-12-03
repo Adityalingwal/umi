@@ -38,9 +38,42 @@ nonisolated struct MemoryDatabase: Sendable {
         }
     }
 
+    // Every note and every declined offer, in one write.
     func deleteAll() async throws {
         try await queue.write { database in
             try database.execute(sql: "DELETE FROM memoryNote")
+            try database.execute(sql: "DELETE FROM memoryDeclinedOffer")
+        }
+    }
+
+    func declined() async throws -> [DeclinedOffer] {
+        try await queue.read { database in
+            try Row.fetchAll(database, sql: "SELECT id, text, kind, declinedAt FROM memoryDeclinedOffer ORDER BY id")
+                .compactMap { row in
+                    guard let kind = MemoryKind(rawValue: row["kind"]) else { return nil }
+                    return DeclinedOffer(id: row["id"], text: row["text"], kind: kind, declinedAt: row["declinedAt"])
+                }
+        }
+    }
+
+    func write(_ offer: DeclinedOffer) async throws {
+        try await queue.write { database in
+            try database.execute(
+                sql: "INSERT OR REPLACE INTO memoryDeclinedOffer (id, text, kind, declinedAt) VALUES (?, ?, ?, ?)",
+                arguments: [offer.id, offer.text, offer.kind.rawValue, offer.declinedAt]
+            )
+        }
+    }
+
+    func deleteDeclined(_ id: Int) async throws {
+        try await queue.write { database in
+            try database.execute(sql: "DELETE FROM memoryDeclinedOffer WHERE id = ?", arguments: [id])
+        }
+    }
+
+    func deleteDeclined(withText text: String) async throws {
+        try await queue.write { database in
+            try database.execute(sql: "DELETE FROM memoryDeclinedOffer WHERE text = ?", arguments: [text])
         }
     }
 }

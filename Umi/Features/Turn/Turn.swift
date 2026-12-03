@@ -10,6 +10,7 @@ final class Turn {
     private let builds: ModelBuilds
     private let conversation: Conversation
     private let memory: MemoryStore
+    private let offers: MemoryOffers
     private let cursorStage: CursorStage
     private let pointer: Pointer
     private let board: Board
@@ -23,8 +24,8 @@ final class Turn {
         builds: builds, speaker: speaker, parts: parts, board: board, conversation: conversation, follower: follower
     )
     private lazy var reading = BrainReading(
-        brain: brain, builds: builds, conversation: conversation, memory: memory, board: board, follower: follower,
-        files: files
+        brain: brain, builds: builds, conversation: conversation, memory: memory, offers: offers, board: board,
+        follower: follower, files: files
     ) { [weak self] error, voice, question in
         self?.stop(because: error, voice: voice, showingUnder: question.failureShownUnder)
     }
@@ -38,6 +39,7 @@ final class Turn {
         builds: ModelBuilds,
         conversation: Conversation,
         memory: MemoryStore,
+        offers: MemoryOffers,
         cursor: UmiCursor,
         cursorPanel: CursorPanel,
         pointer: Pointer,
@@ -52,6 +54,7 @@ final class Turn {
         self.builds = builds
         self.conversation = conversation
         self.memory = memory
+        self.offers = offers
         failureLines = FailureLines(conversation: conversation)
         cursorStage = CursorStage(cursor: cursor, panel: cursorPanel)
         self.pointer = pointer
@@ -76,6 +79,7 @@ final class Turn {
     }
 
     func escape() {
+        offers.userMovedOn()
         parts.userActions += 1
         parts.escapes += 1
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
@@ -247,28 +251,31 @@ final class Turn {
         parts.picture = picture
         return (pointing, picture)
     }
+}
 
-    private func fail(because error: any Error) {
+// In its own extension, so the class's body stays within SwiftLint's length limit.
+extension Turn {
+    fileprivate func fail(because error: any Error) {
         logger.error("The question failed with no line to speak: \(StopReason.text(for: error), privacy: .public)")
         failAnswer()
     }
 
-    private func failAnswer() {
+    fileprivate func failAnswer() {
         cancel(byUser: false)
         cursorStage.fail()
     }
 
     // A user action that replaces the turn counts; a voice failure's own cancel does not.
-    private func cancel(byUser: Bool = true) {
-        if byUser { parts.userActions += 1 }
+    fileprivate func cancel(byUser: Bool = true) {
+        if byUser {
+            parts.userActions += 1
+            offers.userMovedOn()
+        }
         parts.stop()
         board.stop()
         cursorStage.hide()
     }
-}
 
-// In its own extension, so the class's body stays within SwiftLint's length limit.
-extension Turn {
     fileprivate func stopWithoutScreen(voice: SpokenAnswer, showingUnder typedQuestion: QuestionPlace?) {
         parts.answering = Task { [weak self, screen] in
             let refusal = await screen.refusal()

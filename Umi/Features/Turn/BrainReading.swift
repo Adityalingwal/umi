@@ -7,6 +7,7 @@ struct BrainReading {
     private let builds: ModelBuilds
     private let conversation: Conversation
     private let memory: MemoryStore
+    private let offers: MemoryOffers
     private let board: Board
     private let follower: VoiceFollower
     private let files: GivenFiles
@@ -18,6 +19,7 @@ struct BrainReading {
         builds: ModelBuilds,
         conversation: Conversation,
         memory: MemoryStore,
+        offers: MemoryOffers,
         board: Board,
         follower: VoiceFollower,
         files: GivenFiles,
@@ -28,6 +30,7 @@ struct BrainReading {
         self.builds = builds
         self.conversation = conversation
         self.memory = memory
+        self.offers = offers
         self.board = board
         self.follower = follower
         self.files = files
@@ -65,7 +68,7 @@ struct BrainReading {
         guard !Task.isCancelled else { return AnswerAsks() }
         // The block is built here, once, from the notes as they are now; the version says what the answer's changes
         // were made against.
-        let memoryVersion = memory.isOn ? memory.version : nil
+        let memoryStamp = offers.stamp()
         let brainQuestion = makeBrainQuestion(
             text, for: question, screen: screen, context: context, frontDocument: frontDocument
         )
@@ -77,7 +80,7 @@ struct BrainReading {
         if let line {
             voice.speak(line)
         }
-        let asking = Asking(question: question, voice: voice, pointing: pointing, memoryVersion: memoryVersion)
+        let asking = Asking(question: question, voice: voice, pointing: pointing, memoryStamp: memoryStamp)
         let asks = await withTaskGroup(of: AnswerAsks?.self) { group in
             group.addTask { await ask(brainQuestion, asking, from: start, offering: frontDocument) }
             group.addTask {
@@ -208,7 +211,7 @@ struct BrainReading {
             try await reader.read(answer)
             let asks = AnswerAsks(
                 chatName: reader.chatName, newChat: reader.newChatRequest, nextSteps: reader.nextSteps,
-                memoryChanges: reader.memoryChanges, memoryVersion: asking.memoryVersion
+                memoryChanges: reader.memoryChanges, memoryStamp: asking.memoryStamp
             )
             return (reader.asksForDocument, asks)
         } catch is CancellationError {
@@ -232,11 +235,18 @@ extension BrainReading {
             logger.notice("The answer was stopped, so its memory changes are not made")
             return
         }
-        guard let version = asks.memoryVersion, memory.isOn, memory.version == version else {
+        guard let stamp = asks.memoryStamp, let version = stamp.version, memory.isOn, memory.version == version else {
             logger.notice("Memory changed or was off while the answer ran, so its memory changes are not made")
             return
         }
-        conversation.keepMemoryLines(memory.apply(asks.memoryChanges), underAnswerTo: question)
+        let applied = memory.apply(asks.memoryChanges)
+        conversation.keepMemoryLines(applied.lines, underAnswerTo: question)
+        guard let offer = memory.card(from: asks.memoryChanges, applied: applied) else { return }
+        // A removal this answer made moved the version on, so the card is judged from here.
+        let afterAnswer = MemoryOffers.Stamp(version: memory.version, turnStarts: stamp.turnStarts)
+        offers.show(offer, stamp: afterAnswer) { [conversation] lines in
+            conversation.keepMemoryLines(lines, underAnswerTo: question, addingToThoseKept: true)
+        }
     }
 
     private func makeBrainQuestion(
@@ -305,7 +315,7 @@ private struct Asking {
     let question: AskedQuestion
     let voice: SpokenAnswer
     let pointing: Pointing?
-    let memoryVersion: Int?
+    let memoryStamp: MemoryOffers.Stamp
 }
 
 private struct AnswerStart {

@@ -33,11 +33,40 @@ struct MemoryPage: View {
                         MemoryNoteRow(note: note)
                     }
                 }
+            }
+            if !memory.declined.isEmpty {
+                NotKeptList(offers: memory.declined)
+            }
+            if !memory.notes.isEmpty || !memory.declined.isEmpty {
                 SettingsGroup {
                     ClearMemoryRow()
                 }
             }
         }
         .animation(.easeOut(duration: 0.15), value: memory.notes)
+        .animation(.easeOut(duration: 0.15), value: memory.declined)
+    }
+}
+
+// What the user did not keep when Umi offered it, which Umi does not offer again.
+private struct NotKeptList: View {
+    let offers: [DeclinedOffer]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Not kept")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+            Text("Umi does not offer these again. Delete one to allow it.")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.horizontal, 12)
+            SettingsGroup {
+                ForEach(offers) { offer in
+                    DeclinedOfferRow(offer: offer)
+                }
+            }
+        }
     }
 }

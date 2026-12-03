@@ -9,10 +9,12 @@ struct NotchPlace: Equatable {
     private static let reportSize = CGSize(width: 720, height: 560)
     private static let bannerSize = CGSize(width: 420, height: 88)
     private static let lineSize = CGSize(width: 420, height: 36)
+    private static let cardSize = CGSize(width: 420, height: 90)
 
     let notchHeight: CGFloat
     let bannerFrame: CGRect
     let lineFrame: CGRect
+    private let screenFrame: CGRect
     private let notch: CGRect
     private let chatFrame: CGRect
     private let settingsFrame: CGRect
@@ -32,10 +34,25 @@ struct NotchPlace: Equatable {
         bannerFrame = Self.openFrame(of: bannerSize, under: notch, on: frame)
         let lineSize = CGSize(width: Self.lineSize.width, height: Self.lineSize.height + notch.height)
         lineFrame = Self.openFrame(of: lineSize, under: notch, on: frame)
+        screenFrame = frame
     }
 
     static func onNotchedScreen(among screens: [NSScreen]) -> NotchPlace? {
         screens.lazy.compactMap(NotchPlace.init).first
+    }
+
+    // The card holds its words whole: the window grows by the lines past two, measured at the text's real width.
+    func cardFrame(forText text: String) -> CGRect {
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let width = Self.cardSize.width - 28
+        let measured = (text as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font]
+        ).height
+        let extra = max(0, ceil(measured) - 2 * ceil(NSLayoutManager().defaultLineHeight(for: font)))
+        let height = Self.cardSize.height + notch.height + extra
+        return Self.openFrame(of: CGSize(width: Self.cardSize.width, height: height), under: notch, on: screenFrame)
     }
 
     func restFrame(showing word: NotchWord?) -> CGRect {

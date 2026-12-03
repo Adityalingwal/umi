@@ -10,10 +10,11 @@ struct NotchView: View {
     @Environment(Notch.self) private var notch
     @Environment(Jobs.self) private var jobs
     @Environment(UnderNotchLine.self) private var underLine
+    @Environment(MemoryOffers.self) private var offers
 
     var body: some View {
         let word = NotchWord.atRest(isWorking: jobs.isWorking, ended: notch.endedWord)
-        let isLow = notch.isOpen || notch.banner != nil || underLine.text != nil
+        let isLow = notch.isOpen || offers.card != nil || notch.banner != nil || underLine.text != nil
         let shape = NotchShape(
             shoulder: NotchPlace.shoulder,
             bottomRadius: isLow ? NotchPlace.openBottomRadius : NotchPlace.restBottomRadius
@@ -28,6 +29,15 @@ struct NotchView: View {
                 }
                 .padding(.horizontal, NotchPlace.shoulder)
                 .transition(.opacity)
+            } else if let card = offers.card {
+                MemoryOfferCard(
+                    question: card.offer.question,
+                    notchHeight: notchHeight,
+                    accept: offers.accept,
+                    refuse: offers.refuse
+                )
+                .id(card.id)
+                .transition(.opacity)
             } else if let banner = notch.banner {
                 JobBanner(job: banner, notchHeight: notchHeight, showReport: showReport)
                     .transition(.opacity)
@@ -41,6 +51,7 @@ struct NotchView: View {
         }
         .clipShape(shape)
         .animation(Self.motion, value: notch.isOpen)
+        .animation(Self.motion, value: offers.card?.id)
         .animation(Self.motion, value: notch.banner?.id)
         .animation(Self.motion, value: underLine.text)
         .animation(Self.motion, value: word)
@@ -71,6 +82,7 @@ private struct PanelContent: View {
     let content: PanelPage
     let openWindow: () -> Void
     let showReport: () -> Void
+    @Environment(MemoryOffers.self) private var offers
 
     var body: some View {
         Group {
@@ -81,6 +93,11 @@ private struct PanelContent: View {
                     ModelBuildSection()
                     ChatView(jumpsToNewest: false, place: .panel, shownMessage: nil)
                         .clipped()
+                    if let card = offers.card {
+                        MemoryOfferRow(question: card.offer.question, accept: offers.accept, refuse: offers.refuse)
+                            .id(card.id)
+                            .transition(.opacity)
+                    }
                     VStack(alignment: .leading, spacing: 0) {
                         WaitingFilesRow()
                         HStack(spacing: 8) {

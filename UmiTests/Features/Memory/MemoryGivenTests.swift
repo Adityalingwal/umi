@@ -38,6 +38,34 @@ struct MemoryGivenTests {
         }
     }
 
+    @Test func aDeletedDeclinedOfferIsNeverGivenAndNoDeclinedOfferIsGivenWhileMemoryIsOff() async throws {
+        let suite = "umi-memory-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = URL.temporaryDirectory.appending(path: "umi-memory-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = MemoryStore(defaults: defaults)
+        await store.load(from: try await database(in: folder))
+        for words in ["plays a violet cello", "keeps a green kettle"] {
+            store.decline(MemoryOffer(kind: .fact, text: words, replaced: nil, wasAsked: false))
+        }
+        let deleted = try #require(store.declined.first { $0.text.contains("cello") })
+        store.deleteDeclined(deleted.id)
+        await store.saved()
+
+        let reopened = MemoryStore(defaults: defaults)
+        await reopened.load(from: try await database(in: folder))
+        let given = given(by: reopened)
+        #expect(given.question.contains("keeps a green kettle"))
+        #expect(!given.question.contains("cello"))
+        #expect(!given.job.contains("kettle"))
+
+        reopened.isOn = false
+        let off = self.given(by: reopened)
+        #expect(!off.question.contains("kettle"))
+        #expect(!off.question.contains("<declined>"))
+    }
+
     private func database(in folder: URL) async throws -> MemoryDatabase {
         try #require(await ChatStore(folder: folder).open().database?.memory)
     }
