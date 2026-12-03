@@ -115,7 +115,11 @@ final class KeyListener {
             let wasSettling = hold.isSettling
             let change = hold.modifiersChanged(keyCode: event.keyCode, flags: flags, at: event.timestamp)
             if hold.isSettling, !wasSettling {
-                waitForSettle()
+                if NSEvent.pressedMouseButtons == 0 {
+                    waitForSettle()
+                } else {
+                    _ = hold.anotherInput()
+                }
             }
             if let change {
                 holdContinuation.yield(change)
