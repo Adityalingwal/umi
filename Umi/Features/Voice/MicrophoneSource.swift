@@ -4,12 +4,11 @@ struct MicrophoneSource: AudioSource {
 
     func chunks() -> AsyncThrowingStream<AudioChunk, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: AudioChunk.self)
-        let device = choice.deviceForHold()
         guard permission.currentAccess() == .allowed else {
             continuation.finish(throwing: AudioSourceError.microphoneNotAllowed)
             return stream
         }
-        let microphone = MicrophoneEngine(device: device)
+        let microphone = MicrophoneEngine(device: choice.deviceForHold())
         let starting = Task {
             await microphone.start(yieldingTo: continuation)
         }
