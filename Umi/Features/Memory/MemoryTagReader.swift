@@ -2,15 +2,24 @@ import Foundation
 
 // Takes the memory's tags out of an answer's text as it streams, so they are never spoken or shown, and keeps what each
 // whole tag asked for: <remember kind="rule">Note</remember> saves a note, and replaces="3" in the opening replaces the
-// note with that id; <forget id="3"/> removes the note with that id. Once an opening is seen, everything up to its
-// closing, or to the end of the answer, is kept out of the answer; a tag never closed asks for nothing, and does not
-// undo a whole tag before it.
+// note with that id; <forget id="3"/> removes the note with that id; <offer kind="fact">Note</offer> offers a note to
+// the user, with replaces="3" too, and only the first offer of an answer counts. Once an opening is seen, everything up
+// to its closing, or to the end of the answer, is kept out of the answer; a tag never closed asks for nothing, and does
+// not undo a whole tag before it.
 nonisolated struct MemoryTagReader {
-    private static let names = ["remember", "forget"]
+    private static let names = ["remember", "forget", "offer"]
+
+    private struct NoteTag {
+        let kind: MemoryKind
+        let text: String
+        let replaces: Int?
+    }
 
     private(set) var changes: [MemoryChange] = []
     private(set) var tagCount = 0
     private(set) var forgetCount = 0
+    private(set) var offerCount = 0
+    private(set) var extraOfferCount = 0
     private(set) var droppedCount = 0
     private(set) var hasUnfinishedTag = false
     private var buffer = ""
@@ -52,10 +61,14 @@ nonisolated struct MemoryTagReader {
 
     private mutating func read(_ tag: Substring) {
         tagCount += 1
-        if Self.name(of: tag) == "forget" {
+        switch Self.name(of: tag) {
+        case "forget":
             forgetCount += 1
             readForget(tag)
-        } else {
+        case "offer":
+            offerCount += 1
+            readOffer(tag)
+        default:
             readRemember(tag)
         }
     }
@@ -72,32 +85,45 @@ nonisolated struct MemoryTagReader {
     }
 
     private mutating func readRemember(_ tag: Substring) {
-        guard let openingEnd = Self.openingEnd(in: tag),
-              let close = tag.range(of: "</remember>", options: [.caseInsensitive, .backwards]),
-              openingEnd < close.lowerBound else {
+        guard let note = Self.note(in: tag, closing: "</remember>") else {
             droppedCount += 1
             return
         }
+        changes.append(note.replaces.map { .replace(id: $0, kind: note.kind, text: note.text) }
+            ?? .save(kind: note.kind, text: note.text))
+    }
+
+    private mutating func readOffer(_ tag: Substring) {
+        guard let note = Self.note(in: tag, closing: "</offer>") else {
+            droppedCount += 1
+            return
+        }
+        guard !changes.contains(where: \.isOffer) else {
+            extraOfferCount += 1
+            return
+        }
+        changes.append(.offer(kind: note.kind, text: note.text, replaces: note.replaces))
+    }
+
+    // A tag with a note's words: its kind, and the id it replaces. Nothing when it is never closed, holds no words, or
+    // names an id that is not a number.
+    private static func note(in tag: Substring, closing: String) -> NoteTag? {
+        guard let openingEnd = openingEnd(in: tag),
+              let close = tag.range(of: closing, options: [.caseInsensitive, .backwards]),
+              openingEnd < close.lowerBound else { return nil }
         let attributes = tag[..<openingEnd]
         let text = tag[tag.index(after: openingEnd)..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         let kind = attributes.firstMatch(of: /\skind\s*=\s*"([^"]*)"/.ignoresCase())
             .flatMap { MemoryKind(rawValue: $0.output.1.trimmingCharacters(in: .whitespaces).lowercased()) } ?? .fact
-        guard !text.isEmpty else {
-            droppedCount += 1
-            return
-        }
+        guard !text.isEmpty else { return nil }
         guard let replaces = attributes.firstMatch(of: /\sreplaces\s*=\s*"([^"]*)"/.ignoresCase()) else {
-            changes.append(.save(kind: kind, text: text))
-            return
+            return NoteTag(kind: kind, text: text, replaces: nil)
         }
-        guard let id = Int(replaces.output.1.trimmingCharacters(in: .whitespaces)) else {
-            droppedCount += 1
-            return
-        }
-        changes.append(.replace(id: id, kind: kind, text: text))
+        guard let id = Int(replaces.output.1.trimmingCharacters(in: .whitespaces)) else { return nil }
+        return NoteTag(kind: kind, text: text, replaces: id)
     }
 
-    // The first "<remember" or "<forget" followed by a space, a line break, ">" or "/".
+    // The first "<remember", "<forget" or "<offer" followed by a space, a line break, ">" or "/".
     private static func tagStart(in text: String) -> String.Index? {
         names.compactMap { name in
             var searched = text.startIndex
