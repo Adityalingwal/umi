@@ -20,8 +20,6 @@ final class MemoryOffers {
         let turnStarts: Int
     }
 
-    private static let duration = Duration.seconds(5)
-
     private(set) var card: Card?
     @ObservationIgnored private var turnStarts = 0
     // Set by whatever puts the card on screen; false while nothing can, so a card is then dropped before it shows.
@@ -30,10 +28,13 @@ final class MemoryOffers {
     @ObservationIgnored private var keep: ([String]) -> Void = { _ in }
     @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private let memory: MemoryStore
+    @ObservationIgnored private let duration: Duration
     @ObservationIgnored private let log = MemoryLog()
 
-    init(memory: MemoryStore) {
+    // The card closes by itself after five seconds; a test may ask for less.
+    init(memory: MemoryStore, duration: Duration = .seconds(5)) {
         self.memory = memory
+        self.duration = duration
     }
 
     func stamp() -> Stamp {
@@ -56,8 +57,8 @@ final class MemoryOffers {
         memoryVersion = version
         card = Card(offer: offer)
         log.cardShown(offer)
-        closing = Task { [weak self] in
-            try? await Task.sleep(for: Self.duration)
+        closing = Task { [weak self, duration] in
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.end(because: "no answer in five seconds")
         }

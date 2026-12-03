@@ -3,52 +3,42 @@ import Testing
 @testable import Umi
 
 struct MemoryOfferTests {
-    private let offer = MemoryOffer(kind: .fact, text: "plays a violet cello", replaced: nil, wasAsked: false)
-
-    @Test func anOfferedNoteIsSavedOnlyByTheUsersYes() throws {
+    @Test func anOfferedNoteIsSavedOnlyByTheUsersYes() async throws {
         let suite = "umi-offer-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = MemoryStore(defaults: defaults)
-        let offers = MemoryOffers(memory: store)
+        let offers = MemoryOffers(memory: store, duration: .milliseconds(150))
         offers.canShow = { true }
+        let cello = MemoryOffer(kind: .fact, text: "plays a violet cello", replaced: nil, wasAsked: false)
+        let brief = MemoryOffer(kind: .rule, text: "keeps answers brief", replaced: nil, wasAsked: false)
+        let kettle = MemoryOffer(kind: .fact, text: "keeps a green kettle", replaced: nil, wasAsked: false)
 
-        let applied = store.apply([.offer(kind: .fact, text: offer.text, replaces: nil)])
+        let changes: [MemoryChange] = [.offer(kind: .fact, text: cello.text, replaces: nil)]
+        let applied = store.apply(changes)
         #expect(store.notes.isEmpty)
-        #expect(applied.askedReplace == nil)
-        let changes: [MemoryChange] = [.offer(kind: .fact, text: offer.text, replaces: nil)]
-        let card = try #require(store.card(from: changes, applied: applied))
+        #expect(store.card(from: changes, applied: applied) == cello)
 
-        offers.show(card, stamp: offers.stamp()) { _ in }
+        // No.
+        offers.show(cello, stamp: offers.stamp()) { _ in }
         offers.refuse()
-        #expect(store.notes.isEmpty)
-        #expect(store.declined.count == 1)
-
-        offers.show(offer, stamp: offers.stamp()) { _ in }
-        offers.userMovedOn()
-        offers.show(offer, stamp: offers.stamp()) { _ in }
-        let another = MemoryOffer(kind: .rule, text: "keeps answers brief", replaced: nil, wasAsked: false)
-        offers.show(another, stamp: offers.stamp()) { _ in }
-        #expect(store.notes.isEmpty)
-
-        offers.accept()
-        #expect(store.notes.map(\.text) == ["keeps answers brief"])
-        #expect(store.declined.map(\.text) == ["plays a violet cello"])
-    }
-
-    @Test func aCardAskedBeforeANewTurnNeverShowsAndSavesNothing() throws {
-        let suite = "umi-offer-test-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = MemoryStore(defaults: defaults)
-        let offers = MemoryOffers(memory: store)
-        offers.canShow = { true }
+        // A new turn, and a card asked before it.
         let asked = offers.stamp()
+        offers.show(cello, stamp: offers.stamp()) { _ in }
         offers.userMovedOn()
-
-        offers.show(offer, stamp: asked) { _ in }
+        offers.show(cello, stamp: asked) { _ in }
+        #expect(offers.card == nil)
+        // A card replaced by another.
+        offers.show(cello, stamp: offers.stamp()) { _ in }
+        offers.show(kettle, stamp: offers.stamp()) { _ in }
+        // No answer in the time.
+        try await Task.sleep(for: .milliseconds(500))
         #expect(offers.card == nil)
         #expect(store.notes.isEmpty)
-        #expect(store.declined.isEmpty)
+        #expect(store.declined.map(\.text) == [cello.text, kettle.text])
+
+        offers.show(brief, stamp: offers.stamp()) { _ in }
+        offers.accept()
+        #expect(store.notes.map(\.text) == [brief.text])
     }
 }
