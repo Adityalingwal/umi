@@ -126,11 +126,11 @@ final class KeyListener {
             }
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             doublePress.otherInput()
-            otherInputDuringHold()
+            _ = otherInputDuringHold()
         case .keyDown:
             doublePress.otherInput()
-            otherInputDuringHold()
-            if event.keyCode == Self.escapeKeyCode, !hold.isKeyDown {
+            let cancelled = otherInputDuringHold()
+            if event.keyCode == Self.escapeKeyCode, !cancelled {
                 escapeContinuation.yield()
             }
         default:
@@ -138,10 +138,11 @@ final class KeyListener {
         }
     }
 
-    private func otherInputDuringHold() {
-        if let cancel = hold.anotherInput() {
-            holdContinuation.yield(cancel)
-        }
+    // True when the press cancelled a question that had begun.
+    private func otherInputDuringHold() -> Bool {
+        guard let cancel = hold.anotherInput() else { return false }
+        holdContinuation.yield(cancel)
+        return true
     }
 
     private func waitForSettle() {
