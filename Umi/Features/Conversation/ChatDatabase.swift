@@ -29,6 +29,11 @@ nonisolated struct ChatDatabase: Sendable {
 
     private let queue: DatabaseQueue
 
+    // The memory's table lives in this file too; the memory feature owns its schema and its queries.
+    var memory: MemoryDatabase {
+        MemoryDatabase(queue: queue)
+    }
+
     // Opening, the migrations and the first read are one step: SQLite may find a damaged page only when it reads.
     static func open(file: URL, oldChat: OldChatFile) throws -> Opened {
         do {

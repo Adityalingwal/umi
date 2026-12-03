@@ -14,7 +14,7 @@ final class ChatShelf {
     // Each deletion of one chat or of all counts, so what shows saved chats' words apart from the list can let them go.
     private(set) var deletionCount = 0
     @ObservationIgnored private let store: ChatStore
-    @ObservationIgnored private var database: ChatDatabase?
+    @ObservationIgnored private(set) var database: ChatDatabase?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private let logger: Logger
 

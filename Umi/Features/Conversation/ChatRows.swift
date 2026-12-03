@@ -129,6 +129,11 @@ nonisolated enum ChatRows {
                 INSERT INTO drawing (id, messageID, position, title, isModel) VALUES (?, ?, 0, ?, ?)
                 """).execute(arguments: [drawing.id.uuidString, id, drawing.title, drawing.isModel])
         }
+        for (index, line) in message.memoryLines.enumerated() {
+            try database.cachedStatement(sql: """
+                INSERT INTO memoryLine (id, messageID, position, text) VALUES (?, ?, ?, ?)
+                """).execute(arguments: [UUID().uuidString, id, index, line])
+        }
         for (index, file) in (message.madeFiles?.files ?? []).enumerated() {
             try database.cachedStatement(sql: """
                 INSERT INTO madeFile (id, messageID, position, name) VALUES (?, ?, ?, ?)
@@ -163,6 +168,9 @@ nonisolated enum ChatRows {
         let drawings = try attachments("drawing", ofChat: chat, database: database) { row in
             UUID(uuidString: row["id"]).map { ChatDrawing(id: $0, title: row["title"], isModel: row["isModel"]) }
         }
+        let memoryLines = try attachments("memoryLine", ofChat: chat, database: database) { row in
+            row["text"] as String?
+        }
         let rows = try Row.fetchAll(database, sql: """
             SELECT id, author, text, time, way, jobID FROM message WHERE chatID = ? ORDER BY position
             """, arguments: [chat])
@@ -180,7 +188,8 @@ nonisolated enum ChatRows {
                 madeFiles: jobID.map { MadeFiles(jobID: $0, files: madeFiles[key] ?? []) },
                 sources: sources[key] ?? [],
                 note: notes[key]?.first,
-                drawing: drawings[key]?.first
+                drawing: drawings[key]?.first,
+                memoryLines: memoryLines[key] ?? []
             )
         }
     }
