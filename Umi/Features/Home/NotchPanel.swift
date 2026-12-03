@@ -271,7 +271,7 @@ final class NotchPanel {
         guard let window, let place else { return }
         clicks.stop()
         moves.stop()
-        if notch.isOpen || notch.banner != nil { underLine.fold() }
+        settleLine()
         if notch.isOpen {
             bannerFolding?.cancel()
             moves.start { [weak self] in self?.pointerMayHaveLeft() }
@@ -292,15 +292,29 @@ extension NotchPanel {
     // The line comes by itself and folds away after a few seconds; it is not shown over an open panel or a banner.
     func show(line: String) {
         guard !notch.isOpen, notch.banner == nil else {
-            logger.notice("A notch line came while the panel or a banner showed, so it is not shown")
+            underLine.hold(line)
+            logger.notice("A notch line came while the panel or a banner showed, so it waits")
             return
         }
+        present(line)
+        sizeToState()
+    }
+
+    // Under an open panel or a banner the line waits; it shows as soon as the notch is free.
+    fileprivate func settleLine() {
+        if notch.isOpen || notch.banner != nil {
+            underLine.fold()
+        } else if let waiting = underLine.takePending() {
+            present(waiting)
+        }
+    }
+
+    fileprivate func present(_ line: String) {
         underLine.show(line) { [weak self] in
             self?.logger.notice("The notch line folded after a few seconds")
             self?.sizeToState()
         }
         logger.notice("The notch shows a line under it")
-        sizeToState()
     }
 
     fileprivate func closedFrame(of place: NotchPlace) -> CGRect {
