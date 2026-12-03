@@ -258,6 +258,7 @@ extension BrainReading {
     ) -> BrainQuestion {
         BrainQuestion(
             text: text,
+            chatID: question.place.chatID,
             memoryText: memory.questionText(),
             screenJPEG: screen.jpegData,
             screenWidth: screen.width,
