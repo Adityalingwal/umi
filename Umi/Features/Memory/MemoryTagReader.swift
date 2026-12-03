@@ -63,7 +63,7 @@ nonisolated struct MemoryTagReader {
     // The id is all a removal carries, never a note's words; anything between an opening and its closing is ignored.
     private mutating func readForget(_ tag: Substring) {
         guard let openingEnd = Self.openingEnd(in: tag),
-              let id = tag[..<openingEnd].firstMatch(of: /\bid\s*=\s*"([^"]*)"/.ignoresCase())
+              let id = tag[..<openingEnd].firstMatch(of: /\sid\s*=\s*"([^"]*)"/.ignoresCase())
                   .flatMap({ Int($0.output.1.trimmingCharacters(in: .whitespaces)) }) else {
             droppedCount += 1
             return
@@ -80,13 +80,13 @@ nonisolated struct MemoryTagReader {
         }
         let attributes = tag[..<openingEnd]
         let text = tag[tag.index(after: openingEnd)..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-        let kind = attributes.firstMatch(of: /\bkind\s*=\s*"([^"]*)"/.ignoresCase())
+        let kind = attributes.firstMatch(of: /\skind\s*=\s*"([^"]*)"/.ignoresCase())
             .flatMap { MemoryKind(rawValue: $0.output.1.trimmingCharacters(in: .whitespaces).lowercased()) } ?? .fact
         guard !text.isEmpty else {
             droppedCount += 1
             return
         }
-        guard let replaces = attributes.firstMatch(of: /\breplaces\s*=\s*"([^"]*)"/.ignoresCase()) else {
+        guard let replaces = attributes.firstMatch(of: /\sreplaces\s*=\s*"([^"]*)"/.ignoresCase()) else {
             changes.append(.save(kind: kind, text: text))
             return
         }
