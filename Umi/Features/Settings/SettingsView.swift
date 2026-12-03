@@ -29,6 +29,7 @@ private struct SettingsPageContent: View {
         switch page {
         case .permissions: PermissionsPage()
         case .brain: BrainPage()
+        case .shortcuts: ShortcutsPage()
         case .general: GeneralPage()
         }
     }
