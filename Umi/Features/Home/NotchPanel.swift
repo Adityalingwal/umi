@@ -281,7 +281,7 @@ final class NotchPanel {
 }
 
 extension NotchPanel {
-    // The line comes by itself and folds away after a few seconds; it is not shown over an open panel or a banner.
+    // The line comes by itself and folds away after a few seconds; not over an open panel, a banner or a card.
     func show(line: String?) {
         guard let line else {
             underLine.fold()
@@ -289,18 +289,18 @@ extension NotchPanel {
             sizeToState()
             return
         }
-        guard !notch.isOpen, notch.banner == nil else {
+        guard !notch.isOpen, notch.banner == nil, offers.card == nil else {
             underLine.hold(line)
-            logger.notice("A notch line came while the panel or a banner showed, so it waits")
+            logger.notice("A notch line came while the panel, a banner or a card showed, so it waits")
             return
         }
         present(line)
         sizeToState()
     }
 
-    // Under an open panel or a banner the line waits; it shows as soon as the notch is free.
+    // Under an open panel, a banner or a card the line waits; it shows as soon as the notch is free.
     fileprivate func settleLine() {
-        if notch.isOpen || notch.banner != nil {
+        if notch.isOpen || notch.banner != nil || offers.card != nil {
             underLine.fold()
         } else if let waiting = underLine.takePending() {
             present(waiting)
