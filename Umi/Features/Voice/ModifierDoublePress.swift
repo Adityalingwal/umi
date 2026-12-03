@@ -1,28 +1,31 @@
 import AppKit
-import Carbon.HIToolbox
 
-struct CommandDoublePress {
+struct ModifierDoublePress {
     private static let longestTap: TimeInterval = 0.3
     private static let longestGap: TimeInterval = 0.4
-    private static let commandKeyCodes: Set<UInt16> = [UInt16(kVK_Command), UInt16(kVK_RightCommand)]
     // Caps Lock is left out, so it never spoils a tap.
     private static let modifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
+    let modifier: ModifierKey
     private var pressedAt: TimeInterval?
     private var lastTapEndedAt: TimeInterval?
+
+    init(modifier: ModifierKey) {
+        self.modifier = modifier
+    }
 
     // True on the release that ends the second of two taps.
     mutating func modifiersChanged(keyCode: UInt16, flags: NSEvent.ModifierFlags, at time: TimeInterval) -> Bool {
         let held = flags.intersection(Self.modifiers)
-        guard Self.commandKeyCodes.contains(keyCode) else {
+        guard modifier.keyCodes.contains(keyCode) else {
             forget()
             return false
         }
-        if held == .command, pressedAt == nil {
+        if held == modifier.flag, pressedAt == nil {
             pressedAt = time
             return false
         }
-        guard !held.contains(.command), let pressedAt else {
+        guard !held.contains(modifier.flag), let pressedAt else {
             forget()
             return false
         }
@@ -39,7 +42,7 @@ struct CommandDoublePress {
         return false
     }
 
-    // A key or a click between the presses makes Command part of a shortcut.
+    // A key or a click between the presses makes the modifier part of a shortcut.
     mutating func otherInput() {
         forget()
     }

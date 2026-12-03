@@ -43,7 +43,7 @@ final class NotchPanel {
         self.settings = settings
     }
 
-    func show(notificationCenter: NotificationCenter, commandDoublePresses: AsyncStream<Void>) {
+    func show(notificationCenter: NotificationCenter, typingPresses: AsyncStream<Void>) {
         hover.onEnter = { [weak self] in self?.pointerEntered() }
         hover.onExit = { [weak self] in self?.pointerMayHaveLeft() }
         setUp()
@@ -54,8 +54,8 @@ final class NotchPanel {
             }
         }
         shortcuts = Task { [weak self] in
-            for await _ in commandDoublePresses {
-                self?.commandPressedTwice()
+            for await _ in typingPresses {
+                self?.typingKeyPressedTwice()
             }
         }
         jobChanges = Task { [weak self, jobs] in
@@ -175,15 +175,16 @@ final class NotchPanel {
     }
 
     // The panel takes the keyboard without making Umi the active app.
-    private func commandPressedTwice() {
+    private func typingKeyPressedTwice() {
         guard let window, place != nil else { return }
         let wasOpen = notch.isOpen
-        notch.commandPressedTwice()
+        notch.typingKeyPressedTwice()
         if notch.isOpen {
             window.makeKeyAndOrderFront(nil)
-            logger.notice("Command twice: the panel \(wasOpen ? "stays" : "opened", privacy: .public) for typing")
+            let result = wasOpen ? "stays" : "opened"
+            logger.notice("Typing key twice: the panel \(result, privacy: .public) for typing")
         } else {
-            logger.notice("Command twice: the panel closed")
+            logger.notice("Typing key twice: the panel closed")
         }
         sizeToState()
     }

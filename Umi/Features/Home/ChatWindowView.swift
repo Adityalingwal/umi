@@ -75,8 +75,10 @@ private struct WindowChat: View {
 }
 
 private struct HoldToTalkHint: View {
+    @Environment(UmiSettings.self) private var settings
+
     var body: some View {
-        Text("Hold right option to talk")
+        Text("Hold \(settings.keys.talk.title.lowercased()) to talk")
             .font(.system(size: 13))
             .foregroundStyle(.white.opacity(0.6))
             .lineLimit(1)
