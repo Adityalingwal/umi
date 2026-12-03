@@ -279,7 +279,7 @@ final class NotchPanel {
             resize(window, to: place.openFrame(showing: notch.panelContent), duration: Self.openDuration)
         } else if notch.banner != nil || underLine.text != nil {
             moves.start { [weak self] in self?.pointerEntered() }
-            clicks.start { [weak self] click in self?.clickedNearBanner(at: click.place) }
+            if notch.banner != nil { clicks.start { [weak self] in self?.clickedNearBanner(at: $0.place) } }
             resize(window, to: closedFrame(of: place), duration: Self.openDuration)
         } else {
             giveUpKey(window)
