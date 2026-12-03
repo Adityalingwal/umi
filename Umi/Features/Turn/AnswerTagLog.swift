@@ -38,6 +38,19 @@ enum AnswerTagLog {
         }
     }
 
+    static func memory(_ tags: MemoryTagReader) {
+        let count = tags.tagCount
+        if count > 0 {
+            logger.notice("Remember tags taken out of the answer: \(count, privacy: .public)")
+        }
+        if tags.droppedCount > 0 {
+            logger.notice("Remember tags that asked for nothing: \(tags.droppedCount, privacy: .public)")
+        }
+        if tags.hasUnfinishedTag {
+            logger.notice("A remember tag was never closed; it was taken out and asks for nothing")
+        }
+    }
+
     static func jobProblems(_ problems: [JobTagReader.Problem]) {
         problems.forEach { logger.notice("A job tag was dropped: \(String(describing: $0), privacy: .public)") }
     }

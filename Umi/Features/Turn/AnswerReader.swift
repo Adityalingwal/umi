@@ -28,14 +28,10 @@ struct AnswerReader {
     private var undecidedText = ""
     private var rawText = ""
     private var nameTags = ChatNameTagReader()
-    private var nextStepTags = NextStepTagReader()
     private var wasCut = false
-    private var newChatTags = NewChatTagReader()
     // Not when the brain cut the answer at its length limit, nor beside a job tag.
     private var mayStartNewChat = true
-    private var sourceTags = SourceTagReader()
-    private var documentTags = DocumentTagReader()
-    private var jobTags = BackgroundTagReader()
+    private var tagChain = AnswerTagChain()
     private var tags = MarkTagParser()
     private var addresses = SpokenAddressFilter()
     private var drawing = DrawingReader()
@@ -64,7 +60,7 @@ struct AnswerReader {
     }
 
     var sources: [AnswerSource] {
-        sourceTags.sources
+        tagChain.sources.sources
     }
 
     // The name the answer gave its chat, whether or not one was asked for.
@@ -75,12 +71,17 @@ struct AnswerReader {
     // The follow-up questions the answer wrote, none when the brain cut the answer; shown only once the answer ended as
     // it should, and never spoken or saved.
     var nextSteps: [String] {
-        wasCut ? [] : nextStepTags.steps
+        wasCut ? [] : tagChain.nextSteps.steps
+    }
+
+    // Read only from the answer to the user's own question, and none when the brain cut the answer.
+    var memoryChanges: [MemoryChange] {
+        wasCut ? [] : tagChain.memory.changes
     }
 
     // The new chat the answer asked for, acted on only once the answer has ended as it should.
     var newChatRequest: NewChatRequest? {
-        mayStartNewChat ? newChatTags.request : nil
+        mayStartNewChat ? tagChain.newChat.request : nil
     }
 
     // Whole chat-name tags beside the document-needed tag still let the answer ask for the document; a name tag
@@ -132,14 +133,15 @@ struct AnswerReader {
             }
             try Task.checkCancellation()
             try finishTagReaders()
-            AnswerTagLog.sources(sourceTags)
+            AnswerTagLog.sources(tagChain.sources)
             let nameTagCount = nameTags.tagCount
             if nameTagCount > 0 {
                 logger.notice("Chat-name tags taken out of the answer: \(nameTagCount, privacy: .public)")
             }
-            AnswerTagLog.newChat(newChatTags)
-            AnswerTagLog.nextSteps(nextStepTags)
-            if documentTags.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
+            AnswerTagLog.newChat(tagChain.newChat)
+            AnswerTagLog.memory(tagChain.memory)
+            AnswerTagLog.nextSteps(tagChain.nextSteps)
+            if tagChain.document.tagCount > 0, !DocumentTagReader.isWholeAnswer(rawText) {
                 logger.notice("A document-needed tag that was not the whole answer was taken out")
             }
             await actOnJobTag()
@@ -155,17 +157,15 @@ struct AnswerReader {
 
     // Each reader takes its tags out of what the one before it let through.
     private mutating func through(_ afterName: String) -> String {
-        documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nextStepTags.add(afterName)))))
+        tagChain.add(afterName)
     }
 
     // Each reader's last held text goes on through the readers after it.
     private mutating func finishTagReaders() throws {
         try add(through(nameTags.finish()))
-        try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.add(nextStepTags.finish())))))
-        try add(documentTags.add(jobTags.add(sourceTags.add(newChatTags.finish()))))
-        try add(documentTags.add(jobTags.add(sourceTags.finish())))
-        try add(documentTags.add(jobTags.finish()))
-        try add(documentTags.finish())
+        for piece in tagChain.finish() {
+            try add(piece)
+        }
     }
 
     private mutating func add(_ piece: String) throws {
@@ -235,7 +235,7 @@ struct AnswerReader {
 
     // An answer of only document tags that gets no document, as in the second ask, gets Umi's own line, not silence.
     private mutating func endWithoutWords() {
-        if documentTags.tagCount > 0 {
+        if tagChain.document.tagCount > 0 {
             logger.notice("A document-needed tag came with no document to send")
             readText = UmiLine.documentNotRead
             voice.speak(readText)
@@ -367,13 +367,13 @@ extension AnswerReader {
     // The job tag and the model-stop tag are never spoken: Umi says the brain's line once it was done, or why nothing
     // was done.
     private mutating func actOnJobTag() async {
-        AnswerTagLog.jobProblems(jobTags.jobProblems)
-        guard newChatTags.tagCount == 0 || !jobTags.asksAnything else {
+        AnswerTagLog.jobProblems(tagChain.jobs.jobProblems)
+        guard tagChain.newChat.tagCount == 0 || !tagChain.jobs.asksAnything else {
             mayStartNewChat = false
             logger.notice("A job tag and a new-chat tag came in one answer, so neither acts")
             return
         }
-        guard jobTags.jobAsk != nil || jobTags.modelStop != nil else { return }
+        guard tagChain.jobs.jobAsk != nil || tagChain.jobs.modelStop != nil else { return }
         guard case .drawing = form else {
             guard let line = await backgroundLine(), !Task.isCancelled else { return }
             form = .spoken
@@ -387,10 +387,10 @@ extension AnswerReader {
 
     // A job's tag is acted on first; a model-stop tag beside it is dropped.
     private func backgroundLine() async -> String? {
-        if let ask = jobTags.jobAsk {
+        if let ask = tagChain.jobs.jobAsk {
             return await jobs.line(after: ask, offering: filesForJob)
         }
-        guard let stop = jobTags.modelStop else { return nil }
+        guard let stop = tagChain.jobs.modelStop else { return nil }
         logger.notice("The answer asks to stop a 3D model")
         return models?.stop(stop)
     }

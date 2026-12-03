@@ -14,6 +14,7 @@ final class Jobs {
     @ObservationIgnored private let settledContinuation: AsyncStream<Job>.Continuation
     @ObservationIgnored private let runner: ClaudeJobRunner
     @ObservationIgnored private let opener: JobFileOpener
+    @ObservationIgnored private let memory: MemoryStore
     @ObservationIgnored private let savedJobs: SavedJobs
     @ObservationIgnored private let folderWatch: JobFolderWatch
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
@@ -23,9 +24,10 @@ final class Jobs {
     @ObservationIgnored private var process: JobProcess?
     @ObservationIgnored private var following: Task<Void, Never>?
 
-    init(runner: ClaudeJobRunner, opener: JobFileOpener, records: JobRecords) {
+    init(runner: ClaudeJobRunner, opener: JobFileOpener, records: JobRecords, memory: MemoryStore) {
         self.runner = runner
         self.opener = opener
+        self.memory = memory
         savedJobs = SavedJobs(records: records)
         folderWatch = JobFolderWatch(runner: runner)
         (endings, endingContinuation) = AsyncStream.makeStream(of: Job.self)
@@ -148,7 +150,9 @@ final class Jobs {
     private func launch(_ request: JobRequest, offering files: [JobUserFile], fromChat chatID: UUID) async -> JobStart {
         let id = UUID()
         let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
-        switch await runner.prepare(jobID: id, copying: request.fileNames, from: files) {
+        // Built when the job starts: a running job keeps what it started with.
+        let memoryText = memory.jobText()
+        switch await runner.prepare(jobID: id, copying: request.fileNames, from: files, memory: memoryText) {
         case .success(let folder): prepared = folder
         case .failure(let refusal): return log.notStarted(refusal)
         }

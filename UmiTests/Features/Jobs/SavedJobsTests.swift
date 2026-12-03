@@ -23,7 +23,8 @@ struct SavedJobsTests {
                 jobsFolder: folder
             ),
             opener: JobFileOpener(workspace: .shared),
-            records: JobRecords(folder: folder)
+            records: JobRecords(folder: folder),
+            memory: MemoryStore(defaults: .standard)
         )
         await jobs.load()
 

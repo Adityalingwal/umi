@@ -2,6 +2,8 @@ import Foundation
 
 nonisolated struct BrainQuestion: Sendable {
     let text: String
+    // The memory, built when the question was asked, or the line that it is off.
+    let memoryText: String
     let screenJPEG: Data
     let screenWidth: Int
     let screenHeight: Int
@@ -74,7 +76,7 @@ nonisolated struct BrainQuestion: Sendable {
 
     // Before the pictures, in this order, on every road.
     var contextTexts: [String] {
-        [previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief, modelBrief]
+        [memoryText, previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief, modelBrief]
             .compactMap(\.self) + documentTexts
     }
 

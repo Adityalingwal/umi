@@ -36,7 +36,7 @@ struct ClaudeJobRunner {
         }
     }
 
-    private func launch(jobID: UUID) async throws -> JobLaunch {
+    private func launch(jobID: UUID, memory: String?) async throws -> JobLaunch {
         guard let executableURL = executable.locate(environment: environment) else {
             throw BrainError.notInstalled(.claude)
         }
@@ -46,7 +46,8 @@ struct ClaudeJobRunner {
             executableURL: executableURL,
             workFolder: workFolder,
             jobID: jobID,
-            appEnvironment: environment
+            appEnvironment: environment,
+            memory: memory
         )
     }
 
@@ -55,7 +56,8 @@ struct ClaudeJobRunner {
     func prepare(
         jobID: UUID,
         copying names: [String],
-        from offered: [JobUserFile]
+        from offered: [JobUserFile],
+        memory: String?
     ) async -> Result<(launch: JobLaunch, copies: [JobFileCopies.Copy]), JobStart.Refusal> {
         let files: [JobUserFile]
         switch JobFileCopies.chosen(names, from: offered) {
@@ -64,7 +66,7 @@ struct ClaudeJobRunner {
         }
         let launch: JobLaunch
         do {
-            launch = try await self.launch(jobID: jobID)
+            launch = try await self.launch(jobID: jobID, memory: memory)
         } catch {
             logger.error("No job started: its folder could not be made (\((error as NSError).code, privacy: .public))")
             return .failure(.couldNotStart)

@@ -15,10 +15,18 @@ struct JobLaunch {
     let arguments: [String]
     let environment: [String: String]
 
-    init(executableURL: URL, workFolder: URL, jobID: UUID, appEnvironment: [String: String]) {
+    init(
+        executableURL: URL,
+        workFolder: URL,
+        jobID: UUID,
+        appEnvironment: [String: String],
+        memory: String? = nil
+    ) {
         self.executableURL = executableURL
         self.workFolder = workFolder
-        arguments = Self.arguments(instructions: JobInstructions.text, sessionID: jobID.uuidString.lowercased())
+        arguments = Self.arguments(
+            instructions: JobInstructions.text(memory: memory), sessionID: jobID.uuidString.lowercased()
+        )
         environment = Self.environment(from: appEnvironment)
     }
 

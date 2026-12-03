@@ -23,7 +23,8 @@ struct DrawingAnswerChunksTests {
                 jobsFolder: folder
             ),
             opener: JobFileOpener(workspace: .shared),
-            records: JobRecords(folder: folder)
+            records: JobRecords(folder: folder),
+            memory: MemoryStore(defaults: .standard)
         )
         var seen = Set<String>()
         for size in 1...Self.answer.count {
