@@ -14,8 +14,8 @@ final class ChosenMicrophone {
     private(set) var devices: [MicrophoneDevice] = []
     private var isListed = false
 
-    @ObservationIgnored let fallbackLines: AsyncStream<String>
-    @ObservationIgnored private let fallbackContinuation: AsyncStream<String>.Continuation
+    @ObservationIgnored let fallbackLines: AsyncStream<String?>
+    @ObservationIgnored private let fallbackContinuation: AsyncStream<String?>.Continuation
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let source: MicrophoneDevices
     @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Voice")
@@ -28,7 +28,7 @@ final class ChosenMicrophone {
                   let name = saved[Self.deviceName] as? String else { return nil }
             return MicrophoneDevice(id: id, name: name)
         }
-        (fallbackLines, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+        (fallbackLines, fallbackContinuation) = AsyncStream.makeStream(of: String?.self)
     }
 
     // A chosen microphone the list does not have now, so the page still shows what is chosen.
@@ -54,15 +54,18 @@ final class ChosenMicrophone {
         logger.notice("The microphone choice is now \(device == nil ? "System default" : "a device", privacy: .public)")
     }
 
-    // Looked up at each hold and nowhere else: a chosen microphone that is gone falls back to the system default for
-    // this hold, with one line in the notch, and is used again from the hold after it comes back.
+    // Looked up at each hold and nowhere else. Each hold publishes its line, or none, so an earlier line is cleared.
+    // A chosen microphone that is gone falls back to the system default for this hold, with one line in the notch,
+    // and is used again from the hold after it comes back.
     func deviceForHold() -> AudioDeviceID? {
         guard let saved else {
             logger.notice("The hold records from the system default microphone")
+            fallbackContinuation.yield(nil)
             return nil
         }
         if let device = source.audioDeviceID(forUID: saved.id) {
             logger.notice("The hold records from the chosen microphone \(saved.name)")
+            fallbackContinuation.yield(nil)
             return device
         }
         let fallback = source.systemDefault()?.name ?? "the system default"

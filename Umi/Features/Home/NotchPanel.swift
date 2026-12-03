@@ -290,7 +290,13 @@ final class NotchPanel {
 
 extension NotchPanel {
     // The line comes by itself and folds away after a few seconds; it is not shown over an open panel or a banner.
-    func show(line: String) {
+    func show(line: String?) {
+        guard let line else {
+            underLine.fold()
+            _ = underLine.takePending()
+            sizeToState()
+            return
+        }
         guard !notch.isOpen, notch.banner == nil else {
             underLine.hold(line)
             logger.notice("A notch line came while the panel or a banner showed, so it waits")
