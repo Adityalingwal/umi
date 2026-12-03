@@ -48,14 +48,8 @@ struct MemoryGivenTests {
             givenFiles: [],
             asksForChatName: false
         )
-        let launch = JobLaunch(
-            executableURL: URL(filePath: "/tmp/umi-test/claude"),
-            workFolder: URL(filePath: "/tmp/umi-test/Jobs/job/work"),
-            jobID: UUID(),
-            appEnvironment: [:],
-            memory: store.jobText()
-        )
+        let first = JobInstructions.firstMessage(task: "Compare the two.", memory: store.jobText())
         let questionText = (question.contextTexts + question.closingLines).joined(separator: "\n")
-        return (questionText, launch.arguments.joined(separator: "\n"))
+        return (questionText, first)
     }
 }

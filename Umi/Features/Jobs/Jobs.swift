@@ -150,9 +150,7 @@ final class Jobs {
     private func launch(_ request: JobRequest, offering files: [JobUserFile], fromChat chatID: UUID) async -> JobStart {
         let id = UUID()
         let prepared: (launch: JobLaunch, copies: [JobFileCopies.Copy])
-        // Built when the job starts: a running job keeps what it started with.
-        let memoryText = memory.jobText()
-        switch await runner.prepare(jobID: id, copying: request.fileNames, from: files, memory: memoryText) {
+        switch await runner.prepare(jobID: id, copying: request.fileNames, from: files) {
         case .success(let folder): prepared = folder
         case .failure(let refusal): return log.notStarted(refusal)
         }
@@ -163,6 +161,8 @@ final class Jobs {
             await runner.removeUnusedFolder(jobID: id)
             return .cancelled
         }
+        // Built right before the job launches, after its files are copied: a running job keeps what it started with.
+        let firstMessage = JobInstructions.firstMessage(task: task, memory: memory.jobText())
         let process = JobProcess(launch: launch)
         do {
             try process.run()
@@ -176,7 +176,7 @@ final class Jobs {
         log.started(launch, process: process, jobID: id, chatID: chatID)
         let lines: AsyncStream<String>
         do {
-            lines = try await process.send(task: task)
+            lines = try await process.send(task: firstMessage)
         } catch {
             process.stop()
             if self.process === process {

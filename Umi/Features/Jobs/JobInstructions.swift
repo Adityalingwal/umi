@@ -2,10 +2,14 @@ nonisolated enum JobInstructions {
     static let checklistName = "checklist.md"
     static let reportName = "report.md"
 
-    // The memory goes after the fixed text and is what it was when the job started.
-    static func text(memory: String?) -> String {
-        let fixed = [working, checklist, report, tablesAndCharts, givenFiles, messages, ending]
-        return (fixed + [memory.map { memoryIntro + "\n" + $0 }].compactMap(\.self)).joined(separator: "\n\n")
+    static let text = [working, checklist, report, tablesAndCharts, givenFiles, messages, ending]
+        .joined(separator: "\n\n")
+
+    // What the job's first message holds: the memory as it is when the job is about to launch, then the task. It goes
+    // through the job's input and never through a process argument, which anyone on this Mac can read.
+    static func firstMessage(task: String, memory: String?) -> String {
+        guard let memory else { return task }
+        return [memoryIntro, memory, task].joined(separator: "\n\n")
     }
 
     private static let memoryIntro = """
