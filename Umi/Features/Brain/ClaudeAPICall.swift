@@ -6,11 +6,14 @@ final class ClaudeAPICall {
     var isLate = false
     var isCut = false
     var usage = ClaudeAPIUsage(nil)
+    // Only a question's request has a chat to expect a cache for.
+    let cache: ClaudeCacheRequest?
 
     var hasReachedUser: Bool { opening.hasReachedUser }
 
-    init(give: @escaping (String) -> Void) {
+    init(give: @escaping (String) -> Void, cache: ClaudeCacheRequest?) {
         self.give = give
+        self.cache = cache
     }
 
     func add(_ piece: String) {

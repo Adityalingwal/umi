@@ -9,6 +9,7 @@ final class ClaudeAPI {
     private let session: URLSession
     private let failsOnPurpose: Bool
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
+    private var expectations = ClaudeCacheExpectations()
 
     init(bundleURL: URL, session: URLSession, failsOnPurpose: Bool) {
         self.bundleURL = bundleURL
@@ -42,7 +43,13 @@ final class ClaudeAPI {
         logger.notice("Sent Claude's API \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
         let tools = request.toolsText
         logger.notice("Claude's API tools: \(tools, privacy: .public)")
-        let call = ClaudeAPICall(give: give)
+        if let cache = request.cache {
+            logger.notice("""
+                Claude's API request: \(cache.turns, privacy: .public) earlier turns, \
+                \(cache.marks, privacy: .public) cache marks
+                """)
+        }
+        let call = ClaudeAPICall(give: give, cache: request.cache)
         let reading = Task { try await read(request.urlRequest, in: call) }
         let deadline = Task {
             try? await Task.sleep(for: Self.startLimit)
@@ -134,6 +141,7 @@ final class ClaudeAPI {
             call.usage = usage
             let waited = Self.milliseconds(since: sent)
             logger.notice("Claude's API stream started after \(waited, privacy: .public) ms")
+            logCache(of: call, started: usage)
         case .text(let piece):
             call.add(piece)
         case .toolStarted(let name):
@@ -205,6 +213,23 @@ final class ClaudeAPI {
             Claude's API web use \(when, privacy: .public): \(usage.webSearches, privacy: .public) searches, \
             \(usage.webFetches, privacy: .public) page fetches
             """)
+    }
+
+    // From the stream's start, which counts only this request's own cache; an answer that looked something up counts
+    // more at its end, for the extra calls it made.
+    private func logCache(of call: ClaudeAPICall, started usage: ClaudeAPIUsage) {
+        guard let cache = call.cache else { return }
+        let judgement = expectations.judge(cache, started: usage)
+        let name = judgement.isShort ? "Claude's API cache WARNING, read is below expected" : "Claude's API cache"
+        let line = """
+            \(name): expected \(judgement.expected) tokens read, read \(judgement.read), \
+            written \(judgement.written); \(judgement.reason)
+            """
+        if judgement.isShort {
+            logger.warning("\(line, privacy: .public)")
+        } else {
+            logger.notice("\(line, privacy: .public)")
+        }
     }
 
     private static func milliseconds(since instant: ContinuousClock.Instant) -> Int {
