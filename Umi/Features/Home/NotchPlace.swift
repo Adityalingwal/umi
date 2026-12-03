@@ -41,10 +41,17 @@ struct NotchPlace: Equatable {
         screens.lazy.compactMap(NotchPlace.init).first
     }
 
-    // The card holds its words whole: a line more for about every sixty characters past two lines.
-    func cardFrame(forTextOf characters: Int) -> CGRect {
-        let extraLines = max(0, (characters + 59) / 60 - 2)
-        let height = Self.cardSize.height + notch.height + CGFloat(extraLines) * 17
+    // The card holds its words whole: the window grows by the lines past two, measured at the text's real width.
+    func cardFrame(forText text: String) -> CGRect {
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let width = Self.cardSize.width - 28
+        let measured = (text as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font]
+        ).height
+        let extra = max(0, ceil(measured) - 2 * ceil(NSLayoutManager().defaultLineHeight(for: font)))
+        let height = Self.cardSize.height + notch.height + extra
         return Self.openFrame(of: CGSize(width: Self.cardSize.width, height: height), under: notch, on: screenFrame)
     }
 

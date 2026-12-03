@@ -345,7 +345,7 @@ extension NotchPanel {
     }
 
     fileprivate func closedFrame(of place: NotchPlace) -> CGRect {
-        if let card = offers.card { return place.cardFrame(forTextOf: card.offer.question.count) }
+        if let card = offers.card { return place.cardFrame(forText: card.offer.question) }
         if notch.banner != nil { return place.bannerFrame }
         return underLine.text == nil ? place.restFrame(showing: restWord) : place.lineFrame
     }
