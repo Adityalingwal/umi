@@ -24,6 +24,7 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("chatModels", migrate: addModelKind)
         migrator.registerMigration("chatMemoryLines", migrate: createMemoryLines)
         migrator.registerMigration(MemorySchema.migration, migrate: MemorySchema.create)
+        migrator.registerMigration(MemorySchema.declinedMigration, migrate: MemorySchema.createDeclined)
         return migrator
     }
 
