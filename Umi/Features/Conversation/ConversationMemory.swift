@@ -18,7 +18,8 @@ extension Conversation {
             return
         }
         shelf.change(question.chatID) {
-            $0[index + 1].memoryLines = addingToThoseKept ? $0[index + 1].memoryLines + lines : lines
+            let kept = addingToThoseKept ? $0[index + 1].memoryLines : []
+            $0[index + 1].memoryLines = kept + lines.filter { !kept.contains($0) }
         }
         chatsWithUnwrittenAnswers.remove(question.chatID)
         shelf.save(question.chatID)
