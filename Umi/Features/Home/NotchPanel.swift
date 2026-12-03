@@ -15,6 +15,7 @@ final class NotchPanel {
     private let builds: ModelBuilds
     private let chatWindow: ChatWindowKeeper
     private let settings: UmiSettings
+    private let offers: MemoryOffers
     private let hover = NotchHover()
     private let moves = PointerMoveWatch()
     private let clicks = ClickWatch()
@@ -24,6 +25,7 @@ final class NotchPanel {
     private var screenChanges: Task<Void, Never>?
     private var shortcuts: Task<Void, Never>?
     private var jobChanges: Task<Void, Never>?
+    private var cardChanges: Task<Void, Never>?
     private var bannerFolding: Task<Void, Never>?
     private let underLine = UnderNotchLine()
     private var isShowingWorking = false
@@ -34,7 +36,8 @@ final class NotchPanel {
         jobs: Jobs,
         builds: ModelBuilds,
         chatWindow: ChatWindowKeeper,
-        settings: UmiSettings
+        settings: UmiSettings,
+        offers: MemoryOffers
     ) {
         self.notch = notch
         self.conversation = conversation
@@ -42,6 +45,7 @@ final class NotchPanel {
         self.builds = builds
         self.chatWindow = chatWindow
         self.settings = settings
+        self.offers = offers
     }
 
     func show(notificationCenter: NotificationCenter, typingPresses: AsyncStream<Void>) {
@@ -64,6 +68,7 @@ final class NotchPanel {
                 self?.jobWorkingChanged(to: isWorking)
             }
         }
+        followCard()
         followChatShownInWindow()
     }
 
@@ -74,6 +79,8 @@ final class NotchPanel {
         shortcuts = nil
         jobChanges?.cancel()
         jobChanges = nil
+        cardChanges?.cancel()
+        cardChanges = nil
         bannerFolding?.cancel()
         bannerFolding = nil
     }
@@ -163,7 +170,7 @@ final class NotchPanel {
         )
         let hostingView = NSHostingView(
             rootView: view.environment(notch).environment(conversation).environment(jobs).environment(builds)
-                .environment(settings).environment(underLine)
+                .environment(settings).environment(underLine).environment(offers)
         )
         hostingView.sizingOptions = []
         hostingView.addTrackingArea(NSTrackingArea(
@@ -177,6 +184,7 @@ final class NotchPanel {
 
     // The panel takes the keyboard without making Umi the active app.
     private func typingKeyPressedTwice() {
+        offers.userMovedOn()
         guard let window, place != nil else { return }
         let wasOpen = notch.isOpen
         notch.typingKeyPressedTwice()
@@ -216,26 +224,10 @@ final class NotchPanel {
         sizeToState()
     }
 
-    private func showReport() {
-        notch.showReport()
-        sizeToState()
-    }
-
-    private func openWindow() {
-        notch.chatMovedToWindow()
-        sizeToState()
-        chatWindow.open()
-    }
-
-    private func toggleSettings() {
-        notch.toggleSettingsInPanel()
-        sizeToState()
-    }
-
     // Shrinking the window under the pointer, as when the chat moves into its window, sends an enter outside the notch.
     // The window sits on whole points, so the notch's half-point edges are rounded out.
     private func pointerEntered() {
-        guard !notch.isOpen, let place,
+        guard !notch.isOpen, offers.card == nil, let place,
               NSMouseInRect(NSEvent.mouseLocation, place.restFrame(showing: restWord).integral, false) else {
             return
         }
@@ -277,7 +269,7 @@ final class NotchPanel {
             moves.start { [weak self] in self?.pointerMayHaveLeft() }
             clicks.start { [weak self] click in self?.clicked(at: click.place) }
             resize(window, to: place.openFrame(showing: notch.panelContent), duration: Self.openDuration)
-        } else if notch.banner != nil || underLine.text != nil {
+        } else if notch.banner != nil || underLine.text != nil || offers.card != nil {
             moves.start { [weak self] in self?.pointerEntered() }
             if notch.banner != nil { clicks.start { [weak self] in self?.clickedNearBanner(at: $0.place) } }
             resize(window, to: closedFrame(of: place), duration: Self.openDuration)
@@ -323,7 +315,34 @@ extension NotchPanel {
         logger.notice("The notch shows a line under it")
     }
 
+    fileprivate func showReport() {
+        notch.showReport()
+        sizeToState()
+    }
+
+    fileprivate func openWindow() {
+        notch.chatMovedToWindow()
+        sizeToState()
+        chatWindow.open()
+    }
+
+    fileprivate func toggleSettings() {
+        notch.toggleSettingsInPanel()
+        sizeToState()
+    }
+
+    // The card shows only on a notched screen, and not over the open panel; the notch resizes as it comes and goes.
+    fileprivate func followCard() {
+        offers.canShow = { [weak self] in self?.window != nil && self?.notch.isOpen == false }
+        cardChanges = Task { [weak self, offers] in
+            for await _ in Observations({ offers.card != nil }) {
+                self?.sizeToState()
+            }
+        }
+    }
+
     fileprivate func closedFrame(of place: NotchPlace) -> CGRect {
+        if offers.card != nil { return place.cardFrame }
         if notch.banner != nil { return place.bannerFrame }
         return underLine.text == nil ? place.restFrame(showing: restWord) : place.lineFrame
     }

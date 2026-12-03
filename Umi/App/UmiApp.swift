@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var conversation: Conversation?
     private var jobs: Jobs?
     private let memory = MemoryStore(defaults: .standard)
+    private lazy var offers = MemoryOffers(memory: memory)
     private let modelBuilds = ModelBuilds()
     private var turns: Task<Void, Never>?
     private var holdTagging: Task<Void, Never>?
@@ -114,7 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             jobs: jobs,
             builds: modelBuilds,
             chatWindow: chatWindow,
-            settings: settings
+            settings: settings,
+            offers: offers
         )
         notchPanel.show(notificationCenter: .default, typingPresses: typingPresses)
         chatWindow.reopenIfItWasOpen()
@@ -174,11 +176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
-        let memory = memory
         let builds = modelBuilds
         let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
         holdTagging = tagging
-        turns = Task { [notchPanel = self.notchPanel] in
+        turns = Task { [notchPanel = self.notchPanel, memory = self.memory, offers = self.offers] in
             await Self.loadSaved(conversation: conversation, jobs: brain.jobs, memory: memory)
             let speaker = await Speaker.atLaunch(bundleURL: bundleURL, defaults: .standard, session: .shared)
             let turn = Turn(
@@ -190,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 builds: builds,
                 conversation: conversation,
                 memory: memory,
+                offers: offers,
                 cursor: cursor,
                 cursorPanel: cursorPanel,
                 pointer: pointer,

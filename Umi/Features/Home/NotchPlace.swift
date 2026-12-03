@@ -9,10 +9,12 @@ struct NotchPlace: Equatable {
     private static let reportSize = CGSize(width: 720, height: 560)
     private static let bannerSize = CGSize(width: 420, height: 88)
     private static let lineSize = CGSize(width: 420, height: 36)
+    private static let cardSize = CGSize(width: 420, height: 90)
 
     let notchHeight: CGFloat
     let bannerFrame: CGRect
     let lineFrame: CGRect
+    let cardFrame: CGRect
     private let notch: CGRect
     private let chatFrame: CGRect
     private let settingsFrame: CGRect
@@ -32,6 +34,8 @@ struct NotchPlace: Equatable {
         bannerFrame = Self.openFrame(of: bannerSize, under: notch, on: frame)
         let lineSize = CGSize(width: Self.lineSize.width, height: Self.lineSize.height + notch.height)
         lineFrame = Self.openFrame(of: lineSize, under: notch, on: frame)
+        let cardSize = CGSize(width: Self.cardSize.width, height: Self.cardSize.height + notch.height)
+        cardFrame = Self.openFrame(of: cardSize, under: notch, on: frame)
     }
 
     static func onNotchedScreen(among screens: [NSScreen]) -> NotchPlace? {
