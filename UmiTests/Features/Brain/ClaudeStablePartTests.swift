@@ -5,17 +5,21 @@ import Testing
 struct ClaudeStablePartTests {
     private let chatID = UUID()
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private let later = Date(timeIntervalSince1970: 1_800_000_000 + 27 * 3600 + 7 * 60)
 
     @Test func theRequestForTheNextQuestionStartsWithTheBytesOfTheStablePartBefore() async throws {
-        let first = try await sentBody(of: question(finishedExchanges: 2, note: "Choosing a laptop.", carried: 3))
-        let second = try await sentBody(of: question(finishedExchanges: 3, note: "Choosing a laptop.", carried: 3))
+        let note = "Choosing a laptop."
+        let first = try await sentBody(of: question(finishedExchanges: 2, note: note, carried: 3, asked: start))
+        let second = try await sentBody(of: question(finishedExchanges: 3, note: note, carried: 3, asked: later))
         let firstPart = try first.stablePart(withMarks: false)
         let secondPart = try second.stablePart(withMarks: false)
         #expect(secondPart.starts(with: firstPart))
         #expect(secondPart.count > firstPart.count)
         #expect(try !#require(String(bytes: firstPart, encoding: .utf8)).contains("cache_control"))
 
-        let other = try await sentBody(of: question(finishedExchanges: 3, memory: "A different memory.", carried: 3))
+        let other = try await sentBody(
+            of: question(finishedExchanges: 3, memory: "A different memory.", carried: 3, asked: later)
+        )
         #expect(try !other.stablePart(withMarks: false).starts(with: firstPart))
 
         for body in [first, second] {
@@ -30,7 +34,7 @@ struct ClaudeStablePartTests {
     }
 
     private func question(
-        finishedExchanges: Int, memory: String = "Memory is off.", note: String? = nil, carried: Int = 0
+        finishedExchanges: Int, memory: String = "Memory is off.", note: String? = nil, carried: Int = 0, asked: Date
     ) -> BrainQuestion {
         func exchange(_ number: Int) -> Exchange {
             Exchange(
@@ -55,6 +59,7 @@ struct ClaudeStablePartTests {
             asksForChatName: false
         )
         question.chatNote = note
+        question.askedAt = asked
         return question
     }
 }

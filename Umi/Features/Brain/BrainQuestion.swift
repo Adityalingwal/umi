@@ -26,7 +26,7 @@ nonisolated struct BrainQuestion: Sendable {
     var chatNote: String?
     // Only while the "Suggest next steps" switch in Settings is on.
     var asksForNextSteps = false
-    let askedAt = Date()
+    var askedAt = Date()
 
     var screenSizeText: String {
         "The screen picture is \(screenWidth) by \(screenHeight) pixels."
