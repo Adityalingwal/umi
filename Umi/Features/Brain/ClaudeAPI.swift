@@ -46,7 +46,8 @@ final class ClaudeAPI {
         if let cache = request.cache {
             logger.notice("""
                 Claude's API request: \(cache.turns, privacy: .public) earlier turns, \
-                \(cache.marks, privacy: .public) cache marks
+                \(cache.marks, privacy: .public) cache marks, \(cache.fileTexts, privacy: .public) given file texts \
+                (in the new turn: \(cache.filesAreInNewTurn, privacy: .public))
                 """)
         }
         let call = ClaudeAPICall(give: give, cache: request.cache)

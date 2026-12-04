@@ -10,6 +10,8 @@ struct QuestionContext {
     let previousChatExchanges: [Exchange]
     let note: String?
     let files: [GivenFiles.Given]
+    // Where the files sit in the API request: in the user turn of this exchange of the window, or nil for the question.
+    let filesExchange: Int?
     // Files of the chat's earlier question that cannot be read now (moved, deleted, grown too large); Umi says so in
     // one line, once per file in a run.
     let filesNotRead: [GivenFiles.CannotRead]
@@ -25,17 +27,21 @@ struct QuestionContext {
     // once the picture a question kept is written.
     init(for question: QuestionPlace, conversation: Conversation, files: GivenFiles, jobs: [Job], board: Board,
          builds: [ModelBuild] = []) async {
-        var given = files.ownFiles(of: question)
+        let own = files.ownFiles(of: question)
+        if own == nil {
+            await conversation.saved()
+        }
+        let (window, followUpFiles) = conversation.window(for: question)
+        var given = own
         var notRead: [GivenFiles.CannotRead] = []
         if given == nil {
-            await conversation.saved()
-            let again = await files.readAgain(conversation.followUpFiles(for: question), inChat: question.chatID)
+            let again = await files.readAgain(followUpFiles, inChat: question.chatID)
             given = again?.given
             notRead = again?.cannotRead ?? []
         }
         self.files = given ?? []
+        filesExchange = own == nil ? window.filesExchange : nil
         filesNotRead = notRead
-        let window = conversation.window(ofChat: question.chatID)
         earlierExchanges = window.own
         previousChatExchanges = window.carried
         note = conversation.note(ofChat: question.chatID)

@@ -272,6 +272,7 @@ extension BrainReading {
                 UserMark(places: mark.picturePlaces(width: screen.width, height: screen.height))
             },
             givenFiles: context.files.map(\.file),
+            filesExchange: context.filesExchange,
             frontDocument: frontDocument?.offer,
             asksForChatName: conversation.naming.needsName(question.place.chatID),
             chatNote: context.note,

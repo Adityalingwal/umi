@@ -23,7 +23,7 @@ nonisolated struct ClaudeAPIRequest: Sendable {
             throw ClaudeAPIProblem.cannotConnect(urlErrorCode: URLError.badURL.rawValue)
         }
         let stable = ClaudeStablePart(for: question)
-        let content = ClaudeContent.newTurn(for: question)
+        let content = ClaudeContent.newTurn(for: question, startingWith: stable.newTurnFileBlocks)
         let body: [String: Any] = [
             "model": ClaudeSubscription.model,
             "max_tokens": mostTokens,
@@ -33,7 +33,10 @@ nonisolated struct ClaudeAPIRequest: Sendable {
             "messages": stable.messages + [["role": "user", "content": content]],
             "output_config": ["effort": ClaudeSubscription.effort]
         ]
-        let cache = ClaudeCacheRequest(chatID: question.chatID, blocks: try stable.cacheBlocks(), marks: stable.marks)
+        let cache = ClaudeCacheRequest(
+            chatID: question.chatID, blocks: try stable.cacheBlocks(), marks: stable.marks,
+            fileTexts: stable.fileTextCount, filesAreInNewTurn: !stable.newTurnFiles.isEmpty
+        )
         return try ClaudeAPIRequest(
             body: body, url: url, key: key, content: content,
             idleLimit: nil, toolsText: ClaudeAPIWebTools.described, cache: cache

@@ -95,6 +95,98 @@ struct ClaudeStablePartTests {
         try FileManager.default.removeItem(at: folder)
     }
 
+    @Test func aGivenFileIsSentOnceWhereItCameAndEveryFollowUpStartsWithItsBytes() async throws {
+        let chat = try await askedWithTwoFiles()
+        let second = chat.conversation.addQuestion("When does the ferry leave?", way: .typed, inChat: chat.first.chatID)
+        let afterOne = try await sent(for: second, in: chat.conversation, asked: later.addingTimeInterval(86_400))
+
+        let opening = chat.withFiles.newTurnFiles()
+        #expect(opening.count == 2)
+        #expect(opening.map(SentBody.hasMark) == [false, true])
+        #expect(opening.compactMap { $0["text"] as? String } == Array(afterOne.texts(ofMessage: 2).prefix(2)))
+        #expect(chat.withFiles.cache.marks == 4 && chat.withFiles.cache.filesAreInNewTurn)
+        chat.withFiles.expectMarks(inNewTurn: 1)
+
+        let firstStable = try chat.withFiles.stableBlocks(withMarks: false)
+        let firstText = try #require(String(data: firstStable, encoding: .utf8))
+        #expect(firstText.contains("Pier four opens at nine.") && firstText.contains("The ferry leaves at ten."))
+        let secondStable = try afterOne.stableBlocks(withMarks: false)
+        #expect(secondStable.starts(with: firstStable))
+        #expect(secondStable.count > firstStable.count)
+        #expect(!firstText.contains("cache_control"))
+
+        let turn = afterOne.texts(ofMessage: 2)
+        #expect(turn.count == 3)
+        #expect(afterOne.texts(ofMessage: 0).allSatisfy { !$0.contains("Pier four opens") })
+        #expect(turn[0].contains("Pier four opens at nine.") && turn[1].contains("The ferry leaves at ten."))
+        #expect(turn[2].hasSuffix("Which pier opens first?"))
+        #expect(afterOne.newTurnFiles().isEmpty)
+        #expect(afterOne.texts(ofMessage: afterOne.messages.count - 1).allSatisfy { !$0.contains("Pier four opens") })
+        #expect(afterOne.cache.marks == 3 && !afterOne.cache.filesAreInNewTurn)
+        afterOne.expectMarks()
+
+        var expectations = ClaudeCacheExpectations()
+        #expect(expectations.judge(chat.withFiles.cache, started: Self.written).reason == "first question")
+        let unchanged = expectations.judge(afterOne.cache, started: Self.read)
+        #expect(unchanged.expected == 100 && !unchanged.isShort)
+        await chat.conversation.saved()
+        try FileManager.default.removeItem(at: chat.folder)
+    }
+
+    @Test func aFileChangedInPlaceIsSentAsItIsNowAndTheCacheIsRebuiltFromItsTurnOnce() async throws {
+        let chat = try await askedWithTwoFiles()
+        var expectations = ClaudeCacheExpectations()
+        _ = expectations.judge(chat.withFiles.cache, started: Self.written)
+        try "Pier five opens at nine.".write(to: chat.harbor, atomically: true, encoding: .utf8)
+        let second = chat.conversation.addQuestion("And the pier?", way: .typed, inChat: chat.first.chatID)
+        let afterChange = try await sent(for: second, in: chat.conversation)
+        answerWithFiles(second, "Pier five.", chat.conversation)
+
+        #expect(afterChange.texts(ofMessage: 2)[0].contains("Pier five opens at nine."))
+        let changed = expectations.judge(afterChange.cache, started: Self.written)
+        #expect(changed.expected == 0 && changed.reason == "given files in earlier turn 3 changed")
+        let third = chat.conversation.addQuestion("Is it open?", way: .typed, inChat: chat.first.chatID)
+        let afterThird = try await sent(for: third, in: chat.conversation)
+        #expect(try afterThird.stableBlocks(withMarks: false).starts(with: afterChange.stableBlocks(withMarks: false)))
+        #expect(expectations.judge(afterThird.cache, started: Self.read).expected == 100)
+        await chat.conversation.saved()
+        try FileManager.default.removeItem(at: chat.folder)
+    }
+
+    @Test func whenTheCutRemovesTheExchangeAFileCameWithItMovesToTheFrontOfWhatIsKept() async throws {
+        func exchanges(_ count: Int) -> [Exchange] {
+            (0..<count).map { number in
+                Exchange(
+                    question: "Q\(number)?", answer: "A\(number).", askedAt: start.addingTimeInterval(Double(number))
+                )
+            }
+        }
+        #expect(BrainWindow(carried: [], own: exchanges(39), filesCameWith: 5).filesExchange == 5)
+        #expect(BrainWindow(carried: [], own: exchanges(40), filesCameWith: 25).filesExchange == 5)
+        #expect(BrainWindow(carried: [], own: exchanges(40), filesCameWith: 5).filesExchange == 0)
+        #expect(BrainWindow(carried: exchanges(3), own: exchanges(37), filesCameWith: 4).filesExchange == 0)
+        #expect(BrainWindow(carried: exchanges(3), own: exchanges(37), filesCameWith: 30).filesExchange == 13)
+        #expect(BrainWindow(carried: [], own: exchanges(45), filesCameWith: nil).filesExchange == 0)
+        #expect(BrainWindow(carried: [], own: [], filesCameWith: nil).filesExchange == nil)
+
+        let file = GivenFile(name: "Harbor notes.txt", kind: .plainText, content: .text("Pier four opens at nine."))
+        func asked(keeping count: Int) -> BrainQuestion {
+            BrainQuestion(
+                text: "What next?", chatID: chatID, memoryText: "Memory is off.", screenJPEG: Data([1, 2, 3]),
+                screenWidth: 100, screenHeight: 100, earlierExchanges: Array(exchanges(41)[20..<(20 + count)]),
+                previousChatExchanges: [], boardBrief: nil, jobBrief: nil, modelBrief: nil, userMark: nil,
+                givenFiles: [file], filesExchange: 0, asksForChatName: false
+            )
+        }
+        let before = try await sentBody(of: asked(keeping: 20))
+        let after = try await sentBody(of: asked(keeping: 21))
+
+        #expect(before.texts(ofMessage: 0)[0].contains("Pier four opens at nine."))
+        #expect(before.texts(ofMessage: 0).count == 2 && before.newTurnFiles().isEmpty)
+        #expect(try after.stableBlocks(withMarks: false).starts(with: before.stableBlocks(withMarks: false)))
+        before.expectMarks()
+    }
+
     private func askThreeOldQuestions(in conversation: Conversation) {
         for number in 1...3 {
             let question = conversation.addQuestion("Old question \(number)?", way: .typed)
@@ -102,13 +194,50 @@ struct ClaudeStablePartTests {
         }
     }
 
+    private static let written = ClaudeAPIUsage(["cache_creation_input_tokens": 100])
+    private static let read = ClaudeAPIUsage(["cache_read_input_tokens": 100, "cache_creation_input_tokens": 20])
+
+    // A fresh chat whose first question came with two made-up files, asked and answered.
+    private func askedWithTwoFiles() async throws -> AskedChat {
+        let folder = URL.temporaryDirectory.appending(path: "umi-stable-files-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let harbor = folder.appending(path: "Harbor notes.txt")
+        let ferry = folder.appending(path: "Ferry times.txt")
+        try "Pier four opens at nine.".write(to: harbor, atomically: true, encoding: .utf8)
+        try "The ferry leaves at ten.".write(to: ferry, atomically: true, encoding: .utf8)
+        let conversation = Conversation(store: ChatStore(folder: folder))
+        await conversation.load()
+        let warmUp = conversation.addQuestion("Is the harbor open today?", way: .typed)
+        answer(warmUp, "Yes, it is open.", conversation)
+        conversation.addWaitingFiles([.file(harbor), .file(ferry)])
+        let (first, waiting) = conversation.addQuestionWithWaitingFiles(
+            "Which pier opens first?", way: .typed, takingFiles: true
+        )
+        files.use(await files.read(waiting), for: first)
+        let withFiles = try await sent(for: first, in: conversation)
+        answerWithFiles(first, "Pier four.", conversation)
+        return AskedChat(conversation: conversation, folder: folder, harbor: harbor, first: first, withFiles: withFiles)
+    }
+
+    private func answerWithFiles(_ question: QuestionPlace, _ text: String, _ conversation: Conversation) {
+        conversation.writeAnswer(text, to: question)
+        files.end(question, isAnswered: conversation.endAnswer(to: question))
+    }
+
     private func answer(_ question: QuestionPlace, _ text: String, _ conversation: Conversation) {
         conversation.writeAnswer(text, to: question)
         conversation.endAnswer(to: question)
     }
 
-    // The request for a question of a real chat: its exchanges come through QuestionContext, then the real builder.
+    // The request for a question of a real chat: its exchanges and files come through QuestionContext, then the real
+    // builder.
     private func stablePart(of place: QuestionPlace, in conversation: Conversation) async throws -> Data {
+        try await sent(for: place, in: conversation).stablePart(withMarks: false)
+    }
+
+    private func sent(
+        for place: QuestionPlace, in conversation: Conversation, asked: Date? = nil
+    ) async throws -> SentBody {
         let context = await QuestionContext(
             for: place, conversation: conversation, files: files, jobs: [], board: board
         )
@@ -116,15 +245,16 @@ struct ClaudeStablePartTests {
             text: "What next?", chatID: place.chatID, memoryText: "Memory is off.", screenJPEG: Data([1, 2, 3]),
             screenWidth: 100, screenHeight: 100, earlierExchanges: context.earlierExchanges,
             previousChatExchanges: context.previousChatExchanges, boardBrief: nil, jobBrief: nil, modelBrief: nil,
-            userMark: nil, givenFiles: [], asksForChatName: false
+            userMark: nil, givenFiles: context.files.map(\.file), filesExchange: context.filesExchange,
+            asksForChatName: false
         )
-        question.askedAt = later
-        return try await sentBody(of: question).stablePart(withMarks: false)
+        question.askedAt = asked ?? later
+        return try await sentBody(of: question)
     }
 
     private func sentBody(of question: BrainQuestion) async throws -> SentBody {
         let request = try await ClaudeAPIRequest.make(for: question, key: ClaudeAPIKey(value: "test"))
-        return try SentBody(data: #require(request.urlRequest.httpBody))
+        return try SentBody(data: #require(request.urlRequest.httpBody), cache: #require(request.cache))
     }
 
     private func question(
@@ -155,73 +285,5 @@ struct ClaudeStablePartTests {
         question.chatNote = note
         question.askedAt = asked
         return question
-    }
-}
-
-private struct SentBody {
-    let data: Data
-    let tools: [[String: Any]]
-    let system: [[String: Any]]
-    let messages: [[String: Any]]
-
-    init(data: Data) throws {
-        self.data = data
-        let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        tools = try #require(body["tools"] as? [[String: Any]])
-        system = try #require(body["system"] as? [[String: Any]])
-        messages = try #require(body["messages"] as? [[String: Any]])
-    }
-
-    // Raw bytes written with sorted keys: a body written in dictionary order differs from its own sorted form.
-    var isSortedKeyEncoded: Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              let sorted = try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys) else {
-            return false
-        }
-        return sorted == data
-    }
-
-    // Everything before the new user turn, as sent.
-    func stablePart(withMarks: Bool) throws -> Data {
-        var bytes = Data()
-        for var element in tools + system + messages.dropLast() {
-            if !withMarks {
-                element = Self.strippingMarks(element)
-            }
-            bytes.append(try JSONSerialization.data(withJSONObject: element, options: .sortedKeys))
-            bytes.append(UInt8(ascii: "\n"))
-        }
-        return bytes
-    }
-
-    func expectMarks() {
-        func marks(_ element: Any) -> Int {
-            switch element {
-            case let object as [String: Any]:
-                (object["cache_control"] == nil ? 0 : 1) + object.values.reduce(0) { $0 + marks($1) }
-            case let array as [Any]:
-                array.reduce(0) { $0 + marks($1) }
-            default:
-                0
-            }
-        }
-        #expect(marks(system[0]) == 1)
-        #expect(marks(system[1]) == 1)
-        #expect(system.count == 3 ? marks(system[2]) == 0 : true)
-        let earlier = messages.dropLast()
-        #expect(marks(earlier.last as Any) == 1)
-        #expect(marks(Array(earlier.dropLast())) == 0)
-        #expect(marks(messages.last as Any) == 0)
-        #expect(marks(tools) == 0)
-        #expect(marks(system) + marks(messages) <= 4)
-    }
-
-    private static func strippingMarks(_ element: [String: Any]) -> [String: Any] {
-        var stripped = element
-        stripped["cache_control"] = nil
-        if let content = element["content"] as? [[String: Any]] {
-            stripped["content"] = content.map(strippingMarks)
-        }
-        return stripped
     }
 }

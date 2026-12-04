@@ -209,10 +209,6 @@ final class ChatShelf {
         return try await database.search(query)
     }
 
-    func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
-        FollowUpFiles.files(before: question.messageID, in: opened[question.chatID] ?? []).compactMap(source(of:))
-    }
-
     func saved() async {
         await saving?.value
     }
