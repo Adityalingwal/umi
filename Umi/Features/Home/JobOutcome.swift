@@ -10,7 +10,7 @@ struct JobOutcome {
 
     init?(_ state: Job.State) {
         switch state {
-        case .working:
+        case .working, .waitingForInternet:
             return nil
         case .done(let result):
             self.init(title: "Done", symbol: "checkmark.circle.fill", tint: .green, line: result, hasReport: true)

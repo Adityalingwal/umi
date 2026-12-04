@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             newChatAfter: ChatGap.length(defaults: .standard)
         )
         self.conversation = conversation
-        let jobs = parts.makeJobs(folder: Self.jobsFolder(defaults: .standard), workspace: .shared, memory: memory)
+        let jobs = Self.makeJobs(parts, memory: memory)
         self.jobs = jobs
         let notch = Notch(pasteboard: .general, workspace: .shared, defaults: .standard)
         showHome(
@@ -280,6 +280,13 @@ extension AppDelegate {
         await jobs.load()
         await conversation.load()
         await memory.load(from: conversation.memoryDatabase)
+        jobs.followInternet(InternetUpdates.atLaunch(defaults: .standard))
+    }
+
+    fileprivate static func makeJobs(_ parts: BrainParts, memory: MemoryStore) -> Jobs {
+        parts.makeJobs(
+            folder: jobsFolder(defaults: .standard), workspace: .shared, memory: memory, defaults: .standard
+        )
     }
 
     fileprivate func makeSettings(

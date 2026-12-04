@@ -13,6 +13,10 @@ nonisolated struct JobRecords: Sendable {
 
     private let folder: URL
 
+    var folderPath: String {
+        folder.path
+    }
+
     init(folder: URL) {
         self.folder = folder
     }
@@ -79,6 +83,7 @@ nonisolated struct JobRecords: Sendable {
 private nonisolated struct Record: Codable {
     enum State: String, Codable {
         case working
+        case waitingForInternet
         case done
         case stopped
         case didNotFinish
@@ -113,9 +118,12 @@ private nonisolated struct Record: Codable {
     let files: [File]
     // Absent in the record of a job made before the conversation was kept.
     let keepsConversation: Bool?
+    // Absent when Umi has not carried the job on by itself since the user last did.
+    let hasUsedRetry: Bool?
 
     init(_ job: Job) {
         keepsConversation = job.keepsConversation
+        hasUsedRetry = job.hasUsedRetry
         name = job.name
         task = job.task
         started = job.startedAt
@@ -127,6 +135,7 @@ private nonisolated struct Record: Codable {
         let reportPath = Self.path(of: JobInstructions.reportName)
         switch job.state {
         case .working: (state, result, failure, report) = (.working, nil, nil, nil)
+        case .waitingForInternet: (state, result, failure, report) = (.waitingForInternet, nil, nil, nil)
         case .done(let line): (state, result, failure, report) = (.done, line, nil, reportPath)
         case .stopped: (state, result, failure, report) = (.stopped, nil, nil, nil)
         case .failed(let reason): (state, result, failure, report) = (.didNotFinish, nil, reason.rawValue, nil)
@@ -149,12 +158,14 @@ private nonisolated struct Record: Codable {
             }
         )
         job.keepsConversation = keepsConversation ?? false
+        job.hasUsedRetry = hasUsedRetry ?? false
         return job
     }
 
     private func jobState() throws -> Job.State {
         switch state {
         case .working: return .working
+        case .waitingForInternet: return .waitingForInternet
         case .stopped: return .stopped
         case .done:
             guard let result else { throw CocoaError(.fileReadCorruptFile) }

@@ -3,6 +3,9 @@ import Foundation
 nonisolated struct Job: Identifiable, Equatable, Sendable {
     enum State: Equatable, Sendable {
         case working
+        // The job's own Claude could not reach the internet. It carries on by itself when the Mac's network status
+        // says the internet is back, and still counts as the one running job.
+        case waitingForInternet
         case done(result: String)
         case failed(JobFailure)
         case stopped
@@ -25,9 +28,23 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     var keepsConversation = false
     // Started or woken since Umi opened, so the brain may be told all of it; a saved job is told only by its outline.
     var isOfThisLaunch = false
+    // Umi has already carried this job on once by itself after a failure; only the user's words or "Try again" give
+    // the allowance back, so Umi's own carry-ons can never loop.
+    var hasUsedRetry = false
 
     var isWorking: Bool {
         state == .working
+    }
+
+    // Working, or waiting for the internet or for Umi's retry: the one job that runs.
+    var isRunning: Bool {
+        state == .working || state == .waitingForInternet
+    }
+
+    // A job that did not finish, in any way, and keeps a conversation to carry on from.
+    var canTryAgain: Bool {
+        guard keepsConversation, case .failed = state else { return false }
+        return true
     }
 
     var madeFiles: [JobFile] {
@@ -47,13 +64,18 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
         endedAt = .now
     }
 
-    // The same job works again: its card, name and row stay, its new result and files join it.
-    mutating func wake(saying words: String) {
+    // The same job works again: its card, name and row stay, its new result and files join it. The user's words start
+    // its checklist again and give back Umi's one retry; Umi's own carry-ons change none of that.
+    mutating func carryOn(because reason: JobCarryOn) {
         state = .working
         endedAt = nil
         isOfThisLaunch = true
-        steps = []
-        messages.append(words)
+        guard reason.isUsers else { return }
+        hasUsedRetry = false
+        if case .words(let words) = reason {
+            steps = []
+            messages.append(words)
+        }
     }
 
     // Every step is done and the job has not ended yet.

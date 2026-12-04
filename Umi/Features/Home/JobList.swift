@@ -45,6 +45,7 @@ private struct JobRowLabel: View {
     static func word(for state: Job.State) -> String {
         switch state {
         case .working: "working"
+        case .waitingForInternet: "waiting for the internet"
         case .done: "done"
         case .stopped: "stopped"
         case .failed: "did not finish"
@@ -54,7 +55,7 @@ private struct JobRowLabel: View {
     private static func tint(for state: Job.State) -> Color {
         switch state {
         case .working: .green.opacity(0.9)
-        case .done, .stopped: .white.opacity(0.45)
+        case .waitingForInternet, .done, .stopped: .white.opacity(0.45)
         case .failed: .orange.opacity(0.9)
         }
     }

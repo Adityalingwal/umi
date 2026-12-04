@@ -17,10 +17,10 @@ enum JobBrief {
         guard !jobs.isEmpty else { return nil }
         let told = jobs.enumerated().map { index, job in
             let reference = JobReference.of(job, among: jobs)
-            let isDescribed = job.isOfThisLaunch && (job.isWorking || index < mostDescribed)
+            let isDescribed = job.isOfThisLaunch && (job.isRunning || index < mostDescribed)
             return isDescribed ? state(of: job, reference: reference) : outline(of: job, reference: reference)
         }
-        let running = jobs.contains(where: \.isWorking)
+        let running = jobs.contains(where: \.isRunning)
             ? "A job is running now, so no other job can start and no ended job can be carried on until it ends."
             : "No job is running, so a job can start, and an ended job can be woken."
         let header = "The background jobs of this chat, newest first. A tag names a job by its reference:"
@@ -34,6 +34,13 @@ enum JobBrief {
         case .working:
             lines = [
                 "\(name) is running now.",
+                "Its task: \(job.task)",
+                messages(of: job),
+                checklist(of: job)
+            ]
+        case .waitingForInternet:
+            lines = [
+                "\(name) is running now, waiting for the internet; it carries on by itself when the internet is back.",
                 "Its task: \(job.task)",
                 messages(of: job),
                 checklist(of: job)
@@ -64,12 +71,14 @@ enum JobBrief {
     private static func outline(of job: Job, reference: String) -> String {
         let what = switch job.state {
         case .working: "is running now"
+        case .waitingForInternet: "is running now, waiting for the internet"
         case .done: "is done"
         case .stopped: "was stopped by the user before it finished"
         case .failed: "did not finish"
         }
         let ended = job.endedAt.map { ", ended \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
-        return "\(heading(of: job, reference: reference)) \(what)\(ended). \(carryingOn)"
+        let tail = job.isRunning ? "" : " \(carryingOn)"
+        return "\(heading(of: job, reference: reference)) \(what)\(ended).\(tail)"
     }
 
     private static func heading(of job: Job, reference: String) -> String {

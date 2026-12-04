@@ -49,6 +49,6 @@ struct ChatJobs {
     }
 
     private var workingID: UUID? {
-        told.first { jobs.job($0.id)?.isWorking == true }?.id
+        told.first { jobs.job($0.id)?.isRunning == true }?.id
     }
 }

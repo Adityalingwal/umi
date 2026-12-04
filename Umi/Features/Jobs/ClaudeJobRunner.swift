@@ -9,11 +9,20 @@ struct ClaudeJobRunner {
     private let environment: [String: String]
     private let jobsFolder: URL
     private let conversations: JobConversation
+    // Added to the environment of the job's process alone; empty except in a proof that cuts the job's internet.
+    private let launchEnvironment: [String: String]
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
 
-    init(executable: ClaudeExecutable, environment: [String: String], jobsFolder: URL, claudeFolder: URL) {
+    init(
+        executable: ClaudeExecutable,
+        environment: [String: String],
+        jobsFolder: URL,
+        claudeFolder: URL,
+        launchEnvironment: [String: String] = [:]
+    ) {
         self.executable = executable
         self.environment = environment
+        self.launchEnvironment = launchEnvironment
         self.jobsFolder = jobsFolder
         conversations = JobConversation(jobsFolder: jobsFolder, claudeFolder: claudeFolder)
     }
@@ -48,7 +57,8 @@ struct ClaudeJobRunner {
             executableURL: executableURL,
             workFolder: workFolder,
             jobID: jobID,
-            appEnvironment: environment
+            appEnvironment: environment,
+            adding: launchEnvironment
         )
     }
 
@@ -69,7 +79,8 @@ struct ClaudeJobRunner {
             workFolder: workFolder,
             jobID: jobID,
             resuming: conversation,
-            appEnvironment: environment
+            appEnvironment: environment,
+            adding: launchEnvironment
         )
     }
 

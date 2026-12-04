@@ -4,9 +4,10 @@ nonisolated enum JobStreamEvent {
     case started(model: String, apiKeySource: String, tools: [String])
     case toolCalls(names: [String], checklist: String?)
     case apiError(JobFailure)
-    case connectionLost
+    // Claude's retry of a request that got no reply at all; after it a silent network may leave it waiting for ever.
+    case noResponseRetry
     case finished(result: String, refusedTools: [String])
-    case failed(refusedTools: [String])
+    case failed(refusedTools: [String], failure: JobFailure)
     case other
 
     init(line: String) {
@@ -22,8 +23,8 @@ nonisolated enum JobStreamEvent {
                 apiKeySource: object["apiKeySource"] as? String ?? "unknown",
                 tools: (object["tools"] as? [String] ?? []).sorted()
             )
-        case "system" where object["subtype"] as? String == "api_retry" && object["error_status"] is NSNull:
-            self = .connectionLost
+        case "system" where object["subtype"] as? String == "api_retry" && object["no_response"] != nil:
+            self = .noResponseRetry
         case "assistant" where object["error"] is String:
             self = .apiError(.from(error: object["error"] as? String, apiError: object["api_error"] as? String))
         case "assistant":
@@ -33,7 +34,10 @@ nonisolated enum JobStreamEvent {
                 $0["tool_name"] as? String ?? "unknown"
             }
             if object["is_error"] as? Bool == true {
-                self = .failed(refusedTools: refused)
+                self = .failed(
+                    refusedTools: refused,
+                    failure: .from(error: object["error"] as? String, apiError: object["api_error"] as? String)
+                )
             } else {
                 self = .finished(result: object["result"] as? String ?? "", refusedTools: refused)
             }
