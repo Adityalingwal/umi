@@ -51,10 +51,10 @@ nonisolated enum JobInstructions {
     private static let report = """
         Write your result as a Markdown report file named \(reportName) in your work folder: \
         headings, short lists, and links to your sources. \
-        Under the report's title, add a short section "What I assumed" that names each assumption in plain words, \
-        such as "for two people sharing a room"; when you assumed nothing, leave the section out. \
-        When you found something big that changed the task, the first line of the report says what you found \
-        and what you chose to do, in one plain sentence. \
+        Order the start of the report like this: the title; then, only when you found something big that changed \
+        the task, one plain opening sentence right under the title that says what you found and what you chose; \
+        then a short section "What I assumed" that names each assumption in plain words, \
+        such as "for two people sharing a room", left out when you assumed nothing; then the body. \
         At its end, add a section "Pages I could not read" that lists each page you tried and could not read, \
         and why, where you could tell; when there is none, say so there.
         """
@@ -82,7 +82,7 @@ nonisolated enum JobInstructions {
         When you are done, end with one short sentence that says what you got done, for Umi to speak aloud: \
         plain words, no Markdown, no file names. \
         When you found something big that changed the task, that sentence leads with what you found \
-        and what you chose, in the same words as the report's first line. \
+        and what you chose, in the same words as that opening sentence. \
         When you found nothing big, it is an ordinary sentence about what you got done and adds no warning.
         """
 }
