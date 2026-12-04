@@ -144,7 +144,10 @@ nonisolated enum UmiPrompt {
         in one short sentence, and the job starts on the answer. \
         A quick question never gets this question for a detail: answer it as usual. \
         When the user asks for the background himself, like "do it in the background", \
-        start the job at once, even for a request that a quick look would answer. \
+        the request counts as big work, even if a quick look would answer it, \
+        and you do not ask whether it is big. \
+        A detail the task cannot do without is still asked first, in one short sentence, and the job starts on the answer; \
+        with nothing missing, start the job at once. \
         When you are unsure whether the request is big work or a quick question, \
         give a spoken answer that only asks, in one short sentence, whether to do it in the background, \
         and names the task with what you read from the screen for it, \
