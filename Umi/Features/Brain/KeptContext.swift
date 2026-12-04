@@ -14,7 +14,7 @@ nonisolated struct KeptContext: Sendable {
 
     private var memory: Data?
     private var note: Data?
-    private var files: [Data]
+    private var files: [Data] = []
 
     // Records what the question carries as the conversation's latest, and says whether the memory and the note must be
     // sent now. A conversation that has been given nothing yet changes in both.
