@@ -34,7 +34,7 @@ extension Jobs {
         finish(jobID, ending.outcome(
             hasReport: hasReport, silenceEndedIt: silence.hasEndedTheProcess, internetSaysUp: internet.saysUp
         ))
-        setFiles(files, jobID: jobID)
+        setEndedFiles(files, jobID: jobID)
         // A stopped job may still be ending after a newer job started; the process and the watch are then the newer
         // job's.
         if self.process === process {

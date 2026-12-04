@@ -235,6 +235,13 @@ final class Jobs {
         update(jobID) { $0.files = files }
     }
 
+    // The listing made when a run's output is over is kept whatever comes next (a wait, Umi's retry or the end), so a
+    // job stopped while it waits shows the files it made.
+    func setEndedFiles(_ files: [JobFile], jobID: UUID) {
+        guard let job = job(jobID), job.files != files else { return }
+        update(jobID) { $0.files = files }
+    }
+
     var runningJob: Job? {
         all.first { $0.isRunning }
     }
