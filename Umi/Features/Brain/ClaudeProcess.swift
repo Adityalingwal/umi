@@ -7,7 +7,15 @@ final class ClaudeProcess {
     private let output = Pipe()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
 
+    // Set at once by stop(), while Process.isRunning stays true until the exit has been seen.
+    private var isStopped = false
+    // The process's one reader, made when it is first asked; each answer reads its turn from it and the next one goes
+    // on from where that stopped, so no second reader ever opens on the same pipe.
+    private(set) lazy var lines = JobOutputLines.lines(of: output.fileHandleForReading)
+
     var isRunning: Bool { process.isRunning }
+    var isUsable: Bool { process.isRunning && !isStopped }
+    var processID: Int32 { process.processIdentifier }
 
     init(executableURL: URL, arguments: [String], environment: [String: String]) {
         process.executableURL = executableURL
@@ -29,10 +37,11 @@ final class ClaudeProcess {
         try process.run()
     }
 
-    func ask(_ question: BrainQuestion) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
-        let lines = try await send { try ClaudeMessage(for: question) }
-        let earlier = question.earlierExchanges.count
-        let previous = question.previousChatExchanges.count
+    // The text of a question goes in as one line; stdin stays open, so the same process takes the next question.
+    func ask(_ question: BrainQuestion, later changes: KeptContext.Changes?) async throws -> AsyncStream<String> {
+        _ = try await send(closingInput: false) { try ClaudeMessage(for: question, later: changes) }
+        let earlier = changes == nil ? question.earlierExchanges.count : 0
+        let previous = changes == nil ? question.previousChatExchanges.count : 0
         logger.notice(
             """
             The message carried \(earlier, privacy: .public) earlier exchanges and \(previous, privacy: .public) \
@@ -44,29 +53,31 @@ final class ClaudeProcess {
 
     // The page of a 3D model can take minutes, quiet for the first of them, and it is made while the user goes on
     // asking. FileHandle's async bytes read on one actor shared by the app, so a quiet read here would hold up every
-    // other answer: this one is read by a handler of its own, as a job's output is.
+    // other answer: the output is read by a handler of its own, as a job's output is.
     func ask(_ request: ModelRequest) async throws -> AsyncStream<String> {
-        _ = try await send { try ClaudeMessage(for: request) }
-        return JobOutputLines.lines(of: output.fileHandleForReading)
+        _ = try await send(closingInput: true) { try ClaudeMessage(for: request) }
+        return lines
     }
 
     private func send(
+        closingInput: Bool,
         _ makeMessage: @Sendable () throws -> ClaudeMessage
-    ) async throws -> AsyncLineSequence<FileHandle.AsyncBytes> {
+    ) async throws -> ClaudeMessage {
         try Task.checkCancellation()
         let message: ClaudeMessage
         do {
-            message = try await Self.write(makeMessage, to: input.fileHandleForWriting)
+            message = try await Self.write(makeMessage, to: input.fileHandleForWriting, closing: closingInput)
         } catch where Task.isCancelled {
             throw CancellationError()
         }
         let bytes = message.line.count
         let pictures = message.pictureCount
         logger.notice("Sent Claude \(bytes, privacy: .public) bytes with \(pictures, privacy: .public) pictures")
-        return output.fileHandleForReading.bytes.lines
+        return message
     }
 
     func stop() {
+        isStopped = true
         if process.isRunning {
             process.terminate()
         }
@@ -86,12 +97,15 @@ final class ClaudeProcess {
     @concurrent
     private static func write(
         _ makeMessage: @Sendable () throws -> ClaudeMessage,
-        to handle: FileHandle
+        to handle: FileHandle,
+        closing: Bool
     ) async throws -> ClaudeMessage {
         let message = try makeMessage()
         try Task.checkCancellation()
         try handle.write(contentsOf: message.line)
-        try handle.close()
+        if closing {
+            try handle.close()
+        }
         return message
     }
 }

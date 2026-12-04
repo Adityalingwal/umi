@@ -4,8 +4,8 @@ nonisolated struct ClaudeMessage: Sendable {
     let line: Data
     let pictureCount: Int
 
-    init(for question: BrainQuestion) throws {
-        try self.init(content: ClaudeContent.blocks(for: question))
+    init(for question: BrainQuestion, later changes: KeptContext.Changes? = nil) throws {
+        try self.init(content: ClaudeContent.blocks(for: question, later: changes))
     }
 
     init(for request: ModelRequest) throws {

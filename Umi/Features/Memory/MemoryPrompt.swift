@@ -2,8 +2,9 @@
 nonisolated enum MemoryPrompt {
     static let rules = """
         Memory. Umi keeps a memory of notes about the user on this Mac. \
-        With each question comes either the memory, between <memory> and </memory>, \
-        or the line "\(MemoryBlock.off)". \
+        Umi gives you the memory, either between <memory> and </memory> or as the line "\(MemoryBlock.off)", \
+        with the first question of this conversation and with every later question where it changed; \
+        the newest one you were given is the memory now. \
         Each note is a line: its id and its kind in square brackets, then its words. \
         A note of kind rule says how you should talk to the user; a note of kind fact is something about the user. \
         Use the notes when you answer: follow each rule, and use a fact when it helps. \

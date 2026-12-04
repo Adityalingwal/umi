@@ -9,7 +9,9 @@ final class ClaudeSubscription: Brain {
     private let environment: [String: String]
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
     private var spare: ClaudeProcess?
-    private var answeringProcess: ClaudeProcess?
+    private let keeper = ClaudeKeeper()
+    // The newest answer, so the next question of its chat waits until that answer's process is ready for it.
+    private var latestAnswer: (chatID: UUID, task: Task<Void, Never>)?
 
     init(executable: ClaudeExecutable, environment: [String: String]) {
         self.executable = executable
@@ -38,43 +40,55 @@ final class ClaudeSubscription: Brain {
     func stop() {
         spare?.stop()
         spare = nil
-        answeringProcess?.stop()
-        answeringProcess = nil
+        keeper.stop()
+    }
+
+    func chatInUseChanged(to chatID: UUID) {
+        keeper.chatInUseChanged(to: chatID)
+    }
+
+    func answerStoppedByUser() {
+        keeper.answerStoppedByUser()
     }
 
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let before = latestAnswer?.chatID == question.chatID ? latestAnswer?.task : nil
         let answering = Task { [weak self] in
+            await before?.value
             guard let self else { return }
+            var turn: ClaudeKeptProcess?
             do {
-                let process = try takeProcess()
-                answeringProcess = process
-                prepare()
-                defer {
-                    process.stop()
-                    if answeringProcess === process {
-                        answeringProcess = nil
-                    }
-                }
-                try await process.stoppingOnCancel {
-                    try await relay(process.ask(question), into: continuation)
+                try Task.checkCancellation()
+                let (process, later) = try processToAnswer(question)
+                turn = process
+                process.isAnswering = true
+                defer { process.isAnswering = false }
+                let ending = try await process.process.stoppingOnCancel {
+                    try await relay(process.process.ask(question, later: later), into: continuation)
                 }
                 continuation.finish()
+                await keeper.settle(process, after: ending)
             } catch is CancellationError {
                 logger.notice("Claude was stopped before its answer ended")
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
                 continuation.finish(throwing: CancellationError())
             } catch {
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
                 continuation.finish(throwing: error)
             }
         }
-        continuation.onTermination = { _ in
-            answering.cancel()
+        latestAnswer = (question.chatID, answering)
+        continuation.onTermination = { reason in
+            if case .cancelled = reason {
+                answering.cancel()
+            }
         }
         return stream
     }
 
     // The second call of a 3D model runs in a process of its own, with the 3D prompt as its instructions and no tools,
-    // so the warm one and its web tools stay as they are. It lasts one answer.
+    // so the kept one and its web tools stay as they are. It lasts one answer.
     func makeModel(_ request: ModelRequest) -> AsyncThrowingStream<String, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
         let building = Task { [weak self] in
@@ -82,7 +96,7 @@ final class ClaudeSubscription: Brain {
             do {
                 let process = try startProcess(arguments: Self.modelArguments)
                 defer { process.stop() }
-                try await process.stoppingOnCancel {
+                _ = try await process.stoppingOnCancel {
                     try await relay(process.ask(request), into: continuation)
                 }
                 continuation.finish()
@@ -99,14 +113,15 @@ final class ClaudeSubscription: Brain {
         return stream
     }
 
-    private func relay<Lines: AsyncSequence>(
-        _ lines: Lines,
+    @discardableResult
+    private func relay(
+        _ lines: AsyncStream<String>,
         into continuation: AsyncThrowingStream<String, any Error>.Continuation
-    ) async throws where Lines.Element == String {
+    ) async throws -> ClaudeTurnEnding {
         var failure: BrainError?
         var hasText = false
         var gap = LookupGap()
-        for try await line in lines {
+        for await line in lines {
             try Task.checkCancellation()
             let event = ClaudeStreamEvent(line: line)
             switch event {
@@ -117,24 +132,25 @@ final class ClaudeSubscription: Brain {
                 gap.pieces(for: piece).forEach { continuation.yield($0) }
             case .messageEnded where hasText:
                 logger.notice("Claude's answer text ended")
-                return
+                return .textEnded
             case .apiError(let error):
                 logger.error("Claude reported an error: \(String(describing: error), privacy: .public)")
                 failure = error
             case .connectionLost:
                 logger.error("Claude could not reach its server, stopping without retries")
                 throw BrainError.noInternet
-            case .finished:
+            case let .finished(cacheRead, cacheCreated):
                 if let failure {
                     throw failure
                 }
-                return
+                return .resultCame(cacheRead: cacheRead, cacheCreated: cacheCreated)
             case .failed:
                 throw failure ?? .failed(.claude)
             case .messageEnded, .other:
                 continue
             }
         }
+        try Task.checkCancellation()
         throw BrainError.answerEndedEarly(.claude)
     }
 
@@ -152,17 +168,22 @@ final class ClaudeSubscription: Brain {
         }
     }
 
-    // A spare keeps running after Claude Code is uninstalled, so a missing executable stops it.
-    private func takeProcess() throws -> ClaudeProcess {
-        defer { spare = nil }
+    // A spare keeps running after Claude Code is uninstalled, so a missing executable stops it and the kept process.
+    private func processToAnswer(
+        _ question: BrainQuestion
+    ) throws -> (process: ClaudeKeptProcess, later: KeptContext.Changes?) {
         guard executable.locate(environment: environment) != nil else {
             spare?.stop()
+            spare = nil
+            keeper.stop()
             throw BrainError.notInstalled(.claude)
         }
-        if let spare, spare.isRunning {
-            return spare
+        return try keeper.processToAnswer(question) { [self] in
+            defer { prepare() }
+            guard let ready = spare, ready.isRunning else { return try startProcess(arguments: Self.arguments) }
+            spare = nil
+            return ready
         }
-        return try startProcess(arguments: Self.arguments)
     }
 
     private func startProcess(arguments: [String]) throws -> ClaudeProcess {

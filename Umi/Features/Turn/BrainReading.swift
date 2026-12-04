@@ -273,6 +273,7 @@ extension BrainReading {
             },
             givenFiles: context.files.map(\.file),
             filesExchange: context.filesExchange,
+            windowStart: context.windowStart,
             frontDocument: frontDocument?.offer,
             asksForChatName: conversation.naming.needsName(question.place.chatID),
             chatNote: context.note,
