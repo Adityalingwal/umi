@@ -19,7 +19,7 @@ final class SavedJobs {
     func read() async -> [Job] {
         guard !isRead else { return [] }
         isRead = true
-        log.readingFrom(records.folderPath)
+        log.readingFrom(records.folder)
         let reading: JobRecords.Reading
         do {
             reading = try await records.read()

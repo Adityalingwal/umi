@@ -66,10 +66,18 @@ struct JobLog {
         logger.notice("Umi quits: the job's process \(process.processID, privacy: .public) was ended")
     }
 
-    // Which folder the jobs are read from, so a proof run shows it never reads the real one.
-    func readingFrom(_ folder: String) {
+    // Which folder the jobs are read from, so a proof run shows it never reads the real one. Only in the Debug build,
+    // which is the one that takes a folder at launch: its last name is public there, as the chat id is.
+    func readingFrom(_ folder: URL) {
         #if DEBUG
-        logger.notice("The saved jobs are read from the folder \(folder, privacy: .public)")
+        let bundleID = Bundle.main.bundleIdentifier ?? "Umi"
+        let parent = folder.deletingLastPathComponent().lastPathComponent
+        if folder.lastPathComponent == "Jobs", parent == bundleID {
+            logger.notice("The saved jobs are read from Umi's own Jobs folder")
+        } else {
+            let name = folder.lastPathComponent
+            logger.notice("The saved jobs are read from a folder given at launch, named \(name, privacy: .public)")
+        }
         #endif
     }
 

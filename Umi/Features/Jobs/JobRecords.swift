@@ -11,15 +11,7 @@ nonisolated struct JobRecords: Sendable {
     static let recordName = "job.json"
     static let setAsideName = "job-unreadable.json"
 
-    private let folder: URL
-
-    var folderPath: String {
-        folder.path
-    }
-
-    init(folder: URL) {
-        self.folder = folder
-    }
+    let folder: URL
 
     // Newest first. A folder without a record (a job that never started) is not a job.
     @concurrent
@@ -83,7 +75,6 @@ nonisolated struct JobRecords: Sendable {
 private nonisolated struct Record: Codable {
     enum State: String, Codable {
         case working
-        case waitingForInternet
         case done
         case stopped
         case didNotFinish
@@ -135,7 +126,9 @@ private nonisolated struct Record: Codable {
         let reportPath = Self.path(of: JobInstructions.reportName)
         switch job.state {
         case .working: (state, result, failure, report) = (.working, nil, nil, nil)
-        case .waitingForInternet: (state, result, failure, report) = (.waitingForInternet, nil, nil, nil)
+        // Saved as working: a record read by an older Umi stays readable, and a job that waits is carried on at
+        // opening just as a working one is.
+        case .waitingForInternet: (state, result, failure, report) = (.working, nil, nil, nil)
         case .done(let line): (state, result, failure, report) = (.done, line, nil, reportPath)
         case .stopped: (state, result, failure, report) = (.stopped, nil, nil, nil)
         case .failed(let reason): (state, result, failure, report) = (.didNotFinish, nil, reason.rawValue, nil)
@@ -165,7 +158,6 @@ private nonisolated struct Record: Codable {
     private func jobState() throws -> Job.State {
         switch state {
         case .working: return .working
-        case .waitingForInternet: return .waitingForInternet
         case .stopped: return .stopped
         case .done:
             guard let result else { throw CocoaError(.fileReadCorruptFile) }
