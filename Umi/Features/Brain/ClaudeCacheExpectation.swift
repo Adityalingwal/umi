@@ -46,11 +46,12 @@ nonisolated struct ClaudeCacheExpectations {
         return Judgement(expected: expected, read: usage.cacheRead, written: usage.cacheWrite, reason: reason)
     }
 
-    // Nil when every block of the last request is the start of this one.
+    // Nil when every block of the last request is the start of this one. Blocks are the same by their digest: the given
+    // files that were the new turn's start in the last request are those of a turn in this one, under another name.
     private static func firstDifference(_ earlier: [ClaudeCacheBlock], _ now: [ClaudeCacheBlock]) -> String? {
         for (index, block) in earlier.enumerated() {
             guard index < now.count else { return "\(block.name) is gone" }
-            if now[index] != block {
+            if now[index].digest != block.digest {
                 return "\(now[index].name) changed"
             }
         }

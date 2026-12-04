@@ -18,6 +18,9 @@ nonisolated struct BrainQuestion: Sendable {
     let modelBrief: String?
     let userMark: UserMark?
     let givenFiles: [GivenFile]
+    // Only on the API road, where a given file's text is sent once and read from the cache: the exchange of the window
+    // (the carried ones first, then the chat's own) whose user turn holds it, or nil for this question's own turn.
+    var filesExchange: Int?
     // Only for a spoken question: a typed one has no key-down at which the front window was noted.
     var frontDocument: FrontDocument?
     // Only while the question's chat has no name, neither from the brain nor from the user.
@@ -57,7 +60,7 @@ nonisolated struct BrainQuestion: Sendable {
     }
 
     var documentTexts: [String] {
-        givenFiles.compactMap(\.documentText) + [frontDocument?.documentText].compactMap(\.self)
+        givenFileTexts + [frontDocument?.documentText].compactMap(\.self)
     }
 
     var givenPictures: [Data] {
@@ -76,11 +79,15 @@ nonisolated struct BrainQuestion: Sendable {
         }
     }
 
-    // Before the pictures on the API road, where the memory, the note and the earlier exchanges are not part of the new
-    // turn: the given files first, then the briefs, then the front window's document.
+    // The texts of the given files in the order they are sent, on every road.
+    var givenFileTexts: [String] {
+        givenFiles.compactMap(\.documentText)
+    }
+
+    // Before the pictures on the API road, where the memory, the note, the earlier exchanges and the given files are
+    // not part of the new turn's own words: the briefs, then the front window's document.
     var currentTurnTexts: [String] {
-        givenFiles.compactMap(\.documentText) + [boardBrief, jobBrief, modelBrief].compactMap(\.self)
-            + [frontDocument?.documentText].compactMap(\.self)
+        [boardBrief, jobBrief, modelBrief].compactMap(\.self) + [frontDocument?.documentText].compactMap(\.self)
     }
 
     // Before the pictures, in this order, on the CLI and Codex roads.

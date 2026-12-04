@@ -14,12 +14,25 @@ nonisolated struct BrainWindow: Sendable {
     // What the window keeps, split back into the carried exchanges and the chat's own.
     let carried: [Exchange]
     let own: [Exchange]
+    // Where the newest set of given files sits: in the user turn of this exchange of the window (the kept carried
+    // exchanges first, then the kept own ones), or nil for the question being asked.
+    let filesExchange: Int?
 
-    init(carried allCarried: [Exchange], own allOwn: [Exchange]) {
+    // `filesCameWith` is the place among all the chat's own exchanges of the one the newest set came with; nil when it
+    // came with no exchange (a chat's note took it along) or there is none.
+    init(carried allCarried: [Exchange], own allOwn: [Exchange], filesCameWith: Int? = nil) {
         count = allCarried.count + allOwn.count
         start = Self.start(of: count)
         carried = Array(allCarried.dropFirst(start))
         own = Array(allOwn.dropFirst(max(0, start - allCarried.count)))
+        let kept = carried.count + own.count
+        if kept == 0 {
+            filesExchange = nil
+        } else if let filesCameWith, allCarried.count + filesCameWith >= start {
+            filesExchange = allCarried.count + filesCameWith - start
+        } else {
+            filesExchange = 0
+        }
     }
 
     private static func start(of count: Int) -> Int {

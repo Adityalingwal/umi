@@ -11,6 +11,9 @@ nonisolated struct ClaudeCacheRequest: Sendable {
     let chatID: UUID
     let blocks: [ClaudeCacheBlock]
     let marks: Int
+    // How many given files' texts the request holds, and whether they open the new turn.
+    let fileTexts: Int
+    let filesAreInNewTurn: Bool
 
     var turns: Int { blocks.count { $0.isTurn } }
 }

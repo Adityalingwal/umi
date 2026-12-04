@@ -153,11 +153,6 @@ final class Conversation {
         return (place, files)
     }
 
-    // A later question in the chat reads these again from where they are; a pasted picture from its chat's folder.
-    func followUpFiles(for question: QuestionPlace) -> [SentFile.Source] {
-        shelf.followUpFiles(for: question)
-    }
-
     // A question goes to the current chat, or to the chat given, which stays its chat whatever is opened while it is
     // answered.
     func addQuestion(
