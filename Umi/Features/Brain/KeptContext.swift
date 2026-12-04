@@ -14,14 +14,14 @@ nonisolated struct KeptContext: Sendable {
 
     private var memory: Data?
     private var note: Data?
-    private var files: Data?
+    private var files: [Data]
 
-    // Records what the question carries as the conversation's latest, and says which of the three it must send now.
-    // A conversation that has been given nothing yet changes in all three.
+    // Records what the question carries as the conversation's latest, and says whether the memory and the note must be
+    // sent now. A conversation that has been given nothing yet changes in both.
     mutating func take(from question: BrainQuestion) -> Changes {
         let newMemory = Self.digest([question.memoryText])
         let newNote = question.chatNoteText.map { Self.digest([$0]) }
-        let newFiles = Self.filesDigest(of: question)
+        let newFiles = Self.filesDigests(of: question)
         defer {
             (memory, note, files) = (newMemory, newNote, newFiles)
         }
@@ -29,11 +29,11 @@ nonisolated struct KeptContext: Sendable {
     }
 
     func givesSameFiles(as question: BrainQuestion) -> Bool {
-        files == Self.filesDigest(of: question)
+        files == Self.filesDigests(of: question)
     }
 
-    private static func filesDigest(of question: BrainQuestion) -> Data? {
-        question.givenFileTexts.isEmpty ? nil : digest(question.givenFileTexts)
+    private static func filesDigests(of question: BrainQuestion) -> [Data] {
+        question.givenFileTexts.map { digest([$0]) }
     }
 
     private static func digest(_ texts: [String]) -> Data {
