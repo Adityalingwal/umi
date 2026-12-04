@@ -10,16 +10,20 @@ final class CodexSubscription: Brain {
     private let folders: CodexFolders
     private let environment: [String: String]
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
-    private var hasCatalog = false
+    private let launcher: CodexLauncher
     private var connection: CodexConnection?
     private var connectionLogin: CodexLoginStamp?
     private var starting: Task<(CodexConnection, CodexLoginStamp), any Error>?
     private var ahead: Task<CodexThread, any Error>?
+    private let keeper = CodexKeeper()
+    // The newest answer, so the next question of its chat waits until that answer's turn has ended.
+    private var latestAnswer: (chatID: UUID, task: Task<Void, Never>)?
 
     init(executable: CodexExecutable, folders: CodexFolders, environment: [String: String]) {
         self.executable = executable
         self.folders = folders
         self.environment = environment
+        launcher = CodexLauncher(executable: executable, folders: folders, environment: environment, model: Self.model)
     }
 
     static func childEnvironment(from environment: [String: String], home: URL) -> [String: String] {
@@ -47,36 +51,77 @@ final class CodexSubscription: Brain {
         ahead = nil
         starting?.cancel()
         starting = nil
+        keeper.stop()
         connection?.stop()
         connection = nil
     }
 
+    func chatInUseChanged(to chatID: UUID) {
+        keeper.chatInUseChanged(to: chatID)
+    }
+
+    func answerStoppedByUser() {
+        keeper.answerStoppedByUser()
+    }
+
+    func brainSwitched() {
+        keeper.brainSwitched()
+    }
+
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let before = latestAnswer?.chatID == question.chatID ? latestAnswer?.task : nil
         let answering = Task { [weak self] in
+            await before?.value
             guard let self else { return }
+            var turn: CodexKeptThread?
             do {
-                let thread = try await currentThread()
-                defer { prepare() }
-                try await CodexTurn(thread: thread, logger: logger).relay(
-                    answerTo: question,
-                    effort: Self.effort,
-                    into: continuation
-                )
+                try Task.checkCancellation()
+                var (thread, later) = try await threadToAnswer(question)
+                turn = thread
+                do {
+                    try await relay(question, on: thread, later: later, into: continuation)
+                } catch {
+                    guard let reason = Self.reasonToTryAgain(error, onKeptThread: later != nil) else { throw error }
+                    keeper.forget(thread, because: reason)
+                    try Task.checkCancellation()
+                    (thread, later) = try await threadToAnswer(question)
+                    turn = thread
+                    try await relay(question, on: thread, later: later, into: continuation)
+                }
                 continuation.finish()
+                keeper.settle(thread)
             } catch is CancellationError {
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
                 continuation.finish(throwing: CancellationError())
             } catch let error as BrainError {
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
                 continuation.finish(throwing: error)
+            } catch where Self.reasonToTryAgain(error, onKeptThread: true) != nil {
+                logger.error("Codex gave no answer from a new thread either")
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
+                continuation.finish(throwing: BrainError.failed(.codex))
             } catch {
                 logger.error("Codex failed unexpectedly: \(error.localizedDescription)")
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
                 continuation.finish(throwing: BrainError.failed(.codex))
             }
         }
+        latestAnswer = (question.chatID, answering)
         continuation.onTermination = { _ in
             answering.cancel()
         }
         return stream
+    }
+
+    // Why a question is sent once more on a new thread: a kept thread Codex dropped before the turn began, or a thread
+    // that gave no text and will give none (a first thread too).
+    private static func reasonToTryAgain(_ error: any Error, onKeptThread isKept: Bool) -> KeptStartReason? {
+        switch error {
+        case let lost as CodexThreadLost: lost.reason
+        case is CodexTurnNotStarted where isKept: .threadGone
+        default: nil
+        }
     }
 
     // The second call of a 3D model runs in a thread of its own on the same Codex, with the 3D prompt as its
@@ -91,6 +136,7 @@ final class CodexSubscription: Brain {
                     throw BrainError.notInstalled(.codex)
                 }
                 let thread = try await startThread(instructions: ModelPrompt.page)
+                defer { thread.connection.release(thread: thread.id) }
                 try await CodexTurn(thread: thread, logger: logger).relay(
                     model: request,
                     effort: Self.effort,
@@ -112,24 +158,62 @@ final class CodexSubscription: Brain {
         return stream
     }
 
-    // A warm Codex keeps the login it started with, so a changed login file means starting it again.
-    // It also keeps running after Codex is uninstalled, so a missing executable stops it.
-    private func currentThread() async throws -> CodexThread {
+    private func relay(
+        _ question: BrainQuestion,
+        on thread: CodexKeptThread,
+        later: KeptContext.Changes?,
+        into continuation: AsyncThrowingStream<String, any Error>.Continuation
+    ) async throws {
+        thread.conversation.isAnswering = true
+        defer { thread.conversation.isAnswering = false }
+        try await CodexTurn(thread: thread.thread, logger: logger).relay(
+            answerTo: question,
+            later: later,
+            effort: Self.effort,
+            into: continuation
+        )
+    }
+
+    // The kept thread when it can answer the question, with what its turn must carry (nil: everything, as a first
+    // question does). Otherwise the thread started ahead, or a new one, becomes the kept thread.
+    private func threadToAnswer(_ question: BrainQuestion) async throws -> (CodexKeptThread, KeptContext.Changes?) {
         guard executable.locate(environment: environment) != nil else {
             stop()
             throw BrainError.notInstalled(.codex)
         }
+        let login = CodexLoginStamp(of: folders.userLogin)
+        if let held = keeper.kept, held.thread.login != login {
+            logger.notice("The Codex login file changed, so Codex starts again")
+            keeper.forget(held, because: .loginChanged)
+            stopConnection(held.thread.connection)
+        }
+        switch keeper.decide(question) {
+        case let .keptThread(thread, later):
+            return (thread, later)
+        case let .newThread(reason):
+            let thread = try await newThread()
+            defer { prepare() }
+            return (keeper.adopt(thread, for: question, because: reason), nil)
+        }
+    }
+
+    // A warm Codex keeps the login it started with, so a changed login file means starting it again.
+    private func newThread() async throws -> CodexThread {
         let thread = try await readyThread()
         let login = CodexLoginStamp(of: folders.userLogin)
         guard login != thread.login else { return thread }
         thread.connection.release(thread: thread.id)
         guard login != nil else { throw BrainError.notSignedIn(.codex) }
         logger.notice("The Codex login file changed, so Codex starts again")
-        thread.connection.stop()
-        if connection === thread.connection {
+        stopConnection(thread.connection)
+        return try await startThread()
+    }
+
+    private func stopConnection(_ stopped: CodexConnection) {
+        stopped.stop()
+        if connection === stopped {
             connection = nil
         }
-        return try await startThread()
     }
 
     private func readyThread() async throws -> CodexThread {
@@ -168,73 +252,12 @@ final class CodexSubscription: Brain {
         if let starting {
             return try await starting.value
         }
-        let start = Task { try await self.startConnection() }
+        let start = Task { try await self.launcher.start() }
         starting = start
         defer { starting = nil }
         let (connection, login) = try await start.value
         self.connection = connection
         connectionLogin = login
         return (connection, login)
-    }
-
-    private func startConnection() async throws -> (CodexConnection, CodexLoginStamp) {
-        guard let executableURL = executable.locate(environment: environment) else {
-            throw BrainError.notInstalled(.codex)
-        }
-        try await folders.prepare()
-        guard let login = CodexLoginStamp(of: folders.userLogin) else {
-            throw BrainError.notSignedIn(.codex)
-        }
-        if !hasCatalog {
-            try await buildCatalog(executableURL: executableURL)
-            hasCatalog = true
-        }
-        let connection = try launch(
-            executableURL,
-            arguments: CodexArguments.answering(model: Self.model, catalogPath: folders.catalog.path)
-        )
-        do {
-            try await CodexGate.greet(connection)
-            try await CodexGate.checkSignIn(connection)
-            try await CodexGate.checkOnlyModel(connection, model: Self.model)
-        } catch {
-            connection.stop()
-            throw error
-        }
-        logger.notice("Codex is ready with only \(Self.model, privacy: .public) and only web search")
-        return (connection, login)
-    }
-
-    private func buildCatalog(executableURL: URL) async throws {
-        let bootstrap = try launch(executableURL, arguments: CodexArguments.bootstrap(model: Self.model))
-        defer { bootstrap.stop() }
-        try await CodexGate.greet(bootstrap)
-        try await CodexGate.checkSignIn(bootstrap)
-        _ = try await bootstrap.request("model/list", ["includeHidden": true])
-        do {
-            try await CodexCatalog.write(model: Self.model, from: folders.modelsCache, to: folders.catalog)
-        } catch let error as BrainError {
-            throw error
-        } catch {
-            logger.error("The Codex catalog could not be built: \(error.localizedDescription)")
-            throw BrainError.codexCannotUseModel
-        }
-        logger.notice("Built the one-model Codex catalog")
-    }
-
-    private func launch(_ executableURL: URL, arguments: [String]) throws -> CodexConnection {
-        let connection = CodexConnection(
-            executableURL: executableURL,
-            arguments: arguments,
-            environment: Self.childEnvironment(from: environment, home: folders.home),
-            workingDirectory: folders.work
-        )
-        do {
-            try connection.start()
-        } catch {
-            logger.error("Codex did not start: \(error.localizedDescription)")
-            throw BrainError.didNotStart(.codex)
-        }
-        return connection
     }
 }

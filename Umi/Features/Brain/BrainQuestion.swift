@@ -23,7 +23,7 @@ nonisolated struct BrainQuestion: Sendable {
     // or nil for this question's own turn.
     var filesExchange: Int?
     // Where the window of exchanges starts in the chat's whole sequence (BrainWindow.start): the Claude CLI's kept
-    // process goes on only while this stays as it was.
+    // process and Codex's kept thread go on only while this stays as it was.
     var windowStart = 0
     // Only for a spoken question: a typed one has no key-down at which the front window was noted.
     var frontDocument: FrontDocument?
@@ -94,7 +94,7 @@ nonisolated struct BrainQuestion: Sendable {
         [boardBrief, jobBrief, modelBrief].compactMap(\.self) + [frontDocument?.documentText].compactMap(\.self)
     }
 
-    // Before the pictures, in this order, on the CLI and Codex roads.
+    // Before the pictures, in this order, for the first question of a Claude CLI process or a Codex thread.
     var contextTexts: [String] {
         [memoryText, previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief, modelBrief]
             .compactMap(\.self) + documentTexts

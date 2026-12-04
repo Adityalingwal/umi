@@ -24,9 +24,14 @@ final class ChosenBrain: Brain {
 
     func choose(_ brain: BrainKind) {
         guard brain != choice else { return }
+        let outgoing = choice
         choice = brain
         defaults.set(brain.rawValue, forKey: Self.choiceKey)
         logger.notice("The brain is now \(brain.title, privacy: .public)")
+        switch outgoing {
+        case .claude: claude.brainSwitched()
+        case .codex: codex.brainSwitched()
+        }
         prepare(brain)
     }
 
@@ -37,10 +42,12 @@ final class ChosenBrain: Brain {
 
     func chatInUseChanged(to chatID: UUID) {
         claude.chatInUseChanged(to: chatID)
+        codex.chatInUseChanged(to: chatID)
     }
 
     func answerStoppedByUser() {
         claude.answerStoppedByUser()
+        codex.answerStoppedByUser()
     }
 
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {

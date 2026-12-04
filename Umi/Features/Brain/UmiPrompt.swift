@@ -11,8 +11,10 @@ nonisolated enum UmiPrompt {
         convert a time to another time zone only when the user asks. \
         Before the picture may come the earlier exchanges of this conversation, oldest first, as earlier turns of the \
         conversation or as text. \
-        Their screens are gone, the point, box, stroke, arrow and shape tags were taken out of the earlier answers, \
-        and an earlier drawing answer shows only the sentences you said with it. \
+        In those exchanges the screens are gone, the point, box, stroke, arrow and shape tags were taken out of the \
+        earlier answers, and an earlier drawing answer shows only the sentences you said with it. \
+        Exchanges you already hold from your own earlier turns may still show their pictures and tags; \
+        the screen picture that comes with the question is the screen now, and the newest one is the one to use. \
         After them may come the board: the titles of the chat's kept drawings, and the drawings Umi has, as their SVG, \
         the background job: the one running now, or the last one that ended, \
         and the 3D models being built now or kept. \
@@ -92,8 +94,8 @@ nonisolated enum UmiPrompt {
         in any words or language, like "show me that again" or "फिर से दिखाओ" right after it, \
         mark again the things on the screen that answer showed the user, a few at most, \
         each where it is in the screen picture now. \
-        That answer's tags and places were taken out and the screen may have changed, \
-        so find each thing anew in the picture. \
+        That answer's places belong to an older screen and the screen may have changed, \
+        so find each thing anew in the newest picture. \
         Give a short spoken answer: one short sentence that names each thing, with its mark around the name, \
         without explaining them again. \
         When one of the things is no longer on the screen, say so in a few words and mark the others.

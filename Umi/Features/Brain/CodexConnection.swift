@@ -7,7 +7,7 @@ final class CodexConnection {
     private let output = Pipe()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
     private var lastRequestID = 0
-    private var replies: [Int: CheckedContinuation<Data, any Error>] = [:]
+    private var replies: [Int: AsyncThrowingStream<Data, any Error>.Continuation] = [:]
     private var threads: [String: AsyncStream<CodexEvent>.Continuation] = [:]
     private var writing: Task<Void, Never>?
     private var reading: Task<Void, Never>?
@@ -75,14 +75,27 @@ final class CodexConnection {
         return lastRequestID
     }
 
+    // The wait for the reply ends at once when the task is cancelled, or when Umi gives up on it.
     func send(_ line: Data, awaiting id: Int) async throws -> [String: Any] {
         guard !hasEnded else { throw BrainError.failed(.codex) }
-        let reply = try await withCheckedThrowingContinuation { continuation in
-            replies[id] = continuation
-            write(line)
+        let (replyStream, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
+        replies[id] = continuation
+        defer { replies.removeValue(forKey: id) }
+        write(line)
+        var reply: Data?
+        for try await data in replyStream {
+            reply = data
+        }
+        guard let reply else {
+            try Task.checkCancellation()
+            throw BrainError.failed(.codex)
         }
         let message = try JSONSerialization.jsonObject(with: reply) as? [String: Any]
         return message?["result"] as? [String: Any] ?? [:]
+    }
+
+    func giveUpWaiting(forReply id: Int, because error: any Error) {
+        replies.removeValue(forKey: id)?.finish(throwing: error)
     }
 
     func notify(_ method: String) throws {
@@ -104,9 +117,15 @@ final class CodexConnection {
         return stream
     }
 
-    // Unsubscribing lets the warm Codex unload the thread, and with it the question's screen picture.
-    func release(thread threadID: String) {
+    // The thread stays; only this side stops listening to it until the next turn.
+    func stopListening(thread threadID: String) {
         threads.removeValue(forKey: threadID)?.finish()
+    }
+
+    // Unsubscribing lets the warm Codex unload the thread, and with it the screen pictures it was given. A thread that
+    // was released is never given a turn: Codex accepts one and then runs it with nobody listening.
+    func release(thread threadID: String) {
+        stopListening(thread: threadID)
         do {
             try fire("thread/unsubscribe", ["threadId": threadID])
         } catch {
@@ -165,9 +184,10 @@ final class CodexConnection {
         if let error = message["error"] as? [String: Any] {
             let code = error["code"] as? Int ?? 0
             logger.error("Codex refused a request, code \(code, privacy: .public)")
-            continuation?.resume(throwing: BrainError.failed(.codex))
+            continuation?.finish(throwing: BrainError.failed(.codex))
         } else if let continuation {
-            continuation.resume(returning: line)
+            continuation.yield(line)
+            continuation.finish()
         }
     }
 
@@ -181,7 +201,7 @@ final class CodexConnection {
         hasEnded = true
         logger.notice("Codex stopped")
         for continuation in replies.values {
-            continuation.resume(throwing: BrainError.failed(.codex))
+            continuation.finish(throwing: BrainError.failed(.codex))
         }
         replies.removeAll()
         for thread in threads.values {

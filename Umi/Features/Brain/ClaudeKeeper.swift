@@ -8,8 +8,10 @@ final class ClaudeKeeper {
 
     private(set) var kept: ClaudeKeptProcess?
     // Why the next question starts a process when none is kept.
-    private var startReason = ClaudeStartReason.firstInChat
+    private var startReason = KeptStartReason.firstInChat
     private var chatInUse: UUID?
+    // The brain was switched while the kept process was still answering.
+    private var leavesWhenSettled = false
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
 
     // The kept process when it can answer the question, with what its message must carry (nil: everything, as a first
@@ -34,6 +36,7 @@ final class ClaudeKeeper {
         let process = try start()
         let new = ClaudeKeptProcess(process: process, for: question)
         kept = new
+        leavesWhenSettled = false
         startReason = .firstInChat
         let (pid, reasonText) = (process.processID, why.rawValue)
         logger.notice(
@@ -70,8 +73,23 @@ final class ClaudeKeeper {
             forget(answered, because: .afterDocumentTurn)
             return
         }
+        if leavesWhenSettled {
+            forget(answered, because: .brainSwitched)
+            return
+        }
         if let chatInUse, chatInUse != answered.chatID {
             forget(answered, because: .otherChat)
+        }
+    }
+
+    // The brain was switched: a new process starts the next time Claude is picked, once any answer the kept one is
+    // giving has ended.
+    func brainSwitched() {
+        guard let kept else { return }
+        if kept.isAnswering {
+            leavesWhenSettled = true
+        } else {
+            forget(kept, because: .brainSwitched)
         }
     }
 
@@ -90,7 +108,7 @@ final class ClaudeKeeper {
     }
 
     // The process stops now and is not kept; the next question starts another for the reason given.
-    func forget(_ forgotten: ClaudeKeptProcess, because reason: ClaudeStartReason) {
+    func forget(_ forgotten: ClaudeKeptProcess, because reason: KeptStartReason) {
         forgotten.process.stop()
         guard kept === forgotten else { return }
         kept = nil

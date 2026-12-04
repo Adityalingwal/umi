@@ -25,6 +25,10 @@ final class ClaudeBrain: Brain {
         subscription.answerStoppedByUser()
     }
 
+    func brainSwitched() {
+        subscription.brainSwitched()
+    }
+
     func stop() {
         answering?.cancel()
         answering = nil
