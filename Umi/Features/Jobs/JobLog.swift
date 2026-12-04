@@ -16,13 +16,16 @@ struct JobLog {
         logger.notice("The question that asked for the job came with \(offeredCount, privacy: .public) files")
     }
 
-    func started(_ launch: JobLaunch, process: JobProcess, jobID: UUID, chatID: UUID) {
+    func started(_ launch: JobLaunch, process: JobProcess, jobID: UUID, chatID: UUID?) {
         logger.notice("Started a job on Claude, process \(process.processID, privacy: .public)")
         #if DEBUG
-        logger.notice("The job was started from chat \(chatID, privacy: .public)")
+        if let chatID {
+            logger.notice("The job was started from chat \(chatID, privacy: .public)")
+        }
         #endif
         logger.notice("The job runs in its own process group: \(process.hasOwnProcessGroup, privacy: .public)")
         logger.notice("The job works in Umi's folder: Jobs/\(jobID.uuidString, privacy: .public)/work")
+        logger.notice("The job's session id: \(JobConversation.sessionID(of: jobID), privacy: .public)")
         logger.notice("The job's switches: <claude> \(launch.loggedArguments, privacy: .public)")
         let added = JobLaunch.addedVariables.keys.filter { launch.environment[$0] != nil }.sorted()
         let hasOverride = launch.environment.keys.contains(where: JobLaunch.isProviderOverride)
@@ -34,6 +37,23 @@ struct JobLog {
     func notStarted(_ refusal: JobStart.Refusal) -> JobStart {
         logger.notice("No job started: \(String(describing: refusal), privacy: .public)")
         return .refused(refusal)
+    }
+
+    // The refusal is a fixed reason, never the user's words.
+    func notWoken(_ refusal: JobStart.Refusal) -> JobStart.Refusal {
+        logger.notice("No job woken: \(String(describing: refusal), privacy: .public)")
+        return refusal
+    }
+
+    func woke(_ jobID: UUID, resuming: Bool) {
+        let id = jobID.uuidString
+        if resuming {
+            let session = JobConversation.sessionID(of: jobID)
+            let file = "Jobs/\(id)/\(session).jsonl"
+            logger.notice("The job was woken: it resumes its kept conversation \(file, privacy: .public)")
+        } else {
+            logger.notice("The job was woken with no kept conversation: it starts over under its own id")
+        }
     }
 
     func stopped(_ process: JobProcess) {

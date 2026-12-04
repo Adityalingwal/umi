@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             newChatAfter: ChatGap.length(defaults: .standard)
         )
         self.conversation = conversation
-        let jobs = parts.makeJobs(folder: Self.umiFolder.appending(path: "Jobs"), workspace: .shared, memory: memory)
+        let jobs = parts.makeJobs(folder: Self.jobsFolder(defaults: .standard), workspace: .shared, memory: memory)
         self.jobs = jobs
         let notch = Notch(pasteboard: .general, workspace: .shared, defaults: .standard)
         showHome(
@@ -88,6 +88,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         return umiFolder
+    }
+
+    private static func jobsFolder(defaults: UserDefaults) -> URL {
+        #if DEBUG
+        if let folder = defaults.string(forKey: "UmiJobsFolder") {
+            return URL(filePath: folder)
+        }
+        #endif
+        return umiFolder.appending(path: "Jobs")
     }
 
     private static var umiFolder: URL {
@@ -176,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let board = Self.makeBoard(conversation: conversation)
         let bundleURL = Bundle.main.bundleURL
         let parts = turnParts
-        let builds = modelBuilds
+        let background = ChatBackgroundWork(builds: modelBuilds, jobs: brain.jobs)
         let (holds, tagging) = ChatHold.tagging(questions.holds, by: conversation)
         holdTagging = tagging
         turns = Task { [notchPanel = self.notchPanel, memory = self.memory, offers = self.offers] in
@@ -188,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 speaker: speaker,
                 screen: screen,
                 brain: brain,
-                builds: builds,
+                builds: background.builds,
                 conversation: conversation,
                 memory: memory,
                 offers: offers,
@@ -208,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 group.addTask {
-                    await ChatChanges.follow(chatChanges, of: conversation, turn: turn, board: board, builds: builds)
+                    await ChatChanges.follow(chatChanges, of: conversation, turn: turn, board: board, with: background)
                 }
                 group.addTask {
                     await turn.followModelEndings()

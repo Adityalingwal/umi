@@ -1,7 +1,7 @@
 import Foundation
 
 // What a question is given from the chat it was asked in, and from no other chat: that chat's earlier exchanges, the
-// files its follow-ups are asked with, the job started from it in this run, its board drawing and the note it started
+// files its follow-ups are asked with, the jobs started from it, its board drawing and the note it started
 // from. The two exceptions: a chat the 30-minute rule started is also given the last exchanges of the chat it started
 // after (saved with it), and the note a chat started from and the files it took along come from the chat where it
 // was asked for.
@@ -17,7 +17,8 @@ struct QuestionContext {
     // Files of the chat's earlier question that cannot be read now (moved, deleted, grown too large); Umi says so in
     // one line, once per file in a run.
     let filesNotRead: [GivenFiles.CannotRead]
-    let job: Job?
+    // The jobs of the question's chat that may be told, newest first.
+    let jobs: [Job]
     let boardBrief: String?
     // The 3D models still being built in the question's chat, and those it has kept.
     let buildingModels: [ModelBuild]
@@ -48,7 +49,7 @@ struct QuestionContext {
         earlierExchanges = window.own
         previousChatExchanges = window.carried
         note = conversation.note(ofChat: question.chatID)
-        job = jobs.first { $0.chatID == question.chatID }
+        self.jobs = jobs.filter { $0.chatID == question.chatID }
         buildingModels = builds
         keptModels = conversation.models(inChat: question.chatID)
         boardModel = KeptModels.shown(on: board, notIn: question.chatID, conversation: conversation)?.model
@@ -67,7 +68,7 @@ struct QuestionContext {
     }
 
     var jobBrief: String? {
-        job.map(JobBrief.text(for:))
+        JobBrief.text(for: jobs)
     }
 
     var modelBrief: String? {

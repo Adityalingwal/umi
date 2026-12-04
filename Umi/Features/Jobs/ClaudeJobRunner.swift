@@ -8,12 +8,14 @@ struct ClaudeJobRunner {
     private let executable: ClaudeExecutable
     private let environment: [String: String]
     private let jobsFolder: URL
+    private let conversations: JobConversation
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
 
-    init(executable: ClaudeExecutable, environment: [String: String], jobsFolder: URL) {
+    init(executable: ClaudeExecutable, environment: [String: String], jobsFolder: URL, claudeFolder: URL) {
         self.executable = executable
         self.environment = environment
         self.jobsFolder = jobsFolder
+        conversations = JobConversation(jobsFolder: jobsFolder, claudeFolder: claudeFolder)
     }
 
     // The login is checked the way the job will run; a check that cannot answer starts no job.
@@ -48,6 +50,49 @@ struct ClaudeJobRunner {
             jobID: jobID,
             appEnvironment: environment
         )
+    }
+
+    // The launch that carries a job on: it takes up the job's own kept conversation, moved in from Claude's place
+    // first, or, when the job never wrote one, starts it over in its own folder under its own id.
+    func wakeLaunch(jobID: UUID) async throws -> JobLaunch {
+        guard let executableURL = executable.locate(environment: environment) else {
+            throw BrainError.notInstalled(.claude)
+        }
+        let workFolder = workFolder(jobID: jobID)
+        try await Self.makeFolder(workFolder)
+        var conversation: URL?
+        if case .file(let file) = try await conversations.kept(of: jobID) {
+            conversation = file
+        }
+        return JobLaunch(
+            executableURL: executableURL,
+            workFolder: workFolder,
+            jobID: jobID,
+            resuming: conversation,
+            appEnvironment: environment
+        )
+    }
+
+    // After every run of the job's Claude, so the conversation is in the job's folder whatever ended the run.
+    func keepConversation(jobID: UUID) async {
+        do {
+            if case .file = try await conversations.kept(of: jobID) {
+                logger.notice("The job's conversation is kept in Jobs/\(jobID.uuidString, privacy: .public)")
+            }
+        } catch {
+            logger.error("The job's conversation could not be kept: \((error as NSError).code, privacy: .public)")
+        }
+    }
+
+    // The job's folder with its conversation, its backups in Claude's folder, and a conversation left in Claude's
+    // place: each by its exact path.
+    func deleteFiles(jobID: UUID) async {
+        do {
+            try await conversations.remove(jobID)
+            logger.notice("The job's folder and its kept conversation were removed")
+        } catch {
+            logger.error("A job's files could not be removed: \((error as NSError).code, privacy: .public)")
+        }
     }
 
     // The job's folder, with a copy of each of the user's files its request names, made before the job starts.

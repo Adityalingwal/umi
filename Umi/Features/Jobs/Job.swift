@@ -21,6 +21,8 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     var files: [JobFile] = []
     // The copies of the user's files the job was given, so they are not counted among the files it made.
     var copiedFileNames: [String] = []
+    // Made from #184 on, its conversation is kept, so it can be woken; an older job has none and works as it did.
+    var keepsConversation = false
 
     var isWorking: Bool {
         state == .working
@@ -41,6 +43,14 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     mutating func end(as state: State) {
         self.state = state
         endedAt = .now
+    }
+
+    // The same job works again: its card, name and row stay, its new result and files join it.
+    mutating func wake(saying words: String) {
+        state = .working
+        endedAt = nil
+        steps = []
+        messages.append(words)
     }
 
     // Every step is done and the job has not ended yet.

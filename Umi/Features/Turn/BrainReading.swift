@@ -194,7 +194,7 @@ struct BrainReading {
             pointing: pointing,
             picture: start.picture,
             board: board,
-            jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, jobOfChat: start.jobOfChat),
+            jobs: ChatJobs(jobs: jobs, chatID: question.place.chatID, told: start.jobsTold),
             filesForJob: start.filesForJob,
             mayAskForDocument: mayAskForDocument,
             models: ChatModels(
@@ -296,7 +296,7 @@ extension BrainReading {
             """
             From its own chat the question gets \(exchanges, privacy: .public) earlier exchanges and \
             \(context.files.count, privacy: .public) files; it is told about a job: \
-            \(context.job != nil, privacy: .public)
+            \(!context.jobs.isEmpty, privacy: .public)
             """
         )
         let previous = context.previousChatExchanges.count
@@ -328,14 +328,14 @@ private struct AnswerStart {
     let line: String?
     // The files the question is asked with, so a job its answer starts can get a copy of those it names.
     let filesForJob: [JobUserFile]
-    // The job the question was told about: the only one its answer may stop or message.
-    let jobOfChat: UUID?
+    // The jobs of its chat the question was told about: the only ones its answer may stop or message.
+    let jobsTold: [Job]
     // The 3D models still being built that the question was told about.
     let buildsTold: [ModelBuild]
 
     init(picture: ScreenPicture, line: String?, context: QuestionContext) {
         self.init(
-            picture: picture, line: line, filesForJob: context.files.map(\.forJob), jobOfChat: context.job?.id,
+            picture: picture, line: line, filesForJob: context.files.map(\.forJob), jobsTold: context.jobs,
             buildsTold: context.buildingModels
         )
     }
@@ -344,13 +344,13 @@ private struct AnswerStart {
         picture: ScreenPicture,
         line: String?,
         filesForJob: [JobUserFile],
-        jobOfChat: UUID?,
+        jobsTold: [Job],
         buildsTold: [ModelBuild]
     ) {
         self.picture = picture
         self.line = line
         self.filesForJob = filesForJob
-        self.jobOfChat = jobOfChat
+        self.jobsTold = jobsTold
         self.buildsTold = buildsTold
     }
 
@@ -362,7 +362,7 @@ private struct AnswerStart {
     func adding(_ newLine: String?) -> AnswerStart {
         guard let newLine else { return self }
         return AnswerStart(
-            picture: picture, line: shown(newLine), filesForJob: filesForJob, jobOfChat: jobOfChat,
+            picture: picture, line: shown(newLine), filesForJob: filesForJob, jobsTold: jobsTold,
             buildsTold: buildsTold
         )
     }

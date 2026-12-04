@@ -14,11 +14,26 @@ struct JobLaunch {
     let workFolder: URL
     let arguments: [String]
     let environment: [String: String]
+    // Whether it takes up a conversation the job kept, or starts the job's conversation under its own id.
+    let isResuming: Bool
 
-    init(executableURL: URL, workFolder: URL, jobID: UUID, appEnvironment: [String: String]) {
+    // A wake resumes the kept file by its path, in the job's own work folder. It never gives the id again: from
+    // another folder Claude would start an empty conversation under it without saying so.
+    init(
+        executableURL: URL,
+        workFolder: URL,
+        jobID: UUID,
+        resuming conversation: URL? = nil,
+        appEnvironment: [String: String]
+    ) {
         self.executableURL = executableURL
         self.workFolder = workFolder
-        arguments = Self.arguments(instructions: JobInstructions.text, sessionID: jobID.uuidString.lowercased())
+        isResuming = conversation != nil
+        arguments = Self.arguments(
+            instructions: JobInstructions.text,
+            conversation: conversation.map { ["--resume", $0.path] }
+                ?? ["--session-id", JobConversation.sessionID(of: jobID)]
+        )
         environment = Self.environment(from: appEnvironment)
     }
 
@@ -35,12 +50,13 @@ struct JobLaunch {
 
     // The instructions are Umi's own fixed text, so the log shows them as a placeholder.
     var loggedArguments: String {
-        Self.arguments(instructions: "<Umi's job instructions>", sessionID: "<job id>")
+        let conversation = isResuming ? ["--resume", "<kept conversation>"] : ["--session-id", "<job id>"]
+        return Self.arguments(instructions: "<Umi's job instructions>", conversation: conversation)
             .map { $0.isEmpty ? "\"\"" : $0 }
             .joined(separator: " ")
     }
 
-    private static func arguments(instructions: String, sessionID: String) -> [String] {
+    private static func arguments(instructions: String, conversation: [String]) -> [String] {
         [
             "-p",
             "--input-format", "stream-json",
@@ -57,9 +73,7 @@ struct JobLaunch {
             "--disable-slash-commands",
             "--setting-sources", "",
             "--settings", settings,
-            "--strict-mcp-config",
-            "--no-session-persistence",
-            "--session-id", sessionID
-        ]
+            "--strict-mcp-config"
+        ] + conversation
     }
 }

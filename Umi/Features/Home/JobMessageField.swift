@@ -53,7 +53,7 @@ struct JobMessageField: View {
             let outcome = await jobs.send(message, to: job.id)
             isSending = false
             guard outcome == .done else {
-                problem = JobAsk.message(message, say: nil).line(after: outcome)
+                problem = JobAsk.message(message, job: nil, say: nil).line(after: outcome)
                 return
             }
             if self.message == message {

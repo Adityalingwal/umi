@@ -38,7 +38,12 @@ struct BrainParts {
 
     func makeJobs(folder: URL, workspace: NSWorkspace, memory: MemoryStore) -> Jobs {
         Jobs(
-            runner: ClaudeJobRunner(executable: claudeExecutable, environment: environment, jobsFolder: folder),
+            runner: ClaudeJobRunner(
+                executable: claudeExecutable,
+                environment: environment,
+                jobsFolder: folder,
+                claudeFolder: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude")
+            ),
             opener: JobFileOpener(workspace: workspace),
             records: JobRecords(folder: folder),
             memory: memory
