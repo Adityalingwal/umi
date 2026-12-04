@@ -6,6 +6,7 @@ nonisolated struct ChatDatabase: Sendable {
     struct SavedChat: Sendable {
         let id: UUID
         let messages: [ChatMessage]
+        let carried: [Exchange]
     }
 
     struct Opened: Sendable {
@@ -71,12 +72,20 @@ nonisolated struct ChatDatabase: Sendable {
         return configuration
     }
 
-    // The chat's name and marks go in the same transaction; a chat with no message is not kept, and has no row to name.
-    func write(_ messages: [ChatMessage], name: String?, marks: ChatMarks, chat: UUID) async throws {
+    // The chat's name, marks and carried exchanges go in the same transaction; a chat with no message is not kept, and
+    // has no row to name or to carry for.
+    func write(
+        _ messages: [ChatMessage],
+        carried: [Exchange],
+        name: String?,
+        marks: ChatMarks,
+        chat: UUID
+    ) async throws {
         do {
             try await queue.write { database in
                 try ChatRows.replace(messages, ofChat: chat, in: database)
                 guard !messages.isEmpty else { return }
+                try CarriedRows.replace(carried, ofChat: chat, in: database)
                 try ChatRows.setName(name, ofChat: chat, in: database)
                 try ChatRows.setMarks(marks, ofChat: chat, in: database)
                 try ChatSearchIndex.update(chat: chat, in: database)
@@ -113,9 +122,9 @@ nonisolated struct ChatDatabase: Sendable {
         }
     }
 
-    func messages(ofChat chat: UUID) async throws -> [ChatMessage] {
+    func savedChat(_ chat: UUID) async throws -> SavedChat {
         do {
-            return try await queue.read { database in try ChatRows.messages(ofChat: chat, in: database) }
+            return try await queue.read { database in try Self.savedChat(chat, in: database) }
         } catch let error as DatabaseError {
             throw ChatStoreError(error)
         }
@@ -157,6 +166,14 @@ nonisolated struct ChatDatabase: Sendable {
 
     private static func currentChat(in database: Database) throws -> SavedChat? {
         guard let id = try ChatRows.keptCurrentChatID(in: database) else { return nil }
-        return SavedChat(id: id, messages: try ChatRows.messages(ofChat: id, in: database))
+        return try savedChat(id, in: database)
+    }
+
+    private static func savedChat(_ id: UUID, in database: Database) throws -> SavedChat {
+        SavedChat(
+            id: id,
+            messages: try ChatRows.messages(ofChat: id, in: database),
+            carried: try CarriedRows.exchanges(ofChat: id, in: database)
+        )
     }
 }

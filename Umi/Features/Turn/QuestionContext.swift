@@ -3,7 +3,8 @@ import Foundation
 // What a question is given from the chat it was asked in, and from no other chat: that chat's earlier exchanges, the
 // files its follow-ups are asked with, the job started from it in this run, its board drawing and the note it started
 // from. The two exceptions: a chat the 30-minute rule started is also given the last exchanges of the chat it started
-// after, and the note a chat started from and the files it took along come from the chat where it was asked for.
+// after (saved with it), and the note a chat started from and the files it took along come from the chat where it
+// was asked for.
 struct QuestionContext {
     let earlierExchanges: [Exchange]
     let previousChatExchanges: [Exchange]
@@ -34,8 +35,9 @@ struct QuestionContext {
         }
         self.files = given ?? []
         filesNotRead = notRead
-        earlierExchanges = conversation.exchanges(inChat: question.chatID)
-        previousChatExchanges = conversation.previousChatExchanges(forChat: question.chatID)
+        let window = conversation.window(ofChat: question.chatID)
+        earlierExchanges = window.own
+        previousChatExchanges = window.carried
         note = conversation.note(ofChat: question.chatID)
         job = jobs.first { $0.chatID == question.chatID }
         buildingModels = builds
