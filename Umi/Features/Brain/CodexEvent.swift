@@ -3,15 +3,27 @@ nonisolated enum CodexEvent: Sendable {
     case itemStarted(turnID: String, type: String)
     case error(turnID: String, BrainError, willRetry: Bool)
     case turnEnded(turnID: String, status: String, BrainError?)
+    // What the turn's last request to the model held, and how much of it came from the cache.
+    case usage(turnID: String, input: Int, cached: Int)
+    // Codex let the thread go on its own.
+    case threadClosed
     case other
 
     var turnID: String? {
         switch self {
-        case .text(let turnID, _), .itemStarted(let turnID, _), .error(let turnID, _, _), .turnEnded(let turnID, _, _):
+        case .text(let turnID, _), .itemStarted(let turnID, _), .error(let turnID, _, _), .turnEnded(let turnID, _, _),
+             .usage(let turnID, _, _):
             turnID
-        case .other:
+        case .threadClosed, .other:
             nil
         }
+    }
+
+    func concerns(_ turn: String) -> Bool {
+        if case .threadClosed = self {
+            return true
+        }
+        return turnID == turn
     }
 
     init(method: String, params: [String: Any]) {
@@ -28,6 +40,10 @@ nonisolated enum CodexEvent: Sendable {
             self = turnID.map { .error(turnID: $0, failure, willRetry: willRetry) } ?? .other
         case "turn/completed":
             self = Self.turnEnded(params["turn"] as? [String: Any])
+        case "thread/tokenUsage/updated":
+            self = Self.usage(turnID: turnID, params["tokenUsage"] as? [String: Any])
+        case "thread/closed":
+            self = .threadClosed
         default:
             self = .other
         }
@@ -41,6 +57,14 @@ nonisolated enum CodexEvent: Sendable {
     private static func itemStarted(turnID: String?, type: String?) -> CodexEvent {
         guard let turnID, let type else { return .other }
         return .itemStarted(turnID: turnID, type: type)
+    }
+
+    private static func usage(turnID: String?, _ usage: [String: Any]?) -> CodexEvent {
+        let last = usage?["last"] as? [String: Any]
+        let input = last?["inputTokens"] as? Int
+        let cached = last?["cachedInputTokens"] as? Int
+        guard let turnID, let input, let cached else { return .other }
+        return .usage(turnID: turnID, input: input, cached: cached)
     }
 
     private static func turnEnded(_ turn: [String: Any]?) -> CodexEvent {

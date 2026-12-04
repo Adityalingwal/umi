@@ -104,9 +104,15 @@ final class CodexConnection {
         return stream
     }
 
-    // Unsubscribing lets the warm Codex unload the thread, and with it the question's screen picture.
-    func release(thread threadID: String) {
+    // The thread stays; only this side stops listening to it until the next turn.
+    func stopListening(thread threadID: String) {
         threads.removeValue(forKey: threadID)?.finish()
+    }
+
+    // Unsubscribing lets the warm Codex unload the thread, and with it the screen pictures it was given. A thread that
+    // was released is never given a turn: Codex accepts one and then runs it with nobody listening.
+    func release(thread threadID: String) {
+        stopListening(thread: threadID)
         do {
             try fire("thread/unsubscribe", ["threadId": threadID])
         } catch {

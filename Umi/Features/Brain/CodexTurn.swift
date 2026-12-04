@@ -8,12 +8,15 @@ struct CodexTurn {
 
     func relay(
         answerTo question: BrainQuestion,
+        later changes: KeptContext.Changes?,
         effort: String,
         into continuation: AsyncThrowingStream<String, any Error>.Continuation
     ) async throws {
         let threadID = thread.id
         try await relay(into: continuation) { id in
-            try await CodexTurnRequest.line(id: id, threadID: threadID, effort: effort, question: question)
+            try await CodexTurnRequest.line(
+                id: id, threadID: threadID, effort: effort, question: question, later: changes
+            )
         }
     }
 
@@ -33,14 +36,26 @@ struct CodexTurn {
         line makeLine: (Int) async throws -> Data
     ) async throws {
         let connection = thread.connection
-        defer { connection.release(thread: thread.id) }
         try await CodexGate.checkSignIn(connection)
         try Task.checkCancellation()
         let events = connection.events(forThread: thread.id)
+        defer { connection.stopListening(thread: thread.id) }
         let id = connection.nextRequestID()
         let line = try await makeLine(id)
         try Task.checkCancellation()
-        let started = try await connection.send(line, awaiting: id)
+        let started: [String: Any]
+        do {
+            started = try await connection.send(line, awaiting: id)
+        } catch {
+            logger.notice("Codex did not start the turn on thread \(thread.shortID, privacy: .public)")
+            throw CodexTurnNotStarted()
+        }
+        logger.notice(
+            """
+            Codex turn started on thread \(thread.shortID, privacy: .public), \
+            service tier \(CodexTurnRequest.serviceTier, privacy: .public)
+            """
+        )
         guard let turnID = (started["turn"] as? [String: Any])?["id"] as? String else {
             throw BrainError.failed(.codex)
         }
@@ -61,7 +76,8 @@ struct CodexTurn {
         var failure: BrainError?
         var items: [String: Int] = [:]
         var gap = LookupGap()
-        for await event in events where event.turnID == turnID {
+        var usage: (input: Int, cached: Int)?
+        for await event in events where event.concerns(turnID) {
             try Task.checkCancellation()
             switch event {
             case .text(_, let piece):
@@ -72,21 +88,38 @@ struct CodexTurn {
                 if !Self.answerItemTypes.contains(type) {
                     gap.toolStarted()
                 }
-            case let .error(_, error, willRetry) where willRetry && error == .noInternet:
-                logger.error("Codex could not reach its server, stopping without retries")
-                interrupt(turnID)
-                throw error
-            case let .error(_, error, willRetry) where !willRetry:
-                failure = error
+            case let .error(_, error, willRetry):
+                failure = try failureAfter(error, willRetry: willRetry, turnID: turnID) ?? failure
+            case let .usage(_, input, cached):
+                usage = (input, cached)
+            case .threadClosed:
+                throw threadClosed(pieces: pieces)
             case let .turnEnded(_, status, error):
-                log(items, pieces: pieces)
+                log(items, pieces: pieces, usage: usage)
                 return try finish(status: status, error: error ?? failure, hasText: pieces > 0)
-            case .error, .other:
+            case .other:
                 continue
             }
         }
         try Task.checkCancellation()
         throw BrainError.answerEndedEarly(.codex)
+    }
+
+    // An error that Codex will retry changes nothing, unless it is the loss of the connection: then the turn stops.
+    private func failureAfter(_ error: BrainError, willRetry: Bool, turnID: String) throws -> BrainError? {
+        guard willRetry else { return error }
+        if error == .noInternet {
+            logger.error("Codex could not reach its server, stopping without retries")
+            interrupt(turnID)
+            throw error
+        }
+        return nil
+    }
+
+    // A thread Codex let go before any text came was never told this question.
+    private func threadClosed(pieces: Int) -> any Error {
+        logger.error("Codex closed thread \(thread.shortID, privacy: .public)")
+        return pieces == 0 ? CodexTurnNotStarted() : BrainError.answerEndedEarly(.codex)
     }
 
     private func finish(status: String, error: BrainError?, hasText: Bool) throws {
@@ -110,7 +143,9 @@ struct CodexTurn {
         }
     }
 
-    private func log(_ items: [String: Int], pieces: Int) {
+    private func log(_ items: [String: Int], pieces: Int, usage: (input: Int, cached: Int)?) {
+        let cached = usage.map { "cached \($0.cached) of \($0.input) input tokens" } ?? "cached tokens not reported"
+        logger.notice("Codex's turn on thread \(thread.shortID, privacy: .public): \(cached, privacy: .public)")
         let counts = items.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
         let toolItems = items.filter { !Self.answerItemTypes.contains($0.key) }.values.reduce(0, +)
         let summary = (counts + ["tool items \(toolItems)", "text pieces \(pieces)"]).joined(separator: ", ")
