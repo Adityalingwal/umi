@@ -65,24 +65,6 @@ nonisolated struct ClaudeStablePart {
         blocks.filter { $0.role != nil }.map { Self.message($0, withMark: true) }
     }
 
-    // Every tool, system block and turn in cache order, each as the API gets it.
-    func elements(withMarks: Bool) -> [[String: Any]] {
-        tools + blocks.map { block in
-            block.role == nil ? Self.json(block, withMark: withMarks) : Self.message(block, withMark: withMarks)
-        }
-    }
-
-    // The bytes of the elements in cache order, one after another. Keys are sorted, so the same element is the same
-    // bytes every time.
-    func bytes(withMarks: Bool) throws -> Data {
-        var bytes = Data()
-        for element in elements(withMarks: withMarks) {
-            bytes.append(try Self.serialized(element))
-            bytes.append(UInt8(ascii: "\n"))
-        }
-        return bytes
-    }
-
     var marks: Int {
         blocks.count { $0.isMarked } + (newTurnFiles.isEmpty ? 0 : 1)
     }
