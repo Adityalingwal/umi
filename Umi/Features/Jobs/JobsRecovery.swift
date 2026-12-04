@@ -61,6 +61,9 @@ extension Jobs {
             return
         case .refused(let refusal):
             end(jobID, as: .failed(refusal == .claudeNotSignedIn ? .notSignedIn : .claudeError))
+            if let job = job(jobID) {
+                settledContinuation.yield(job)
+            }
         }
     }
 

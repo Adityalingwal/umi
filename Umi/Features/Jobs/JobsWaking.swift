@@ -4,7 +4,9 @@ import OSLog
 // Carrying a job on from where it stopped, and deleting a job with its chat.
 extension Jobs {
     // Words for a job. A working job takes them in at its next step. A job that has ended, or whose result is in and
-    // is ending, is woken with them instead: they are never dropped, nor answered with "no job is running".
+    // is ending, is woken with them instead: they are never dropped, nor answered with "no job is running". A job
+    // that waits for the internet or for Umi's retry has no process to take them and is not ended: Umi says a job is
+    // running, and the words are not passed on.
     func send(_ message: String, to jobID: UUID? = nil) async -> JobAsk.Outcome {
         if let job = working(jobID), let process, process.canTakeMessages,
            let outcome = await pass(message, to: job, through: process) {

@@ -119,6 +119,7 @@ final class Jobs {
         update(job.id) { $0.end(as: .stopped) }
         guard let process else {
             logger.notice("The job was stopped while it waited")
+            settledContinuation.yield(self.job(job.id) ?? job)
             return true
         }
         folderWatch.stop()
