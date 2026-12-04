@@ -19,8 +19,8 @@ nonisolated struct BrainQuestion: Sendable {
     let userMark: UserMark?
     let givenFiles: [GivenFile]
     // Only on the API road, where a given file's text is read from the cache while the request before it is unchanged:
-    // the exchange of the window (the carried ones first, then the chat's own) whose user turn holds it, or nil for
-    // this question's own turn.
+    // the exchange of the window (the carried ones first, then the chat's own) whose user turn holds it,
+    // or nil for this question's own turn.
     var filesExchange: Int?
     // Where the window of exchanges starts in the chat's whole sequence (BrainWindow.start): the Claude CLI's kept
     // process goes on only while this stays as it was.
