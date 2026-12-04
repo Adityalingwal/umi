@@ -20,7 +20,8 @@ struct SavedJobsTests {
             runner: ClaudeJobRunner(
                 executable: ClaudeExecutable(fileManager: .default, onlyFolder: folder),
                 environment: [:],
-                jobsFolder: folder
+                jobsFolder: folder,
+                claudeFolder: folder
             ),
             opener: JobFileOpener(workspace: .shared),
             records: JobRecords(folder: folder),

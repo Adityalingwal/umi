@@ -2,7 +2,7 @@ import SwiftUI
 
 // The running job, or the last finished one until a new one starts, sits above the chat.
 struct JobSection: View {
-    let showReport: () -> Void
+    let showReport: (UUID) -> Void
     @Environment(Jobs.self) private var jobs
 
     var body: some View {

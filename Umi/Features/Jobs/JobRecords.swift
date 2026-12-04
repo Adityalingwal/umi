@@ -111,8 +111,11 @@ private nonisolated struct Record: Codable {
     let messages: [String]
     let report: String?
     let files: [File]
+    // Absent in the record of a job made before the conversation was kept.
+    let keepsConversation: Bool?
 
     init(_ job: Job) {
+        keepsConversation = job.keepsConversation
         name = job.name
         task = job.task
         started = job.startedAt
@@ -131,7 +134,7 @@ private nonisolated struct Record: Codable {
     }
 
     func job(id: UUID) throws -> Job {
-        Job(
+        var job = Job(
             id: id,
             name: name,
             task: task,
@@ -145,6 +148,8 @@ private nonisolated struct Record: Codable {
                 JobFile(name: try Self.name(in: file.path), kind: file.kind == .document ? .document : .other)
             }
         )
+        job.keepsConversation = keepsConversation ?? false
+        return job
     }
 
     private func jobState() throws -> Job.State {

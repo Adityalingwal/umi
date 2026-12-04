@@ -107,7 +107,8 @@ nonisolated struct JobTagReader {
                 problems.append(.missingMessage)
                 return
             }
-            ask = .message(content, say: say)
+            let job = Self.value(of: attributes.firstMatch(of: /\bjob\s*=\s*"([^"]*)"/.ignoresCase())?.output.1)
+            ask = .message(content, job: job, say: say)
         }
     }
 

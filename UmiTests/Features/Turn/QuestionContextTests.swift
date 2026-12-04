@@ -35,7 +35,7 @@ struct QuestionContextTests {
 
         #expect(contextA.earlierExchanges.map(\.question) == ["Which pier opens first?"])
         #expect(contextA.files.map(\.file.name) == ["Harbor notes.txt"])
-        #expect(contextA.job?.id == job.id)
+        #expect(contextA.jobs.map(\.id) == [job.id])
 
         conversation.startNewChat()
         let inB = conversation.addQuestion("How is the job going?", way: .typed)
@@ -44,7 +44,7 @@ struct QuestionContextTests {
         #expect(inB.chatID != chatA)
         #expect(contextB.earlierExchanges.isEmpty)
         #expect(contextB.files.isEmpty)
-        #expect(contextB.job == nil)
+        #expect(contextB.jobs.isEmpty)
 
         #expect(await conversation.open(chatA))
         conversation.spokenQuestionStarted(inChat: chatA, at: .now.addingTimeInterval(ChatGap.usualLength + 60))
@@ -56,7 +56,7 @@ struct QuestionContextTests {
         #expect(contextC.previousChatExchanges.map(\.question) == ["Which pier opens first?"])
         #expect(contextC.earlierExchanges.isEmpty)
         #expect(contextC.files.isEmpty)
-        #expect(contextC.job == nil)
+        #expect(contextC.jobs.isEmpty)
         #expect(conversation.messages.map(\.text) == ["And the other one?"])
 
         let againInA = conversation.addQuestion("And the third pier?", way: .typed, inChat: chatA)

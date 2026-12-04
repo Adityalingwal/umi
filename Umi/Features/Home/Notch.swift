@@ -83,10 +83,10 @@ final class Notch {
     }
 
     // The report is read, not hovered past, so it stays until a click outside or Esc.
-    func showReport() {
+    func showReport(of jobID: UUID) {
         open()
         isHeld = true
-        panelContent = .report
+        panelContent = .report(jobID)
         logger.notice("The panel shows the job's report")
     }
 

@@ -5,24 +5,24 @@ import OSLog
 // Owns the jobs, saved ones included: the answer that asked for one may end or be stopped while the job goes on.
 @Observable
 final class Jobs {
-    // Newest first; only the newest can be working.
+    // Newest first, in the order they were started: a job that is woken keeps its place.
     private(set) var all: [Job] = []
     @ObservationIgnored let endings: AsyncStream<Job>
     // Every job once its output is over, stopped ones too, with the files it left.
     @ObservationIgnored let settled: AsyncStream<Job>
     @ObservationIgnored private let endingContinuation: AsyncStream<Job>.Continuation
     @ObservationIgnored private let settledContinuation: AsyncStream<Job>.Continuation
-    @ObservationIgnored private let runner: ClaudeJobRunner
-    @ObservationIgnored private let opener: JobFileOpener
-    @ObservationIgnored private let memory: MemoryStore
-    @ObservationIgnored private let savedJobs: SavedJobs
+    @ObservationIgnored let runner: ClaudeJobRunner
+    @ObservationIgnored let opener: JobFileOpener
+    @ObservationIgnored let memory: MemoryStore
+    @ObservationIgnored let savedJobs: SavedJobs
     @ObservationIgnored private let folderWatch: JobFolderWatch
-    @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
-    @ObservationIgnored private let log = JobLog()
-    @ObservationIgnored private var isStarting = false
-    @ObservationIgnored private var startedSinceLaunch: Set<UUID> = []
-    @ObservationIgnored private var process: JobProcess?
-    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
+    @ObservationIgnored let log = JobLog()
+    @ObservationIgnored var isStarting = false
+    // The process of the run that began last; a run's own task follows it until its output is over.
+    @ObservationIgnored var process: JobProcess?
+    @ObservationIgnored var runs: [UUID: Task<Void, Never>] = [:]
 
     init(runner: ClaudeJobRunner, opener: JobFileOpener, records: JobRecords, memory: MemoryStore) {
         self.runner = runner
@@ -34,27 +34,33 @@ final class Jobs {
         (settled, settledContinuation) = AsyncStream.makeStream(of: Job.self)
     }
 
-    // The running job, or the last one until a new one starts.
+    // The working job, or the newest one.
     var shown: Job? {
-        all.first
+        workingJob ?? all.first
     }
 
     var isWorking: Bool {
-        shown?.isWorking == true
+        workingJob != nil
     }
 
     func job(_ jobID: UUID) -> Job? {
         all.first { $0.id == jobID }
     }
 
-    // Saved jobs are never sent anywhere, so only a job started since Umi opened may go to the brain. Newest first.
+    // The jobs that keep their conversation, so the brain can wake them; a saved job from before is never sent
+    // anywhere. Newest first.
     var toldToQuestions: [Job] {
-        all.filter { startedSinceLaunch.contains($0.id) }
+        all.filter(\.keepsConversation)
     }
 
-    // Runs once, before any question is taken, so the saved jobs are older than any job started after it.
+    // Runs once, before any question is taken, so the saved jobs are older than any job started after it. A job that
+    // Umi quit on may have left its conversation in Claude's place; it is moved into the job's folder here.
     func load() async {
-        all.append(contentsOf: await savedJobs.read())
+        let saved = await savedJobs.read()
+        all.append(contentsOf: saved)
+        for job in saved where job.keepsConversation {
+            await runner.keepConversation(jobID: job.id)
+        }
     }
 
     func saved() async {
@@ -95,52 +101,9 @@ final class Jobs {
         return true
     }
 
-    func send(_ message: String, to jobID: UUID? = nil) async -> JobAsk.Outcome {
-        guard let job = working(jobID), let process, process.canTakeMessages else {
-            logger.notice("A message for the job was not passed on: no job is running")
-            return .noJobRunning
-        }
-        do {
-            try await process.send(message: message)
-        } catch is CancellationError {
-            logger.notice("A message for the job was not sent: the question was stopped")
-            return .cancelled
-        } catch {
-            logger.error("A message for the job could not be passed on (\((error as NSError).code, privacy: .public))")
-            return .notDelivered
-        }
-        logger.notice("A message was passed to the job: \(message.count, privacy: .public) characters")
-        update(job.id) { $0.messages.append(message) }
-        return .done
-    }
-
-    // The folder is read again each time, so a file added or removed since the job ended is shown as it is now.
-    func refreshFiles(of jobID: UUID) async {
-        guard let job = job(jobID), !job.isWorking else { return }
-        setFiles(await runner.listedFiles(jobID: jobID), jobID: jobID)
-    }
-
-    // The file is looked for in the folder of the job whose card, page or chat line shows it, never another job's.
-    // False when it is no longer there, so nothing is opened or shown in its place.
-    @discardableResult
-    func open(fileNamed name: String, of jobID: UUID) async -> Bool {
-        guard job(jobID) != nil else { return false }
-        return await opener.open(fileNamed: name, in: runner.workFolder(jobID: jobID))
-    }
-
-    func kind(ofFileNamed name: String, of jobID: UUID) async -> JobFile.Kind? {
-        guard job(jobID) != nil else { return nil }
-        return await opener.kind(ofFileNamed: name, in: runner.workFolder(jobID: jobID))
-    }
-
-    func report(of jobID: UUID) async -> JobReport? {
-        guard let job = job(jobID), case .done = job.state else { return nil }
-        return await runner.readReport(jobID: jobID)
-    }
-
     // At quit the job's process is ended, so no job outlives Umi.
     func stopAtQuit() {
-        following?.cancel()
+        runs.values.forEach { $0.cancel() }
         folderWatch.stop()
         guard let process else { return }
         process.stop()
@@ -163,51 +126,68 @@ final class Jobs {
         }
         // Built right before the job launches, after its files are copied: a running job keeps what it started with.
         let firstMessage = JobInstructions.firstMessage(task: task, memory: memory.jobText())
+        guard let (process, lines) = await begin(launch, firstMessage: firstMessage, jobID: id, chatID: chatID) else {
+            await runner.removeUnusedFolder(jobID: id)
+            return .refused(.couldNotStart)
+        }
+        var job = Job(id: id, name: request.name, task: task, startedAt: .now, chatID: chatID)
+        job.copiedFileNames = prepared.copies.map(\.name)
+        job.keepsConversation = true
+        job.isOfThisLaunch = true
+        all.insert(job, at: 0)
+        savedJobs.save(all[0])
+        follow(lines, of: process, jobID: id)
+        return .started(request)
+    }
+
+    // Starts the job's process and gives it its first message; nil when it could not, with nothing left running.
+    func begin(
+        _ launch: JobLaunch,
+        firstMessage: String,
+        jobID: UUID,
+        chatID: UUID?
+    ) async -> (JobProcess, AsyncStream<String>)? {
         let process = JobProcess(launch: launch)
         do {
             try process.run()
         } catch {
             logger.error("No job started: Claude could not be started (\((error as NSError).code, privacy: .public))")
-            await runner.removeUnusedFolder(jobID: id)
-            return .refused(.couldNotStart)
+            return nil
         }
         folderWatch.stop()
         self.process = process
-        log.started(launch, process: process, jobID: id, chatID: chatID)
-        let lines: AsyncStream<String>
+        log.started(launch, process: process, jobID: jobID, chatID: chatID)
         do {
-            lines = try await process.send(task: firstMessage)
+            return (process, try await process.send(task: firstMessage))
         } catch {
             process.stop()
             if self.process === process {
                 self.process = nil
             }
             logger.error("No job started: the task could not be sent (\((error as NSError).code, privacy: .public))")
-            await runner.removeUnusedFolder(jobID: id)
-            return .refused(.couldNotStart)
+            return nil
         }
-        var job = Job(id: id, name: request.name, task: task, startedAt: .now, chatID: chatID)
-        job.copiedFileNames = prepared.copies.map(\.name)
-        all.insert(job, at: 0)
-        startedSinceLaunch.insert(id)
-        savedJobs.save(all[0])
-        folderWatch.start(jobID: id) { [weak self] files in
-            self?.setFiles(files, jobID: id, whileWorking: true)
-        }
-        following = Task { [weak self] in
-            await self?.follow(lines, of: process, jobID: id)
-        }
-        return .started(request)
     }
 
-    private func follow(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) async {
+    // The folder is watched and the output read until it is over, in a task of the job's own.
+    func follow(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) {
+        folderWatch.start(jobID: jobID) { [weak self] files in
+            self?.setFiles(files, jobID: jobID, whileWorking: true)
+        }
+        runs[jobID] = Task { [weak self] in
+            await self?.read(lines, of: process, jobID: jobID)
+        }
+    }
+
+    private func read(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) async {
         var ending = JobEnding()
         for await line in lines {
             guard !Task.isCancelled else { return }
-            read(JobStreamEvent(line: line), of: process, jobID: jobID, ending: &ending)
+            handle(JobStreamEvent(line: line), of: process, jobID: jobID, ending: &ending)
         }
         guard !Task.isCancelled else { return }
         logger.notice("The job's output ended")
+        await runner.keepConversation(jobID: jobID)
         // The report is written before the result, so it is there once the output has ended.
         let files = await runner.listedFiles(jobID: jobID)
         if let result = ending.result {
@@ -223,12 +203,13 @@ final class Jobs {
             self.process = nil
             folderWatch.stop()
         }
+        runs[jobID] = nil
         if let job = job(jobID) {
             settledContinuation.yield(job)
         }
     }
 
-    private func read(_ event: JobStreamEvent, of process: JobProcess, jobID: UUID, ending: inout JobEnding) {
+    private func handle(_ event: JobStreamEvent, of process: JobProcess, jobID: UUID, ending: inout JobEnding) {
         switch event {
         case let .started(model, apiKeySource, tools):
             log.claudeStarted(model: model, apiKeySource: apiKeySource, tools: tools)
@@ -281,18 +262,26 @@ final class Jobs {
 
     // The listing made while a job works is taken only then, so one that comes late never replaces the one made at
     // its end.
-    private func setFiles(_ files: [JobFile], jobID: UUID, whileWorking: Bool = false) {
+    func setFiles(_ files: [JobFile], jobID: UUID, whileWorking: Bool = false) {
         guard let job = job(jobID), job.isWorking == whileWorking, job.files != files else { return }
         update(jobID) { $0.files = files }
     }
 
+    private var workingJob: Job? {
+        all.first { $0.isWorking }
+    }
+
     // A job's own page names its job, so its Stop or message never reaches another one; the brain names none.
-    private func working(_ jobID: UUID?) -> Job? {
-        guard let job = shown, job.isWorking, jobID == nil || jobID == job.id else { return nil }
+    func working(_ jobID: UUID?) -> Job? {
+        guard let job = workingJob, jobID == nil || jobID == job.id else { return nil }
         return job
     }
 
-    private func update(_ jobID: UUID, _ change: (inout Job) -> Void) {
+    func drop(_ jobID: UUID) {
+        all.removeAll { $0.id == jobID }
+    }
+
+    func update(_ jobID: UUID, _ change: (inout Job) -> Void) {
         guard let index = all.firstIndex(where: { $0.id == jobID }) else { return }
         change(&all[index])
         savedJobs.save(all[index])

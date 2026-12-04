@@ -20,7 +20,8 @@ struct DrawingAnswerChunksTests {
             runner: ClaudeJobRunner(
                 executable: ClaudeExecutable(fileManager: .default, onlyFolder: folder),
                 environment: [:],
-                jobsFolder: folder
+                jobsFolder: folder,
+                claudeFolder: folder
             ),
             opener: JobFileOpener(workspace: .shared),
             records: JobRecords(folder: folder),
@@ -33,7 +34,7 @@ struct DrawingAnswerChunksTests {
             let chatID = UUID()
             var reader = AnswerReader(
                 voice: .silent(), pointing: nil, picture: ScreenPicture(jpegData: Data(), width: 1, height: 1),
-                board: board, jobs: ChatJobs(jobs: jobs, chatID: chatID, jobOfChat: nil), filesForJob: [],
+                board: board, jobs: ChatJobs(jobs: jobs, chatID: chatID, told: []), filesForJob: [],
                 mayAskForDocument: false, written: { _, _ in }
             )
             try await reader.read(Self.stream(of: Self.answer, in: size))

@@ -4,7 +4,7 @@ import SwiftUI
 struct JobBanner: View {
     let job: Job
     let notchHeight: CGFloat
-    let showReport: () -> Void
+    let showReport: (UUID) -> Void
 
     var body: some View {
         if let outcome = JobOutcome(job.state) {
@@ -20,7 +20,7 @@ struct JobBanner: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if outcome.hasReport {
-                        FullReportButton(show: showReport)
+                        FullReportButton(show: { showReport(job.id) })
                     }
                 }
                 Text(outcome.line)
