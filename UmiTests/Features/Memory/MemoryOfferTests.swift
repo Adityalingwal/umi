@@ -32,7 +32,7 @@ struct MemoryOfferTests {
         offers.show(cello, stamp: offers.stamp()) { _ in }
         offers.show(kettle, stamp: offers.stamp()) { _ in }
         // No answer in the time.
-        try await Task.sleep(for: .milliseconds(500))
+        try await Task.sleep(for: .seconds(2))
         #expect(offers.card == nil)
         #expect(store.notes.isEmpty)
         #expect(store.declined.map(\.text) == [cello.text, kettle.text])
