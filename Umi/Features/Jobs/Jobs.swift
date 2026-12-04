@@ -28,6 +28,8 @@ final class Jobs {
     @ObservationIgnored var internet = InternetSignal()
     @ObservationIgnored var internetFollowing: Task<Void, Never>?
     @ObservationIgnored let silenceLimit: Duration
+    // Set as Quit begins: from then on no job starts or is carried on.
+    @ObservationIgnored var isQuitting = false
 
     init(
         runner: ClaudeJobRunner,
@@ -128,6 +130,13 @@ final class Jobs {
         return true
     }
 
+    // Quit begins while its saves are still awaited: no carry-on starts from here, and a pending retry or wait is over.
+    func quitBegins() {
+        isQuitting = true
+        retries.values.forEach { $0.cancel() }
+        internetFollowing?.cancel()
+    }
+
     // At quit the job's process is ended, so no job outlives Umi. A job that was working or waiting carries on when
     // Umi opens.
     func stopAtQuit() {
@@ -175,8 +184,13 @@ final class Jobs {
         _ launch: JobLaunch,
         firstMessage: String,
         jobID: UUID,
-        chatID: UUID?
+        chatID: UUID?,
+        mayStart: () -> Bool = { true }
     ) async -> (JobProcess, AsyncStream<String>)? {
+        guard mayStart() else {
+            logger.notice("No job started: it may no longer start")
+            return nil
+        }
         let process = JobProcess(launch: launch)
         do {
             try process.run()

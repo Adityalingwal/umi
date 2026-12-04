@@ -47,9 +47,10 @@ extension Jobs {
         }
     }
 
+    // The task's handle stays until the carry-on has started or been refused, so Stop cancels it at any point.
     private func retry(_ jobID: UUID) async {
-        retries[jobID] = nil
-        guard job(jobID)?.isWorking == true else { return }
+        defer { retries[jobID] = nil }
+        guard job(jobID)?.isWorking == true, !isQuitting else { return }
         await carryOn(jobID, because: .retry)
     }
 

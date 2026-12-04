@@ -62,8 +62,11 @@ extension Jobs {
         let first = launch.isResuming ? reason.firstMessage : JobInstructions.firstMessage(
             task: JobInstructions.startingOver(task: job.task, words: reason.words), memory: memory.jobText()
         )
-        guard let (process, lines) = await begin(launch, firstMessage: first, jobID: jobID, chatID: job.chatID) else {
-            return await isDeleted(jobID) ? .cancelled : .refused(.couldNotStart)
+        let mayStart = { !Task.isCancelled && self.mayStart(jobID, because: reason) }
+        guard let (process, lines) = await begin(
+            launch, firstMessage: first, jobID: jobID, chatID: job.chatID, mayStart: mayStart
+        ) else {
+            return await notStarted(jobID, mayStart: mayStart)
         }
         guard self.job(jobID) != nil else {
             logger.notice("The woken job was deleted meanwhile, so its process is ended")
@@ -82,6 +85,15 @@ extension Jobs {
         return .woke
     }
 
+    // Nothing started: cancelled when the job was deleted or stopped, or Umi is quitting; refused otherwise.
+    private func notStarted(_ jobID: UUID, mayStart: () -> Bool) async -> JobWake {
+        if await isDeleted(jobID) || !mayStart() {
+            logger.notice("No job woken: it was stopped, or Umi is quitting, before its process started")
+            return .cancelled
+        }
+        return .refused(.couldNotStart)
+    }
+
     // One job runs at a time. Words and "Try again" need none running; Umi's own carry-ons are for the job that is
     // itself waiting, with no process, and for no other.
     private func canCarryOn(_ jobID: UUID, because reason: JobCarryOn) -> Bool {
@@ -89,9 +101,15 @@ extension Jobs {
         return !reason.isUsers && running.id == jobID && process == nil
     }
 
-    // Umi's own carry-on is owed only while the job still waits: a Stop meanwhile ends it for good.
+    // Umi's own carry-on is owed only while the job still waits: a Stop meanwhile ends it for good. None is owed once
+    // Quit has begun.
     private func stillOwed(_ jobID: UUID, to reason: JobCarryOn) -> Bool {
-        reason.isUsers || job(jobID)?.isRunning == true
+        !isQuitting && (reason.isUsers || job(jobID)?.isRunning == true)
+    }
+
+    // Checked right before the process starts: the job is still there and still owed this carry-on.
+    private func mayStart(_ jobID: UUID, because reason: JobCarryOn) -> Bool {
+        job(jobID) != nil && stillOwed(jobID, to: reason)
     }
 
     private func abandon(_ process: JobProcess, _ lines: AsyncStream<String>) async {

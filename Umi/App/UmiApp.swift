@@ -150,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turnParts.stop()
         modelBuilds.stopAtQuit()
         brain?.stop()
+        jobs?.quitBegins()
         guard let conversation else { return .terminateNow }
         let jobs = jobs
         let memory = memory
