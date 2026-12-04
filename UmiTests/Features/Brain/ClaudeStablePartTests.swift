@@ -38,7 +38,6 @@ struct ClaudeStablePartTests {
 
     @Test func aChatTheThirtyMinuteRuleStartedKeepsItsCarriedExchangesAtTheStartOfTheStablePart() async throws {
         let folder = URL.temporaryDirectory.appending(path: "umi-stable-carried-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
         let conversation = Conversation(store: ChatStore(folder: folder))
         await conversation.load()
         let oldChat = conversation.currentChatID
@@ -52,6 +51,7 @@ struct ClaudeStablePartTests {
         var place = spoken
         for number in 1...5 {
             parts.append(try await stablePart(of: place, in: conversation))
+            guard number < 5 else { break }
             answer(place, "New answer \(number).", conversation)
             place = conversation.addQuestion("New question \(number + 1)?", way: .typed, inChat: chat)
         }
@@ -63,11 +63,12 @@ struct ClaudeStablePartTests {
         let afterFourth = try #require(String(data: parts[4], encoding: .utf8))
         #expect(afterFourth.contains("Old question 1?") && afterFourth.contains("Old answer 3."))
         #expect(afterFourth.contains("New answer 4."))
+        await conversation.saved()
+        try FileManager.default.removeItem(at: folder)
     }
 
     @Test func aRelaunchKeepsTheStablePartOfTheChatIncludingItsCarriedExchanges() async throws {
         let folder = URL.temporaryDirectory.appending(path: "umi-stable-relaunch-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
         let conversation = Conversation(store: ChatStore(folder: folder))
         await conversation.load()
         let oldChat = conversation.currentChatID
@@ -90,6 +91,8 @@ struct ClaudeStablePartTests {
         #expect(after.count > before.count)
         let text = try #require(String(data: after, encoding: .utf8))
         #expect(text.contains("Old question 3?") && text.contains("New answer 2."))
+        await relaunched.saved()
+        try FileManager.default.removeItem(at: folder)
     }
 
     private func askThreeOldQuestions(in conversation: Conversation) {
