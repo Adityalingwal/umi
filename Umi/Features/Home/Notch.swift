@@ -76,6 +76,8 @@ final class Notch {
         endedWord = nil
     }
 
+    func doneFaded() { endedWord = nil }
+
     func bannerFolded() {
         banner = nil
     }

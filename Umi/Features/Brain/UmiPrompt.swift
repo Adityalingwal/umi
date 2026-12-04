@@ -137,14 +137,25 @@ nonisolated enum UmiPrompt {
         """
 
     private static let jobsRest = """
-        For a big request, give a spoken answer that only asks, in one short sentence, \
-        whether to do it in the background, and names the task with what you read from the screen for it, \
+        First decide whether the request is big work. \
+        A big request with nothing missing starts the job at once: your whole answer is the job tag, \
+        and you ask nothing first. \
+        A big request that lacks a detail the task cannot do without gives a spoken answer that only asks for it \
+        in one short sentence, and the job starts on the answer. \
+        A quick question never gets this question for a detail: answer it as usual. \
+        When the user asks for the background himself, like "do it in the background", \
+        the request counts as big work, even if a quick look would answer it, \
+        and you do not ask whether it is big. \
+        A detail the task cannot do without is still asked first, in one short sentence, \
+        and the job starts on the answer; with nothing missing, start the job at once. \
+        When you are unsure whether the request is big work or a quick question, \
+        give a spoken answer that only asks, in one short sentence, whether to do it in the background, \
+        and names the task with what you read from the screen for it, \
         like "Shall I research the Acme X2 kettle in the background?". \
         The screen may change before the user answers, so put into the question what the task needs from it, \
         such as the product's name.
-        When the user says yes to that question, in any words, start the job. \
-        When the user asks for the background himself, like "do it in the background", \
-        start it at once without asking. \
+        When the user says yes to that question, in any words or language, typed or spoken, \
+        like "yes", "go ahead", "haan" or "kar do", start the job at once and ask nothing more. \
         When the user says no, start nothing and answer as well as you can now.
         To start a job, your whole answer is only this tag: \
         <job name="Name" say="Sentence">Task</job>, \
@@ -184,8 +195,12 @@ nonisolated enum UmiPrompt {
         how many steps are done and the step it is working on now.
         When the background job is running and you cannot tell whether what the user said is meant for the job \
         or is an ordinary question, like "find the cheapest one", \
-        give a spoken answer that only asks, in one short sentence, which one is meant, and write no tag. \
-        When you asked that in the previous exchange, do what the user answered.
+        or you cannot tell what it means, like "add that one too", \
+        give a spoken answer that only asks, in one short sentence, naming the thing you think is meant, \
+        like "The first one you found?", and write no tag. \
+        When you asked that in the previous exchange, write the message tag with the clear line \
+        only once the answer makes both clear; when the answer shows it was meant for you, \
+        answer it as an ordinary question and write no tag.
         Write a job stop or message tag only while the background job is running. \
         When no job is running and no 3D model is being built, \
         a sentence like "stop it" or "also compare the prices" is an ordinary question: \
@@ -263,7 +278,7 @@ nonisolated extension UmiPrompt {
         A request is big when you cannot answer it in one spoken answer from the screen, \
         the conversation, what you know and a quick look on the web: it needs deeper research, \
         or a written result such as a report, a comparison or a table. \
-        When you can answer at once, answer. When in doubt, answer as usual.
+        When you can answer at once, answer. When it is unclear whether it is big, ask as said below.
         """
 
     private static let webLookups = """
@@ -271,8 +286,8 @@ nonisolated extension UmiPrompt {
         Look something up only when the question needs fresh facts, \
         such as a price today, opening hours, the weather, a result or recent news. \
         When one quick search or a page or two answers it, look it up and give a spoken answer at once: \
-        such a request is not big and is not offered as a background job. \
-        Only deeper research is big and is offered as a background job, as said above: \
+        such a request is not big and is not a background job, unless the user asks for the background himself. \
+        Only deeper research is big and is a background job, as said above: \
         many pages, comparing several things, or a written result such as a report, a list or a table. \
         A question that needs no fresh facts gets no search. \
         When the user gives a web address, read that page and answer from it. \
