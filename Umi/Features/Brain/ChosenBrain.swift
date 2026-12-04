@@ -27,6 +27,8 @@ final class ChosenBrain: Brain {
         choice = brain
         defaults.set(brain.rawValue, forKey: Self.choiceKey)
         logger.notice("The brain is now \(brain.title, privacy: .public)")
+        claude.brainSwitched()
+        codex.brainSwitched()
         prepare(brain)
     }
 

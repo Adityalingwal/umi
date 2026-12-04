@@ -14,6 +14,8 @@ final class CodexKeeper {
     // Why the next question starts a thread when none is kept.
     private var startReason = KeptStartReason.firstInChat
     private var chatInUse: UUID?
+    // The brain was switched while the kept thread was still answering.
+    private var leavesWhenSettled = false
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
 
     // The kept thread when it can answer the question. Otherwise a new thread is to answer it, given the chat's
@@ -40,6 +42,7 @@ final class CodexKeeper {
         let new = CodexKeptThread(thread: thread, for: question)
         _ = new.conversation.context.take(from: question)
         kept = new
+        leavesWhenSettled = false
         startReason = .firstInChat
         let (id, reasonText) = (thread.shortID, reason.rawValue)
         logger.notice("Codex answers with a new thread \(id, privacy: .public): \(reasonText, privacy: .public)")
@@ -56,8 +59,23 @@ final class CodexKeeper {
             forget(answered, because: .afterDocumentTurn)
             return
         }
+        if leavesWhenSettled {
+            forget(answered, because: .brainSwitched)
+            return
+        }
         if let chatInUse, chatInUse != answered.conversation.chatID {
             forget(answered, because: .otherChat)
+        }
+    }
+
+    // The brain was switched: a new thread starts the next time Codex is picked, once any answer the kept one is
+    // giving has ended.
+    func brainSwitched() {
+        guard let kept else { return }
+        if kept.conversation.isAnswering {
+            leavesWhenSettled = true
+        } else {
+            forget(kept, because: .brainSwitched)
         }
     }
 

@@ -64,6 +64,10 @@ final class CodexSubscription: Brain {
         keeper.answerStoppedByUser()
     }
 
+    func brainSwitched() {
+        keeper.brainSwitched()
+    }
+
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
         let before = latestAnswer?.chatID == question.chatID ? latestAnswer?.task : nil

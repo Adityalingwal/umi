@@ -10,6 +10,7 @@ nonisolated enum KeptStartReason: String {
     case filesChanged = "the given files changed"
     case afterDocumentTurn = "the last turn carried the front window's document"
     case afterFailureOrCancel = "the last answer did not end as it should"
+    case brainSwitched = "the brain was switched"
     case loginChanged = "the login changed"
     case threadGone = "Codex no longer had the kept thread"
     case threadStalled = "Codex was silent after the question"
