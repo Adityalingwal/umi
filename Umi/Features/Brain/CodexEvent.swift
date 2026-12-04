@@ -5,6 +5,8 @@ nonisolated enum CodexEvent: Sendable {
     case turnEnded(turnID: String, status: String, BrainError?)
     // What the turn's last request to the model held, and how much of it came from the cache.
     case usage(turnID: String, input: Int, cached: Int)
+    // Anything else Codex says about a turn, such as that it started.
+    case turnNotice(turnID: String)
     // Codex let the thread go on its own.
     case threadClosed
     case other
@@ -12,7 +14,7 @@ nonisolated enum CodexEvent: Sendable {
     var turnID: String? {
         switch self {
         case .text(let turnID, _), .itemStarted(let turnID, _), .error(let turnID, _, _), .turnEnded(let turnID, _, _),
-             .usage(let turnID, _, _):
+             .usage(let turnID, _, _), .turnNotice(let turnID):
             turnID
         case .threadClosed, .other:
             nil
@@ -27,7 +29,7 @@ nonisolated enum CodexEvent: Sendable {
     }
 
     init(method: String, params: [String: Any]) {
-        let turnID = params["turnId"] as? String
+        let turnID = params["turnId"] as? String ?? (params["turn"] as? [String: Any])?["id"] as? String
         switch method {
         case "item/agentMessage/delta":
             self = Self.text(turnID: turnID, piece: params["delta"] as? String)
@@ -45,7 +47,7 @@ nonisolated enum CodexEvent: Sendable {
         case "thread/closed":
             self = .threadClosed
         default:
-            self = .other
+            self = turnID.map { .turnNotice(turnID: $0) } ?? .other
         }
     }
 

@@ -90,9 +90,9 @@ struct CodexTurn {
         var gap = LookupGap()
         var usage: (input: Int, cached: Int)?
         for await event in events {
-            watch.settle()
             try Task.checkCancellation()
             guard event.concerns(turnID) else { continue }
+            watch.settle()
             switch event {
             case .text(_, let piece):
                 pieces += 1
@@ -111,7 +111,7 @@ struct CodexTurn {
             case let .turnEnded(_, status, error):
                 log(items, pieces: pieces, usage: usage)
                 return try finish(status: status, error: error ?? failure, hasText: pieces > 0)
-            case .other:
+            case .turnNotice, .other:
                 continue
             }
         }
@@ -121,12 +121,12 @@ struct CodexTurn {
 
     // The events stopped without the turn's end: Umi gave up on a silent start, or the connection ended.
     private func endOfEvents(turnID: String, pieces: Int, watch: CodexStartWatch) -> any Error {
+        guard pieces == 0 else { return BrainError.answerEndedEarly(.codex) }
         if watch.hasFired {
             logger.error("Codex gave no event for the turn on thread \(thread.shortID, privacy: .public)")
             interrupt(turnID)
             return CodexThreadLost(reason: .threadStalled)
         }
-        guard pieces == 0 else { return BrainError.answerEndedEarly(.codex) }
         logger.error("Codex's connection ended before thread \(thread.shortID, privacy: .public) gave any text")
         return CodexThreadLost(reason: .connectionEnded)
     }
