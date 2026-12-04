@@ -64,13 +64,14 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
         endedAt = .now
     }
 
-    // The same job works again: its card, name and row stay, its new result and files join it. The user's words start
-    // its checklist again and give back Umi's one retry; Umi's own carry-ons change none of that.
+    // The same job works again: its card, name and row stay, its new result and files join it. The user's own doing
+    // (words, "Try again") makes it a job of this launch, told to the brain in full, starts its checklist again for
+    // words and gives back Umi's one retry; Umi's own carry-ons change none of that, so a saved job stays at outline.
     mutating func carryOn(because reason: JobCarryOn) {
         state = .working
         endedAt = nil
-        isOfThisLaunch = true
         guard reason.isUsers else { return }
+        isOfThisLaunch = true
         hasUsedRetry = false
         if case .words(let words) = reason {
             steps = []
