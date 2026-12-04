@@ -1,14 +1,15 @@
 import CryptoKit
 import Foundation
 
-// What a kept conversation (a running Claude process, later a Codex thread) was last given of the three things that
-// sit once in a chat: the memory, the chat's note and the newest given files. A later question carries one of them only
-// when its text differs from what the conversation last got; the conversation is fed the rest every time.
+// What a kept conversation (a running Claude process, later a Codex thread) was last given of the memory, the chat's
+// note and the given files. A later question carries the memory and the note only when their text differs from what the
+// conversation last got; the conversation is fed the rest every time. Any change in the given files' texts (a new set,
+// a file changed in place, a file gone or no longer readable, the set becoming empty) ends the conversation: a new one
+// starts and gets the files as a first question does.
 nonisolated struct KeptContext: Sendable {
     struct Changes: Sendable {
         let memory: Bool
         let note: Bool
-        let files: Bool
     }
 
     private var memory: Data?
@@ -20,12 +21,19 @@ nonisolated struct KeptContext: Sendable {
     mutating func take(from question: BrainQuestion) -> Changes {
         let newMemory = Self.digest([question.memoryText])
         let newNote = question.chatNoteText.map { Self.digest([$0]) }
-        let newFiles = question.givenFileTexts.isEmpty ? nil : Self.digest(question.givenFileTexts)
+        let newFiles = Self.filesDigest(of: question)
         defer {
             (memory, note, files) = (newMemory, newNote, newFiles)
         }
-        return Changes(memory: newMemory != memory, note: newNote != nil && newNote != note,
-                       files: newFiles != nil && newFiles != files)
+        return Changes(memory: newMemory != memory, note: newNote != nil && newNote != note)
+    }
+
+    func givesSameFiles(as question: BrainQuestion) -> Bool {
+        files == Self.filesDigest(of: question)
+    }
+
+    private static func filesDigest(of question: BrainQuestion) -> Data? {
+        question.givenFileTexts.isEmpty ? nil : digest(question.givenFileTexts)
     }
 
     private static func digest(_ texts: [String]) -> Data {

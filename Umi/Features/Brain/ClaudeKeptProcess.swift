@@ -21,8 +21,8 @@ final class ClaudeKeptProcess {
     }
 
     // Nil when the process can answer the question: it is the question's chat, it runs, the window starts where it
-    // started and holds exactly the exchange its last answer made on top of what it held then. Then it is told that
-    // question's count.
+    // started and holds exactly the exchange its last answer made on top of what it held then, and the given files'
+    // texts are the same as at its last question. Then it is told that question's count.
     func reasonNotToAnswer(_ question: BrainQuestion) -> ClaudeStartReason? {
         guard chatID == question.chatID else { return .otherChat }
         guard process.isUsable else { return .notRunning }
@@ -30,6 +30,7 @@ final class ClaudeKeptProcess {
         guard question.windowExchanges == exchanges + 1 else {
             return question.windowExchanges == exchanges ? .askedAgain : .answeredElsewhere
         }
+        guard context.givesSameFiles(as: question) else { return .filesChanged }
         return nil
     }
 

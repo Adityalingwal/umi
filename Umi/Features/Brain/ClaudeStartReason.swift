@@ -6,6 +6,7 @@ nonisolated enum ClaudeStartReason: String {
     case answeredElsewhere = "an exchange was answered elsewhere"
     case askedAgain = "the exchanges did not grow by one"
     case notRunning = "the kept process was not running"
+    case filesChanged = "the given files changed"
     case afterDocumentTurn = "the last turn carried the front window's document"
     case afterFailureOrCancel = "the last answer did not end as it should"
 }

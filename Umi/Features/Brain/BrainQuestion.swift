@@ -105,12 +105,12 @@ nonisolated struct BrainQuestion: Sendable {
         previousChatExchanges.count + earlierExchanges.count
     }
 
-    // Before the pictures, in this order, for a conversation that already holds the earlier exchanges: the memory, the
-    // note and the given files only when they changed (see KeptContext), the briefs and the front document each time.
+    // Before the pictures, in this order, for a conversation that already holds the earlier exchanges: the memory and
+    // the note only when they changed (see KeptContext), the briefs and the front document each time.
     func laterContextTexts(sending changes: KeptContext.Changes) -> [String] {
         let first = [changes.memory ? memoryText : nil, changes.note ? chatNoteText : nil]
         return first.compactMap(\.self) + [boardBrief, jobBrief, modelBrief].compactMap(\.self)
-            + (changes.files ? givenFileTexts : []) + [frontDocument?.documentText].compactMap(\.self)
+            + [frontDocument?.documentText].compactMap(\.self)
     }
 
     var chatNoteText: String? {
