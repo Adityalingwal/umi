@@ -10,12 +10,14 @@ final class ClaudeKeptProcess {
     var context = KeptContext()
     // True from a question's start until its result has been read: a process is never told the next question before.
     var isAnswering = false
+    private(set) var lastTurnCarriedDocument: Bool
 
     init(process: ClaudeProcess, for question: BrainQuestion) {
         self.process = process
         chatID = question.chatID
         windowStart = question.windowStart
         exchanges = question.windowExchanges
+        lastTurnCarriedDocument = question.frontDocument?.carriesContent == true
     }
 
     // Nil when the process can answer the question: it is the question's chat, it runs, the window starts where it
@@ -33,5 +35,6 @@ final class ClaudeKeptProcess {
 
     func continues(with question: BrainQuestion) {
         exchanges = question.windowExchanges
+        lastTurnCarriedDocument = question.frontDocument?.carriesContent == true
     }
 }

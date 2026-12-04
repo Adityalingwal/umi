@@ -13,6 +13,13 @@ nonisolated enum FrontDocument: Sendable {
         return file.frontWindowText
     }
 
+    var carriesContent: Bool {
+        switch self {
+        case .read, .page: true
+        case .offeredFile, .offeredPage: false
+        }
+    }
+
     var line: String? {
         switch self {
         case let .offeredFile(name, kind):

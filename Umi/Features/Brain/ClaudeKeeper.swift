@@ -66,6 +66,10 @@ final class ClaudeKeeper {
             answered.process.stop()
             return
         }
+        if answered.lastTurnCarriedDocument {
+            forget(answered, because: .afterDocumentTurn)
+            return
+        }
         if let chatInUse, chatInUse != answered.chatID {
             forget(answered, because: .otherChat)
         }
