@@ -168,7 +168,7 @@ final class NotchPanel {
             notchHeight: notchHeight,
             openWindow: { [weak self] in self?.openWindow() },
             toggleSettings: { [weak self] in self?.toggleSettings() },
-            showReport: { [weak self] in self?.showReport() }
+            showReport: { [weak self] jobID in self?.showReport(of: jobID) }
         )
         let hostingView = NSHostingView(
             rootView: view.environment(notch).environment(conversation).environment(jobs).environment(builds)
@@ -334,8 +334,8 @@ extension NotchPanel {
         logger.notice("The notch shows a line under it")
     }
 
-    fileprivate func showReport() {
-        notch.showReport()
+    fileprivate func showReport(of jobID: UUID) {
+        notch.showReport(of: jobID)
         sizeToState()
     }
 

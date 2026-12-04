@@ -1,7 +1,8 @@
 import SwiftUI
 
-// The last finished job's report, in the panel made wider.
+// The report of the job whose Full report was pressed, in the panel made wider.
 struct ReportView: View {
+    let jobID: UUID
     @Environment(Jobs.self) private var jobs
     @State private var report: JobReport?
     @State private var isRead = false
@@ -32,9 +33,7 @@ struct ReportView: View {
         }
         // Read once: a job that starts while the page is open never replaces the report shown.
         .task {
-            if let job = jobs.shown {
-                report = await jobs.report(of: job.id)
-            }
+            report = await jobs.report(of: jobID)
             isRead = true
         }
     }

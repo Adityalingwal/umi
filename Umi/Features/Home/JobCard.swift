@@ -2,7 +2,7 @@ import SwiftUI
 
 struct JobCard: View {
     let job: Job
-    let showReport: () -> Void
+    let showReport: (UUID) -> Void
     let open: (JobFile) -> Void
     let stop: () -> Void
 
@@ -19,7 +19,7 @@ struct JobCard: View {
                 }
             }
             if let outcome = JobOutcome(job.state) {
-                JobEnd(outcome: outcome, showReport: showReport)
+                JobEnd(outcome: outcome, showReport: { showReport(job.id) })
             } else {
                 JobWork(job: job)
             }

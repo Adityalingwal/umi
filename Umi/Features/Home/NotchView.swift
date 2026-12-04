@@ -6,7 +6,7 @@ struct NotchView: View {
     let notchHeight: CGFloat
     let openWindow: () -> Void
     let toggleSettings: () -> Void
-    let showReport: () -> Void
+    let showReport: (UUID) -> Void
     @Environment(Notch.self) private var notch
     @Environment(Jobs.self) private var jobs
     @Environment(UnderNotchLine.self) private var underLine
@@ -81,7 +81,7 @@ private struct PanelTopRow: View {
 private struct PanelContent: View {
     let content: PanelPage
     let openWindow: () -> Void
-    let showReport: () -> Void
+    let showReport: (UUID) -> Void
     @Environment(MemoryOffers.self) private var offers
 
     var body: some View {
@@ -112,8 +112,8 @@ private struct PanelContent: View {
             case .settings:
                 SettingsView()
                     .padding(.bottom, 10)
-            case .report:
-                ReportView()
+            case .report(let jobID):
+                ReportView(jobID: jobID)
                     .padding(.bottom, 10)
             }
         }
