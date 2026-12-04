@@ -21,6 +21,10 @@ final class ClaudeBrain: Brain {
         subscription.chatInUseChanged(to: chatID)
     }
 
+    func answerStoppedByUser() {
+        subscription.answerStoppedByUser()
+    }
+
     func stop() {
         answering?.cancel()
         answering = nil

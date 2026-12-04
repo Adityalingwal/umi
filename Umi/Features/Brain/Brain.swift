@@ -8,6 +8,8 @@ protocol Brain {
     func picked() -> any Brain
     // Where the app changes the chat in use: a brain that keeps one conversation per chat lets go of another chat's.
     func chatInUseChanged(to chatID: UUID)
+    // Esc: a brain that keeps a conversation stops and forgets it when its turn was still being read.
+    func answerStoppedByUser()
 }
 
 extension Brain {
@@ -16,4 +18,6 @@ extension Brain {
     }
 
     func chatInUseChanged(to chatID: UUID) {}
+
+    func answerStoppedByUser() {}
 }

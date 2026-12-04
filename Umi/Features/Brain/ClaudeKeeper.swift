@@ -82,6 +82,13 @@ final class ClaudeKeeper {
         forget(kept, because: .otherChat)
     }
 
+    // Esc after the answer's text ended leaves nothing to cancel in the answer's stream, so a turn still being read to
+    // its result is stopped and forgotten here.
+    func answerStoppedByUser() {
+        guard let kept, kept.isAnswering else { return }
+        forget(kept, because: .afterFailureOrCancel)
+    }
+
     // The process stops now and is not kept; the next question starts another for the reason given.
     func forget(_ forgotten: ClaudeKeptProcess, because reason: ClaudeStartReason) {
         forgotten.process.stop()

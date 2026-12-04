@@ -39,6 +39,10 @@ final class ChosenBrain: Brain {
         claude.chatInUseChanged(to: chatID)
     }
 
+    func answerStoppedByUser() {
+        claude.answerStoppedByUser()
+    }
+
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
         picked().answer(question)
     }

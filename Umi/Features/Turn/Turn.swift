@@ -84,6 +84,7 @@ final class Turn {
         parts.escapes += 1
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
+        brain.brain.answerStoppedByUser()
         logger.notice("Esc: the question stopped")
     }
 

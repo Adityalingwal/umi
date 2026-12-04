@@ -47,6 +47,10 @@ final class ClaudeSubscription: Brain {
         keeper.chatInUseChanged(to: chatID)
     }
 
+    func answerStoppedByUser() {
+        keeper.answerStoppedByUser()
+    }
+
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self)
         let before = latestAnswer?.chatID == question.chatID ? latestAnswer?.task : nil
