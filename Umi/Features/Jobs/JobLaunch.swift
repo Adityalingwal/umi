@@ -63,6 +63,7 @@ struct JobLaunch {
             "--input-format", "stream-json",
             "--output-format", "stream-json",
             "--verbose",
+            "--include-partial-messages",
             "--model", ClaudeSubscription.model,
             "--effort", effort,
             "--system-prompt", instructions,
