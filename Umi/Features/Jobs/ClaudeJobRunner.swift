@@ -85,14 +85,17 @@ struct ClaudeJobRunner {
     }
 
     // The job's folder with its conversation, its backups in Claude's folder, and a conversation left in Claude's
-    // place: each by its exact path.
-    func deleteFiles(jobID: UUID) async {
-        do {
-            try await conversations.remove(jobID)
-            logger.notice("The job's folder and its kept conversation were removed")
-        } catch {
-            logger.error("A job's files could not be removed: \((error as NSError).code, privacy: .public)")
+    // place: each by its exact path. False when any could not be removed, each said in the log by its error code.
+    @discardableResult
+    func deleteFiles(jobID: UUID) async -> Bool {
+        let failures = await conversations.remove(jobID)
+        for code in failures {
+            logger.error("A job's files could not be removed (\(code, privacy: .public))")
         }
+        if failures.isEmpty {
+            logger.notice("The job's folder and its kept conversation were removed")
+        }
+        return failures.isEmpty
     }
 
     // The job's folder, with a copy of each of the user's files its request names, made before the job starts.
