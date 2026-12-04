@@ -44,8 +44,8 @@ extension Jobs {
         if let refusal = await runner.refusal() {
             return .refused(log.notWoken(refusal))
         }
-        guard !Task.isCancelled else {
-            logger.notice("No job woken: the question was stopped")
+        guard !Task.isCancelled, self.job(jobID) != nil else {
+            logger.notice("No job woken: the question was stopped or the job was deleted")
             return .cancelled
         }
         let launch: JobLaunch
@@ -53,24 +53,37 @@ extension Jobs {
             launch = try await runner.wakeLaunch(jobID: jobID)
         } catch {
             logger.error("No job woken: Claude could not be prepared (\((error as NSError).code, privacy: .public))")
-            return .refused(.couldNotStart)
+            return await isDeleted(jobID) ? .cancelled : .refused(.couldNotStart)
         }
+        guard !(await isDeleted(jobID)) else { return .cancelled }
         let first = launch.isResuming ? words : JobInstructions.firstMessage(
             task: JobInstructions.startingOver(task: job.task, words: words), memory: memory.jobText()
         )
         guard let (process, lines) = await begin(launch, firstMessage: first, jobID: jobID, chatID: job.chatID) else {
-            return .refused(.couldNotStart)
+            return await isDeleted(jobID) ? .cancelled : .refused(.couldNotStart)
         }
         guard self.job(jobID) != nil else {
             logger.notice("The woken job was deleted meanwhile, so its process is ended")
             process.stop()
+            for await _ in lines {}
+            if self.process === process {
+                self.process = nil
+            }
+            await runner.deleteFiles(jobID: jobID)
             return .cancelled
         }
         log.woke(jobID, resuming: launch.isResuming)
         update(jobID) { $0.wake(saying: words) }
-        startedSinceLaunch.insert(jobID)
         follow(lines, of: process, jobID: jobID)
         return .woke
+    }
+
+    // A job deleted while it was being woken: the folder the wake made again is removed, so nothing of it is left.
+    private func isDeleted(_ jobID: UUID) async -> Bool {
+        guard job(jobID) == nil else { return false }
+        logger.notice("The job was deleted while it was being woken")
+        await runner.deleteFiles(jobID: jobID)
+        return true
     }
 
     // The job's folder and its conversation go with its chat; a job that was working is stopped first.
