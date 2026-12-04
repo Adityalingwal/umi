@@ -27,6 +27,7 @@ final class NotchPanel {
     private var jobChanges: Task<Void, Never>?
     private var cardChanges: Task<Void, Never>?
     private var bannerFolding: Task<Void, Never>?
+    fileprivate let doneFading = NotchDoneTimer()
     private let underLine = UnderNotchLine()
     private var isShowingWorking = false
 
@@ -88,6 +89,7 @@ final class NotchPanel {
     // The banner comes by itself and folds away after a while, or at a click elsewhere.
     func jobEnded(_ job: Job) {
         notch.jobEnded(job)
+        doneFading.cancel()
         guard notch.banner != nil else {
             logger.notice("A job ended with the panel open: its card shows it, so no banner")
             return
@@ -209,6 +211,7 @@ final class NotchPanel {
         logger.notice("The notch \(isWorking ? "shows Working" : "no longer shows Working", privacy: .public) at rest")
         if isWorking {
             bannerFolding?.cancel()
+            doneFading.cancel()
             notch.jobStarted()
         }
         sizeToState()
@@ -221,6 +224,7 @@ final class NotchPanel {
         if let word = restWord {
             logger.notice("The notch shows \(String(describing: word), privacy: .public) at rest")
         }
+        fadeDoneLater()
         sizeToState()
     }
 
@@ -266,6 +270,7 @@ final class NotchPanel {
         settleLine()
         if notch.isOpen {
             bannerFolding?.cancel()
+            doneFading.cancel()
             moves.start { [weak self] in self?.pointerMayHaveLeft() }
             clicks.start { [weak self] click in self?.clicked(at: click.place) }
             resize(window, to: place.openFrame(showing: notch.panelContent), duration: Self.openDuration)
@@ -281,6 +286,20 @@ final class NotchPanel {
 }
 
 extension NotchPanel {
+    // The word shows only once the banner has folded, so its 3 seconds start there; any other change of the word
+    // cancels the wait.
+    fileprivate func fadeDoneLater() {
+        guard notch.endedWord == .done else { return }
+        doneFading.start { [weak self] in self?.fadeDone() }
+    }
+
+    fileprivate func fadeDone() {
+        guard notch.endedWord == .done else { return }
+        notch.doneFaded()
+        logger.notice("The notch no longer shows Done at rest: its 3 seconds are over")
+        sizeToState()
+    }
+
     // The line comes by itself and folds away after a few seconds; not over an open panel, a banner or a card.
     func show(line: String?) {
         guard let line else {
