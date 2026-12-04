@@ -103,9 +103,8 @@ struct ClaudeStablePartTests {
         let opening = chat.withFiles.newTurnFiles()
         #expect(opening.count == 2)
         #expect(opening.map(SentBody.hasMark) == [false, true])
-        #expect(opening.compactMap { $0["text"] as? String } == Array(afterOne.texts(ofMessage: 0).prefix(2)))
-        #expect(chat.withFiles.messages.count == 1)
-        #expect(chat.withFiles.cache.marks == 3 && chat.withFiles.cache.filesAreInNewTurn)
+        #expect(opening.compactMap { $0["text"] as? String } == Array(afterOne.texts(ofMessage: 2).prefix(2)))
+        #expect(chat.withFiles.cache.marks == 4 && chat.withFiles.cache.filesAreInNewTurn)
         chat.withFiles.expectMarks(inNewTurn: 1)
 
         let firstStable = try chat.withFiles.stableBlocks(withMarks: false)
@@ -116,8 +115,9 @@ struct ClaudeStablePartTests {
         #expect(secondStable.count > firstStable.count)
         #expect(!firstText.contains("cache_control"))
 
-        let turn = afterOne.texts(ofMessage: 0)
+        let turn = afterOne.texts(ofMessage: 2)
         #expect(turn.count == 3)
+        #expect(afterOne.texts(ofMessage: 0).allSatisfy { !$0.contains("Pier four opens") })
         #expect(turn[0].contains("Pier four opens at nine.") && turn[1].contains("The ferry leaves at ten."))
         #expect(turn[2].hasSuffix("Which pier opens first?"))
         #expect(afterOne.newTurnFiles().isEmpty)
@@ -142,9 +142,9 @@ struct ClaudeStablePartTests {
         let afterChange = try await sent(for: second, in: chat.conversation)
         answerWithFiles(second, "Pier five.", chat.conversation)
 
-        #expect(afterChange.texts(ofMessage: 0)[0].contains("Pier five opens at nine."))
+        #expect(afterChange.texts(ofMessage: 2)[0].contains("Pier five opens at nine."))
         let changed = expectations.judge(afterChange.cache, started: Self.written)
-        #expect(changed.expected == 0 && changed.reason == "given files in earlier turn 1 changed")
+        #expect(changed.expected == 0 && changed.reason == "given files in earlier turn 3 changed")
         let third = chat.conversation.addQuestion("Is it open?", way: .typed, inChat: chat.first.chatID)
         let afterThird = try await sent(for: third, in: chat.conversation)
         #expect(try afterThird.stableBlocks(withMarks: false).starts(with: afterChange.stableBlocks(withMarks: false)))
@@ -207,6 +207,8 @@ struct ClaudeStablePartTests {
         try "The ferry leaves at ten.".write(to: ferry, atomically: true, encoding: .utf8)
         let conversation = Conversation(store: ChatStore(folder: folder))
         await conversation.load()
+        let warmUp = conversation.addQuestion("Is the harbor open today?", way: .typed)
+        answer(warmUp, "Yes, it is open.", conversation)
         conversation.addWaitingFiles([.file(harbor), .file(ferry)])
         let (first, waiting) = conversation.addQuestionWithWaitingFiles(
             "Which pier opens first?", way: .typed, takingFiles: true
