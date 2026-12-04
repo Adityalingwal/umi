@@ -19,6 +19,8 @@ struct JobSection: View {
                     Task { await jobs.open(fileNamed: file.name, of: job.id) }
                 }, stop: {
                     jobs.stop(job.id)
+                }, tryAgain: {
+                    Task { await jobs.tryAgain(job.id) }
                 })
             }
             .padding(.horizontal, 12)

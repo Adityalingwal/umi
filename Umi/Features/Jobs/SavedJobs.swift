@@ -13,11 +13,13 @@ final class SavedJobs {
         self.records = records
     }
 
-    // A job that was working when Umi quit did not finish. It is not carried on, and it ends with no banner and no
-    // spoken line; its record is written again as it now reads.
+    // A job that keeps its conversation and was working when Umi quit waits to be carried on when Umi opens, with
+    // nothing said; its record is written again as it now reads. An older job has no conversation to carry on: it did
+    // not finish, with no banner and no spoken line.
     func read() async -> [Job] {
         guard !isRead else { return [] }
         isRead = true
+        log.readingFrom(records.folder)
         let reading: JobRecords.Reading
         do {
             reading = try await records.read()
@@ -28,10 +30,11 @@ final class SavedJobs {
         var jobs = reading.jobs
         let quit = jobs.indices.filter { jobs[$0].isWorking }
         for index in quit {
-            jobs[index].state = .failed(.umiQuit)
+            jobs[index].state = jobs[index].keepsConversation ? .waitingForInternet : .failed(.umiQuit)
             save(jobs[index])
         }
-        log.read(reading, quitCount: quit.count)
+        let carriedOn = quit.count { jobs[$0].state == .waitingForInternet }
+        log.read(reading, carriedOnCount: carriedOn, quitCount: quit.count - carriedOn)
         return jobs
     }
 

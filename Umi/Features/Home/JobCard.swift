@@ -5,6 +5,7 @@ struct JobCard: View {
     let showReport: (UUID) -> Void
     let open: (JobFile) -> Void
     let stop: () -> Void
+    let tryAgain: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -14,12 +15,19 @@ struct JobCard: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if job.isWorking {
+                if job.isRunning {
                     JobStopButton(stop: stop)
                 }
             }
-            if let outcome = JobOutcome(job.state) {
-                JobEnd(outcome: outcome, showReport: { showReport(job.id) })
+            if job.state == .waitingForInternet {
+                JobWaiting(job: job)
+            } else if let outcome = JobOutcome(job.state) {
+                JobEnd(
+                    outcome: outcome,
+                    canTryAgain: job.canTryAgain,
+                    showReport: { showReport(job.id) },
+                    tryAgain: tryAgain
+                )
             } else {
                 JobWork(job: job)
             }
@@ -82,9 +90,32 @@ private struct JobChecklist: View {
     }
 }
 
+// Calm text and no error colour: nothing is wrong, the job only waits for the internet.
+private struct JobWaiting: View {
+    let job: Job
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Waiting for the internet", systemImage: "wifi.slash")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                Text("It carries on by itself when the internet is back.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            if !job.steps.isEmpty {
+                JobChecklist(steps: job.steps, current: job.currentStepIndex)
+            }
+        }
+    }
+}
+
 private struct JobEnd: View {
     let outcome: JobOutcome
+    let canTryAgain: Bool
     let showReport: () -> Void
+    let tryAgain: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -95,6 +126,9 @@ private struct JobEnd: View {
                 Spacer(minLength: 0)
                 if outcome.hasReport {
                     FullReportButton(show: showReport)
+                }
+                if canTryAgain {
+                    TryAgainButton(tryAgain: tryAgain)
                 }
             }
             Text(outcome.line)

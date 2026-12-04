@@ -45,8 +45,9 @@ struct JobLog {
         return refusal
     }
 
-    func woke(_ jobID: UUID, resuming: Bool) {
+    func woke(_ jobID: UUID, resuming: Bool, because reason: JobCarryOn) {
         let id = jobID.uuidString
+        logger.notice("The job is carried on because of \(reason.logName, privacy: .public)")
         if resuming {
             let session = JobConversation.sessionID(of: jobID)
             let file = "Jobs/\(id)/\(session).jsonl"
@@ -65,13 +66,31 @@ struct JobLog {
         logger.notice("Umi quits: the job's process \(process.processID, privacy: .public) was ended")
     }
 
+    // Which folder the jobs are read from, so a proof run shows it never reads the real one. Only in the Debug build,
+    // which is the one that takes a folder at launch: its last name is public there, as the chat id is.
+    func readingFrom(_ folder: URL) {
+        #if DEBUG
+        let bundleID = Bundle.main.bundleIdentifier ?? "Umi"
+        let parent = folder.deletingLastPathComponent().lastPathComponent
+        if folder.lastPathComponent == "Jobs", parent == bundleID {
+            logger.notice("The saved jobs are read from Umi's own Jobs folder")
+        } else {
+            let name = folder.lastPathComponent
+            logger.notice("The saved jobs are read from a folder given at launch, named \(name, privacy: .public)")
+        }
+        #endif
+    }
+
     // Only counts and record file names: a record's text is the user's task and the job's result.
-    func read(_ reading: JobRecords.Reading, quitCount: Int) {
+    func read(_ reading: JobRecords.Reading, carriedOnCount: Int, quitCount: Int) {
         let count = reading.jobs.count
         let setAside = JobRecords.setAsideName
         logger.notice("The saved jobs were read: \(count, privacy: .public) jobs")
+        if carriedOnCount > 0 {
+            logger.notice("\(carriedOnCount, privacy: .public) saved jobs were working when Umi quit: they carry on")
+        }
         if quitCount > 0 {
-            logger.notice("Saved jobs working when Umi quit: \(quitCount, privacy: .public), shown as did not finish")
+            logger.notice("Older saved jobs working when Umi quit: \(quitCount, privacy: .public), did not finish")
         }
         for id in reading.setAside {
             let file = Self.recordFile(of: id)

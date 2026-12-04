@@ -11,36 +11,57 @@ final class Jobs {
     // Every job once its output is over, stopped ones too, with the files it left.
     @ObservationIgnored let settled: AsyncStream<Job>
     @ObservationIgnored private let endingContinuation: AsyncStream<Job>.Continuation
-    @ObservationIgnored private let settledContinuation: AsyncStream<Job>.Continuation
+    @ObservationIgnored let settledContinuation: AsyncStream<Job>.Continuation
     @ObservationIgnored let runner: ClaudeJobRunner
     @ObservationIgnored let opener: JobFileOpener
     @ObservationIgnored let memory: MemoryStore
     @ObservationIgnored let savedJobs: SavedJobs
-    @ObservationIgnored private let folderWatch: JobFolderWatch
+    @ObservationIgnored let folderWatch: JobFolderWatch
     @ObservationIgnored let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
     @ObservationIgnored let log = JobLog()
     @ObservationIgnored var isStarting = false
     // The process of the run that began last; a run's own task follows it until its output is over.
     @ObservationIgnored var process: JobProcess?
     @ObservationIgnored var runs: [UUID: Task<Void, Never>] = [:]
+    // Umi's own retry of a job, waiting its few seconds; stopping or deleting the job cancels it.
+    @ObservationIgnored var retries: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var internet = InternetSignal()
+    @ObservationIgnored var internetFollowing: Task<Void, Never>?
+    @ObservationIgnored let silenceLimit: Duration
+    // Set as Quit begins: from then on no job starts or is carried on.
+    @ObservationIgnored var isQuitting = false
 
-    init(runner: ClaudeJobRunner, opener: JobFileOpener, records: JobRecords, memory: MemoryStore) {
+    init(
+        runner: ClaudeJobRunner,
+        opener: JobFileOpener,
+        records: JobRecords,
+        memory: MemoryStore,
+        silenceLimit: Duration = JobSilenceWatch.defaultLimit
+    ) {
         self.runner = runner
         self.opener = opener
         self.memory = memory
+        self.silenceLimit = silenceLimit
         savedJobs = SavedJobs(records: records)
         folderWatch = JobFolderWatch(runner: runner)
         (endings, endingContinuation) = AsyncStream.makeStream(of: Job.self)
         (settled, settledContinuation) = AsyncStream.makeStream(of: Job.self)
     }
 
-    // The working job, or the newest one.
+    // The running job, or the newest one.
     var shown: Job? {
-        workingJob ?? all.first
+        runningJob ?? all.first
     }
 
+    // Working now, waiting for Umi's retry included: the notch says Working. A job waiting for the internet is not
+    // working, so the notch shows nothing for it.
     var isWorking: Bool {
-        workingJob != nil
+        all.contains { $0.isWorking }
+    }
+
+    // Working, or waiting for the internet or for the retry: the one job that runs, so no other starts or wakes.
+    var hasRunningJob: Bool {
+        runningJob != nil
     }
 
     func job(_ jobID: UUID) -> Job? {
@@ -70,7 +91,7 @@ final class Jobs {
     // The job gets a copy of only the files its request names, out of the files the question was asked with.
     func start(_ request: JobRequest, offering offered: [JobUserFile], fromChat chatID: UUID) async -> JobStart {
         log.asked(request, offeredCount: offered.count)
-        guard !isWorking, !isStarting else {
+        guard !hasRunningJob, !isStarting else {
             logger.notice("No job started: a job is running")
             return .refused(.jobRunning)
         }
@@ -87,23 +108,41 @@ final class Jobs {
     }
 
     // The job ends at once: its card says it was stopped and the notch is plain, with no banner and no spoken line.
-    // Its process ends after it, and what it made is listed once its output is over.
+    // Its process ends after it, and what it made is listed once its output is over. A job waiting for the internet
+    // or for Umi's retry has no process; its wait ends with it.
     @discardableResult
     func stop(_ jobID: UUID? = nil) -> Bool {
-        guard let job = working(jobID), let process else {
+        guard let job = working(jobID) else {
             logger.notice("Stop: no job is running")
             return false
         }
+        retries[job.id]?.cancel()
+        retries[job.id] = nil
         update(job.id) { $0.end(as: .stopped) }
+        guard let process else {
+            logger.notice("The job was stopped while it waited")
+            settledContinuation.yield(self.job(job.id) ?? job)
+            return true
+        }
         folderWatch.stop()
         process.stop()
         log.stopped(process)
         return true
     }
 
-    // At quit the job's process is ended, so no job outlives Umi.
+    // Quit begins while its saves are still awaited: no carry-on starts from here, and a pending retry or wait is over.
+    func quitBegins() {
+        isQuitting = true
+        retries.values.forEach { $0.cancel() }
+        internetFollowing?.cancel()
+    }
+
+    // At quit the job's process is ended, so no job outlives Umi. A job that was working or waiting carries on when
+    // Umi opens.
     func stopAtQuit() {
         runs.values.forEach { $0.cancel() }
+        retries.values.forEach { $0.cancel() }
+        internetFollowing?.cancel()
         folderWatch.stop()
         guard let process else { return }
         process.stop()
@@ -145,8 +184,13 @@ final class Jobs {
         _ launch: JobLaunch,
         firstMessage: String,
         jobID: UUID,
-        chatID: UUID?
+        chatID: UUID?,
+        mayStart: () -> Bool = { true }
     ) async -> (JobProcess, AsyncStream<String>)? {
+        guard mayStart() else {
+            logger.notice("No job started: it may no longer start")
+            return nil
+        }
         let process = JobProcess(launch: launch)
         do {
             try process.run()
@@ -169,88 +213,12 @@ final class Jobs {
         }
     }
 
-    // The folder is watched and the output read until it is over, in a task of the job's own.
-    func follow(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) {
-        folderWatch.start(jobID: jobID) { [weak self] files in
-            self?.setFiles(files, jobID: jobID, whileWorking: true)
-        }
-        runs[jobID] = Task { [weak self] in
-            await self?.read(lines, of: process, jobID: jobID)
-        }
-    }
-
-    private func read(_ lines: AsyncStream<String>, of process: JobProcess, jobID: UUID) async {
-        var ending = JobEnding()
-        for await line in lines {
-            guard !Task.isCancelled else { return }
-            handle(JobStreamEvent(line: line), of: process, jobID: jobID, ending: &ending)
-        }
-        guard !Task.isCancelled else { return }
-        logger.notice("The job's output ended")
-        await runner.keepConversation(jobID: jobID)
-        // The report is written before the result, so it is there once the output has ended.
-        let files = await runner.listedFiles(jobID: jobID)
-        if let result = ending.result {
-            let hasReport = files.contains { $0.name == JobInstructions.reportName && $0.kind == .document }
-            logger.notice("The job's folder holds report.md: \(hasReport, privacy: .public)")
-            end(jobID, as: hasReport ? .done(result: result) : .failed(.noReport))
-        }
-        end(jobID, as: .failed(ending.failure ?? .endedEarly))
-        setFiles(files, jobID: jobID)
-        // A stopped job may still be ending after a newer job started; the process and the watch are then the newer
-        // job's.
-        if self.process === process {
-            self.process = nil
-            folderWatch.stop()
-        }
-        runs[jobID] = nil
-        if let job = job(jobID) {
-            settledContinuation.yield(job)
-        }
-    }
-
-    private func handle(_ event: JobStreamEvent, of process: JobProcess, jobID: UUID, ending: inout JobEnding) {
-        switch event {
-        case let .started(model, apiKeySource, tools):
-            log.claudeStarted(model: model, apiKeySource: apiKeySource, tools: tools)
-        case let .toolCalls(names, checklist):
-            log.called(names)
-            if let checklist {
-                updateSteps(JobStep.steps(inChecklist: checklist), jobID: jobID)
-            }
-        case .apiError(let error):
-            logger.error("The job's Claude reported an error: \(String(describing: error), privacy: .public)")
-            ending.failure = error
-        case .connectionLost:
-            logger.error("The job's Claude could not reach its server, so the job stops")
-            end(jobID, as: .failed(.noInternet))
-            process.stop()
-        case let .finished(result, refusedTools):
-            log.refused(refusedTools)
-            ending.result = JobEnding.oneLine(result)
-            process.endInput()
-        case .failed(let refusedTools):
-            log.refused(refusedTools)
-            end(jobID, as: .failed(ending.failure ?? .claudeError))
-            process.endInput()
-        case .other:
-            break
-        }
-    }
-
-    private func updateSteps(_ steps: [JobStep], jobID: UUID) {
-        guard let job = job(jobID), job.isWorking else { return }
-        update(jobID) { $0.steps = steps }
-        let done = steps.count { $0.isDone }
-        logger.notice("The job's checklist: \(done, privacy: .public) of \(steps.count, privacy: .public) steps done")
-    }
-
-    private func end(_ jobID: UUID, as state: Job.State) {
-        guard var job = job(jobID), job.isWorking else { return }
+    func end(_ jobID: UUID, as state: Job.State) {
+        guard var job = job(jobID), job.isRunning else { return }
         job.end(as: state)
         update(jobID) { [job] in $0 = job }
         switch state {
-        case .working, .stopped:
+        case .working, .waitingForInternet, .stopped:
             return
         case .done:
             logger.notice("The job is done")
@@ -267,13 +235,20 @@ final class Jobs {
         update(jobID) { $0.files = files }
     }
 
-    private var workingJob: Job? {
-        all.first { $0.isWorking }
+    // The listing made when a run's output is over is kept whatever comes next (a wait, Umi's retry or the end), so a
+    // job stopped while it waits shows the files it made.
+    func setEndedFiles(_ files: [JobFile], jobID: UUID) {
+        guard let job = job(jobID), job.files != files else { return }
+        update(jobID) { $0.files = files }
+    }
+
+    var runningJob: Job? {
+        all.first { $0.isRunning }
     }
 
     // A job's own page names its job, so its Stop or message never reaches another one; the brain names none.
     func working(_ jobID: UUID?) -> Job? {
-        guard let job = workingJob, jobID == nil || jobID == job.id else { return nil }
+        guard let job = runningJob, jobID == nil || jobID == job.id else { return nil }
         return job
     }
 
@@ -285,17 +260,5 @@ final class Jobs {
         guard let index = all.firstIndex(where: { $0.id == jobID }) else { return }
         change(&all[index])
         savedJobs.save(all[index])
-    }
-}
-
-// What the job's stream said about how it ended, read once its output is over.
-private struct JobEnding {
-    var failure: JobFailure?
-    var result: String?
-
-    // The job ends with a sentence for the voice; any text before it is not that line.
-    static func oneLine(_ result: String) -> String {
-        let lines = result.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        return lines.last { !$0.isEmpty } ?? "The report is in the job's folder."
     }
 }

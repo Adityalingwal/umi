@@ -24,7 +24,8 @@ struct JobLaunch {
         workFolder: URL,
         jobID: UUID,
         resuming conversation: URL? = nil,
-        appEnvironment: [String: String]
+        appEnvironment: [String: String],
+        adding extraEnvironment: [String: String] = [:]
     ) {
         self.executableURL = executableURL
         self.workFolder = workFolder
@@ -34,7 +35,7 @@ struct JobLaunch {
             conversation: conversation.map { ["--resume", $0.path] }
                 ?? ["--session-id", JobConversation.sessionID(of: jobID)]
         )
-        environment = Self.environment(from: appEnvironment)
+        environment = Self.environment(from: appEnvironment).merging(extraEnvironment) { _, added in added }
     }
 
     // A job runs only on the user's Claude subscription, so no key, other server or other provider reaches it.
@@ -62,6 +63,7 @@ struct JobLaunch {
             "--input-format", "stream-json",
             "--output-format", "stream-json",
             "--verbose",
+            "--include-partial-messages",
             "--model", ClaudeSubscription.model,
             "--effort", effort,
             "--system-prompt", instructions,

@@ -36,18 +36,41 @@ struct BrainParts {
         )
     }
 
-    func makeJobs(folder: URL, workspace: NSWorkspace, memory: MemoryStore) -> Jobs {
+    func makeJobs(folder: URL, workspace: NSWorkspace, memory: MemoryStore, defaults: UserDefaults) -> Jobs {
         Jobs(
             runner: ClaudeJobRunner(
                 executable: claudeExecutable,
                 environment: environment,
                 jobsFolder: folder,
-                claudeFolder: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude")
+                claudeFolder: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude"),
+                launchEnvironment: Self.jobProxy(defaults: defaults)
             ),
             opener: JobFileOpener(workspace: workspace),
             records: JobRecords(folder: folder),
-            memory: memory
+            memory: memory,
+            silenceLimit: Self.silenceLimit(defaults: defaults)
         )
+    }
+
+    // A proof cuts the job's internet alone: the proxy is in the job's environment only, never in Umi's or the
+    // brain's.
+    private static func jobProxy(defaults: UserDefaults) -> [String: String] {
+        #if DEBUG
+        if let proxy = defaults.string(forKey: "UmiJobProxy") {
+            return ["HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "https_proxy": proxy, "http_proxy": proxy]
+        }
+        #endif
+        return [:]
+    }
+
+    private static func silenceLimit(defaults: UserDefaults) -> Duration {
+        #if DEBUG
+        let seconds = defaults.integer(forKey: "UmiJobSilenceSeconds")
+        if seconds > 0 {
+            return .seconds(seconds)
+        }
+        #endif
+        return JobSilenceWatch.defaultLimit
     }
 
     // An ephemeral session keeps no cache and no cookies on disk.

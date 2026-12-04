@@ -12,9 +12,17 @@ nonisolated enum JobInstructions {
         return [memoryIntro, memory, task].joined(separator: "\n\n")
     }
 
-    // A job woken with no conversation to take up starts again from its saved task, then what the user said after it.
-    static func startingOver(task: String, words: String) -> String {
-        task + "\n\nThe user then said about this task: " + words
+    // What Umi tells a job it carries on by itself, in place of the user's words.
+    static let carryOnMessage = "Your work was interrupted. Carry on from where you stopped and finish the task."
+
+    // A job woken with no conversation to take up starts again from its saved task, then what the user said after it,
+    // or, when Umi carries it on by itself, that its earlier work was interrupted.
+    static func startingOver(task: String, words: String?) -> String {
+        guard let words else {
+            return task + "\n\nYour earlier work was interrupted and is not remembered; what you made is in your "
+                + "work folder. Carry on from there and finish the task."
+        }
+        return task + "\n\nThe user then said about this task: " + words
     }
 
     private static let memoryIntro = """

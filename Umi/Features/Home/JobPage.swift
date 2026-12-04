@@ -10,7 +10,9 @@ struct JobPage: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        JobPageHeader(job: job) { jobs.stop(job.id) }
+                        JobPageHeader(job: job, stop: { jobs.stop(job.id) }, tryAgain: {
+                            Task { await jobs.tryAgain(job.id) }
+                        })
                         JobPageSection(title: "Task") {
                             Text(job.task)
                                 .font(.system(size: 13))
@@ -22,7 +24,7 @@ struct JobPage: View {
                                 JobPageMessages(messages: job.messages)
                             }
                         }
-                        if job.isWorking {
+                        if job.isRunning {
                             JobPageSection(title: "Progress") {
                                 JobPageWork(job: job)
                             }
@@ -58,6 +60,7 @@ struct JobPage: View {
 private struct JobPageHeader: View {
     let job: Job
     let stop: () -> Void
+    let tryAgain: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -76,8 +79,12 @@ private struct JobPageHeader: View {
                 }
             }
             Spacer(minLength: 0)
-            if job.isWorking {
+            if job.isRunning {
                 JobStopButton(stop: stop)
+                    .padding(.top, 2)
+            }
+            if job.canTryAgain {
+                TryAgainButton(tryAgain: tryAgain)
                     .padding(.top, 2)
             }
         }
@@ -92,6 +99,10 @@ private struct JobPageState: View {
             Label(outcome.title, systemImage: outcome.symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(outcome.tint)
+        } else if state == .waitingForInternet {
+            Label("Waiting for the internet", systemImage: "wifi.slash")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
         } else {
             HStack(spacing: 6) {
                 ProgressView()

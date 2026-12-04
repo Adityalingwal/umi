@@ -11,11 +11,7 @@ nonisolated struct JobRecords: Sendable {
     static let recordName = "job.json"
     static let setAsideName = "job-unreadable.json"
 
-    private let folder: URL
-
-    init(folder: URL) {
-        self.folder = folder
-    }
+    let folder: URL
 
     // Newest first. A folder without a record (a job that never started) is not a job.
     @concurrent
@@ -113,9 +109,12 @@ private nonisolated struct Record: Codable {
     let files: [File]
     // Absent in the record of a job made before the conversation was kept.
     let keepsConversation: Bool?
+    // Absent when Umi has not carried the job on by itself since the user last did.
+    let hasUsedRetry: Bool?
 
     init(_ job: Job) {
         keepsConversation = job.keepsConversation
+        hasUsedRetry = job.hasUsedRetry
         name = job.name
         task = job.task
         started = job.startedAt
@@ -127,6 +126,9 @@ private nonisolated struct Record: Codable {
         let reportPath = Self.path(of: JobInstructions.reportName)
         switch job.state {
         case .working: (state, result, failure, report) = (.working, nil, nil, nil)
+        // Saved as working: a record read by an older Umi stays readable, and a job that waits is carried on at
+        // opening just as a working one is.
+        case .waitingForInternet: (state, result, failure, report) = (.working, nil, nil, nil)
         case .done(let line): (state, result, failure, report) = (.done, line, nil, reportPath)
         case .stopped: (state, result, failure, report) = (.stopped, nil, nil, nil)
         case .failed(let reason): (state, result, failure, report) = (.didNotFinish, nil, reason.rawValue, nil)
@@ -149,6 +151,7 @@ private nonisolated struct Record: Codable {
             }
         )
         job.keepsConversation = keepsConversation ?? false
+        job.hasUsedRetry = hasUsedRetry ?? false
         return job
     }
 
