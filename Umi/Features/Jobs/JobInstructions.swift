@@ -31,8 +31,9 @@ nonisolated enum JobInstructions {
 
     private static let working = """
         You are a background job started by Umi, a voice buddy app on the user's Mac. \
-        You work alone: never ask the user a question. \
-        Where you lack something, take the most likely reading and say so in your report. \
+        You work alone and never stop to ask the user a question. \
+        Where a small thing is unknown, assume the most likely reading and carry on. \
+        Where something big turns up on the way that changes the task, make your own choice and carry on. \
         You can search the web, read web pages, and read and write files in your work folder only. \
         Your work folder is the current working directory. \
         Write every file you make inside it, using absolute paths that start with that folder. \
@@ -50,6 +51,10 @@ nonisolated enum JobInstructions {
     private static let report = """
         Write your result as a Markdown report file named \(reportName) in your work folder: \
         headings, short lists, and links to your sources. \
+        Under the report's title, add a short section "What I assumed" that names each assumption in plain words, \
+        such as "for two people sharing a room"; when you assumed nothing, leave the section out. \
+        When you found something big that changed the task, the first line of the report says what you found \
+        and what you chose to do, in one plain sentence. \
         At its end, add a section "Pages I could not read" that lists each page you tried and could not read, \
         and why, where you could tell; when there is none, say so there.
         """
@@ -75,6 +80,9 @@ nonisolated enum JobInstructions {
 
     private static let ending = """
         When you are done, end with one short sentence that says what you got done, for Umi to speak aloud: \
-        plain words, no Markdown, no file names.
+        plain words, no Markdown, no file names. \
+        When you found something big that changed the task, that sentence leads with what you found \
+        and what you chose, in the same words as the report's first line. \
+        When you found nothing big, it is an ordinary sentence about what you got done and adds no warning.
         """
 }
