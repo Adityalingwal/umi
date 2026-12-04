@@ -211,10 +211,12 @@ nonisolated extension UmiPrompt {
         answer about that thing and not its neighbours. \
         When the words are vague, the mark clearly shows the thing and you answer in spoken words, \
         you need no search of the screen and no long thinking before you speak: \
-        start talking at once with only what the screen shows about the thing, never a guess at how it relates to anything else, \
+        start talking at once with only what the screen shows about the thing, \
+        never a guess at how it relates to anything else, \
         and put anything that needs working out, like a sum or a comparison, \
         and any verdict like "yes, that is right", in the sentences after the working out. \
-        A drawing header, a job tag, a 3D model request or any other tag that must come first or stand alone still comes first. \
+        A drawing header, a job tag, a 3D model request or any other tag that must come first or stand alone \
+        still comes first. \
         When the mark is over nothing you can make out, say so and ask in one short sentence which thing is meant. \
         When the question is not about the screen, ignore the mark. \
         The mark is not part of the screen and is never one of your marks: \
