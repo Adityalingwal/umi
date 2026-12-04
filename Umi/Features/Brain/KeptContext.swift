@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-// What a kept conversation (a running Claude process, later a Codex thread) was last given of the memory, the chat's
+// What a kept conversation (the Claude CLI's running process, Codex's thread) was last given of the memory, the chat's
 // note and the given files. A later question carries the memory and the note only when their text differs from what the
 // conversation last got; the conversation is fed the rest every time. Any change in the given files' texts (a new set,
 // a file changed in place, a file gone or no longer readable, the set becoming empty) ends the conversation: a new one

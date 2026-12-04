@@ -8,7 +8,7 @@ final class ClaudeKeeper {
 
     private(set) var kept: ClaudeKeptProcess?
     // Why the next question starts a process when none is kept.
-    private var startReason = ClaudeStartReason.firstInChat
+    private var startReason = KeptStartReason.firstInChat
     private var chatInUse: UUID?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Brain")
 
@@ -90,7 +90,7 @@ final class ClaudeKeeper {
     }
 
     // The process stops now and is not kept; the next question starts another for the reason given.
-    func forget(_ forgotten: ClaudeKeptProcess, because reason: ClaudeStartReason) {
+    func forget(_ forgotten: ClaudeKeptProcess, because reason: KeptStartReason) {
         forgotten.process.stop()
         guard kept === forgotten else { return }
         kept = nil
