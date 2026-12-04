@@ -24,11 +24,14 @@ final class ChosenBrain: Brain {
 
     func choose(_ brain: BrainKind) {
         guard brain != choice else { return }
+        let outgoing = choice
         choice = brain
         defaults.set(brain.rawValue, forKey: Self.choiceKey)
         logger.notice("The brain is now \(brain.title, privacy: .public)")
-        claude.brainSwitched()
-        codex.brainSwitched()
+        switch outgoing {
+        case .claude: claude.brainSwitched()
+        case .codex: codex.brainSwitched()
+        }
         prepare(brain)
     }
 
