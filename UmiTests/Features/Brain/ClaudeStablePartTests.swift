@@ -98,20 +98,23 @@ struct ClaudeStablePartTests {
     @Test func aGivenFileIsSentOnceWhereItCameAndEveryFollowUpStartsWithItsBytes() async throws {
         let chat = try await askedWithTwoFiles()
         let second = chat.conversation.addQuestion("When does the ferry leave?", way: .typed, inChat: chat.first.chatID)
-        let afterOne = try await sent(for: second, in: chat.conversation)
+        let afterOne = try await sent(for: second, in: chat.conversation, asked: later.addingTimeInterval(86_400))
 
         let opening = chat.withFiles.newTurnFiles()
         #expect(opening.count == 2)
         #expect(opening.map(SentBody.hasMark) == [false, true])
+        #expect(opening.compactMap { $0["text"] as? String } == Array(afterOne.texts(ofMessage: 0).prefix(2)))
         #expect(chat.withFiles.messages.count == 1)
         #expect(chat.withFiles.cache.marks == 3 && chat.withFiles.cache.filesAreInNewTurn)
         chat.withFiles.expectMarks(inNewTurn: 1)
 
         let firstStable = try chat.withFiles.stableBlocks(withMarks: false)
+        let firstText = try #require(String(data: firstStable, encoding: .utf8))
+        #expect(firstText.contains("Pier four opens at nine.") && firstText.contains("The ferry leaves at ten."))
         let secondStable = try afterOne.stableBlocks(withMarks: false)
         #expect(secondStable.starts(with: firstStable))
         #expect(secondStable.count > firstStable.count)
-        #expect(try !#require(String(data: firstStable, encoding: .utf8)).contains("cache_control"))
+        #expect(!firstText.contains("cache_control"))
 
         let turn = afterOne.texts(ofMessage: 0)
         #expect(turn.count == 3)
@@ -230,7 +233,9 @@ struct ClaudeStablePartTests {
         try await sent(for: place, in: conversation).stablePart(withMarks: false)
     }
 
-    private func sent(for place: QuestionPlace, in conversation: Conversation) async throws -> SentBody {
+    private func sent(
+        for place: QuestionPlace, in conversation: Conversation, asked: Date? = nil
+    ) async throws -> SentBody {
         let context = await QuestionContext(
             for: place, conversation: conversation, files: files, jobs: [], board: board
         )
@@ -241,7 +246,7 @@ struct ClaudeStablePartTests {
             userMark: nil, givenFiles: context.files.map(\.file), filesExchange: context.filesExchange,
             asksForChatName: false
         )
-        question.askedAt = later
+        question.askedAt = asked ?? later
         return try await sentBody(of: question)
     }
 
