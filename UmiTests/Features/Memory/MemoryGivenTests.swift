@@ -74,6 +74,7 @@ struct MemoryGivenTests {
     private func given(by store: MemoryStore) -> (question: String, job: String) {
         let question = BrainQuestion(
             text: "What is the weather like?",
+            chatID: UUID(),
             memoryText: store.questionText(),
             screenJPEG: Data(),
             screenWidth: 100,

@@ -2,6 +2,8 @@ import Foundation
 
 nonisolated struct BrainQuestion: Sendable {
     let text: String
+    // The chat it was asked in.
+    let chatID: UUID
     // The memory, built when the question was asked, or the line that it is off.
     let memoryText: String
     let screenJPEG: Data
@@ -24,7 +26,7 @@ nonisolated struct BrainQuestion: Sendable {
     var chatNote: String?
     // Only while the "Suggest next steps" switch in Settings is on.
     var asksForNextSteps = false
-    let askedAt = Date()
+    var askedAt = Date()
 
     var screenSizeText: String {
         "The screen picture is \(screenWidth) by \(screenHeight) pixels."
@@ -74,13 +76,20 @@ nonisolated struct BrainQuestion: Sendable {
         }
     }
 
-    // Before the pictures, in this order, on every road.
+    // Before the pictures on the API road, where the memory, the note and the earlier exchanges are not part of the new
+    // turn: the given files first, then the briefs, then the front window's document.
+    var currentTurnTexts: [String] {
+        givenFiles.compactMap(\.documentText) + [boardBrief, jobBrief, modelBrief].compactMap(\.self)
+            + [frontDocument?.documentText].compactMap(\.self)
+    }
+
+    // Before the pictures, in this order, on the CLI and Codex roads.
     var contextTexts: [String] {
         [memoryText, previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief, modelBrief]
             .compactMap(\.self) + documentTexts
     }
 
-    private var chatNoteText: String? {
+    var chatNoteText: String? {
         chatNote.map { note in
             "This chat started from a note you wrote from an earlier chat, with what this chat needs from it:\n\n"
                 + note
@@ -111,7 +120,7 @@ nonisolated struct BrainQuestion: Sendable {
         return ([heading] + turns).joined(separator: "\n\n")
     }
 
-    private static func dayAndTime(_ date: Date) -> String {
+    static func dayAndTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = .current

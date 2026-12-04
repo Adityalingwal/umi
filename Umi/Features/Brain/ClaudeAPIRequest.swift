@@ -14,29 +14,29 @@ nonisolated struct ClaudeAPIRequest: Sendable {
     let urlRequest: URLRequest
     let pictureCount: Int
     let toolsText: String
+    // Nil for a request that has no chat to judge a cache by.
+    let cache: ClaudeCacheRequest?
 
     @concurrent
     static func make(for question: BrainQuestion, key: ClaudeAPIKey) async throws -> ClaudeAPIRequest {
         guard let url = URL(string: address) else {
             throw ClaudeAPIProblem.cannotConnect(urlErrorCode: URLError.badURL.rawValue)
         }
-        let content = ClaudeContent.blocks(for: question)
+        let stable = ClaudeStablePart(for: question)
+        let content = ClaudeContent.newTurn(for: question)
         let body: [String: Any] = [
             "model": ClaudeSubscription.model,
             "max_tokens": mostTokens,
             "stream": true,
-            "tools": ClaudeAPIWebTools.definitions,
-            "system": [[
-                "type": "text",
-                "text": UmiPrompt.withWebLookups,
-                "cache_control": ["type": "ephemeral", "ttl": "1h"]
-            ]],
-            "messages": [["role": "user", "content": content]],
+            "tools": stable.tools,
+            "system": stable.system,
+            "messages": stable.messages + [["role": "user", "content": content]],
             "output_config": ["effort": ClaudeSubscription.effort]
         ]
+        let cache = ClaudeCacheRequest(chatID: question.chatID, blocks: try stable.cacheBlocks(), marks: stable.marks)
         return try ClaudeAPIRequest(
             body: body, url: url, key: key, content: content,
-            idleLimit: nil, toolsText: ClaudeAPIWebTools.described
+            idleLimit: nil, toolsText: ClaudeAPIWebTools.described, cache: cache
         )
     }
 
@@ -56,7 +56,7 @@ nonisolated struct ClaudeAPIRequest: Sendable {
             "output_config": ["effort": ClaudeSubscription.effort]
         ]
         return try ClaudeAPIRequest(
-            body: body, url: url, key: key, content: content, idleLimit: modelIdleLimit, toolsText: "none"
+            body: body, url: url, key: key, content: content, idleLimit: modelIdleLimit, toolsText: "none", cache: nil
         )
     }
 
@@ -66,7 +66,8 @@ nonisolated struct ClaudeAPIRequest: Sendable {
         key: ClaudeAPIKey,
         content: [[String: Any]],
         idleLimit: TimeInterval?,
-        toolsText: String
+        toolsText: String,
+        cache: ClaudeCacheRequest?
     ) throws {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -76,9 +77,11 @@ nonisolated struct ClaudeAPIRequest: Sendable {
         if let idleLimit {
             request.timeoutInterval = idleLimit
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        // Sorted keys, so the same stable part is the same bytes in every request.
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
         urlRequest = request
         pictureCount = content.count { $0["type"] as? String == "image" }
         self.toolsText = toolsText
+        self.cache = cache
     }
 }
