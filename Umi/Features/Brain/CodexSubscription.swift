@@ -77,8 +77,9 @@ final class CodexSubscription: Brain {
                 turn = thread
                 do {
                     try await relay(question, on: thread, later: later, into: continuation)
-                } catch is CodexTurnNotStarted where later != nil {
-                    keeper.forget(thread, because: .threadGone)
+                } catch {
+                    guard let reason = Self.reasonToTryAgain(error, onKeptThread: later != nil) else { throw error }
+                    keeper.forget(thread, because: reason)
                     try Task.checkCancellation()
                     (thread, later) = try await threadToAnswer(question)
                     turn = thread
@@ -92,6 +93,10 @@ final class CodexSubscription: Brain {
             } catch let error as BrainError {
                 turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
                 continuation.finish(throwing: error)
+            } catch where Self.reasonToTryAgain(error, onKeptThread: true) != nil {
+                logger.error("Codex gave no answer from a new thread either")
+                turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
+                continuation.finish(throwing: BrainError.failed(.codex))
             } catch {
                 logger.error("Codex failed unexpectedly: \(error.localizedDescription)")
                 turn.map { keeper.forget($0, because: .afterFailureOrCancel) }
@@ -103,6 +108,16 @@ final class CodexSubscription: Brain {
             answering.cancel()
         }
         return stream
+    }
+
+    // Why a question is sent once more on a new thread: a kept thread Codex dropped before the turn began, or a thread
+    // that gave no text and will give none (a first thread too).
+    private static func reasonToTryAgain(_ error: any Error, onKeptThread isKept: Bool) -> KeptStartReason? {
+        switch error {
+        case let lost as CodexThreadLost: lost.reason
+        case is CodexTurnNotStarted where isKept: .threadGone
+        default: nil
+        }
     }
 
     // The second call of a 3D model runs in a thread of its own on the same Codex, with the 3D prompt as its

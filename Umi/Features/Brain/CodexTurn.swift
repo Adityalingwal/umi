@@ -102,7 +102,9 @@ struct CodexTurn {
             }
         }
         try Task.checkCancellation()
-        throw BrainError.answerEndedEarly(.codex)
+        guard pieces == 0 else { throw BrainError.answerEndedEarly(.codex) }
+        logger.error("Codex's connection ended before thread \(thread.shortID, privacy: .public) gave any text")
+        throw CodexThreadLost(reason: .connectionEnded)
     }
 
     // An error that Codex will retry changes nothing, unless it is the loss of the connection: then the turn stops.
