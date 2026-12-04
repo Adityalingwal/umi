@@ -4,7 +4,7 @@ import Foundation
 enum ChatChanges {
     // Deleting every chat stops a running answer, and deleting one chat stops its own; opening another chat leaves it
     // running. Each chat keeps its own files, drawing and half-typed text, so an opening only hides the board; a
-    // drawing still being drawn goes on for its own chat.
+    // drawing still being drawn goes on for its own chat. Every change of the chat in use is told to the turn's brain.
     static func follow(
         _ changes: (clears: AsyncStream<Void>, deletions: AsyncStream<UUID>),
         of conversation: Conversation,
@@ -16,6 +16,7 @@ enum ChatChanges {
             group.addTask {
                 for await _ in changes.clears {
                     await clearChat(turn: turn, board: board, conversation: conversation, builds: builds)
+                    await turn.chatInUseChanged(to: conversation.currentChatID)
                 }
             }
             group.addTask {
@@ -26,6 +27,7 @@ enum ChatChanges {
             group.addTask {
                 for await _ in conversation.chatOpenings {
                     await board.chatOpened()
+                    await turn.chatInUseChanged(to: conversation.currentChatID)
                 }
             }
         }

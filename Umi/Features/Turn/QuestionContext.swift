@@ -12,6 +12,8 @@ struct QuestionContext {
     let files: [GivenFiles.Given]
     // Where the files sit in the API request: in the user turn of this exchange of the window, or nil for the question.
     let filesExchange: Int?
+    // Where the window of exchanges starts in the chat's whole sequence, for the brain that keeps a conversation.
+    let windowStart: Int
     // Files of the chat's earlier question that cannot be read now (moved, deleted, grown too large); Umi says so in
     // one line, once per file in a run.
     let filesNotRead: [GivenFiles.CannotRead]
@@ -41,6 +43,7 @@ struct QuestionContext {
         }
         self.files = given ?? []
         filesExchange = own == nil ? window.filesExchange : nil
+        windowStart = window.start
         filesNotRead = notRead
         earlierExchanges = window.own
         previousChatExchanges = window.carried

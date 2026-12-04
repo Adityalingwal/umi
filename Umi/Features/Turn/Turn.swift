@@ -84,6 +84,7 @@ final class Turn {
         parts.escapes += 1
         guard isAnswering || parts.pointing?.isShowing == true || cursorStage.isFailed else { return }
         cancel()
+        brain.brain.answerStoppedByUser()
         logger.notice("Esc: the question stopped")
     }
 
@@ -295,6 +296,11 @@ extension Turn {
     // Clear chat also forgets the files of a question still being answered.
     func forgetFiles() {
         files.forget()
+    }
+
+    // A brain that keeps a conversation per chat lets go of the chat that is no longer in use.
+    func chatInUseChanged(to chatID: UUID) {
+        brain.brain.chatInUseChanged(to: chatID)
     }
 
     // A click on a "Drew …" line stops whatever is being answered, as a new hold does, and says the drawing again with

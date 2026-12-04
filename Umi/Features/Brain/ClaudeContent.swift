@@ -1,8 +1,10 @@
 import Foundation
 
 nonisolated enum ClaudeContent {
-    static func blocks(for question: BrainQuestion) -> [[String: Any]] {
-        let context = question.contextTexts.map(text)
+    // `later` is nil for the first question of a process, which gets the chat's earlier exchanges as text; a later one
+    // gets only what changed.
+    static func blocks(for question: BrainQuestion, later changes: KeptContext.Changes? = nil) -> [[String: Any]] {
+        let context = (changes.map(question.laterContextTexts(sending:)) ?? question.contextTexts).map(text)
         let pictures = ([question.screenJPEG] + question.givenPictures).map(image)
         return context + pictures + question.closingLines.map(text)
     }

@@ -8,7 +8,8 @@ nonisolated enum ClaudeStreamEvent {
     case messageEnded
     case apiError(BrainError)
     case connectionLost
-    case finished
+    // The cached tokens the turn's result reports, when it does.
+    case finished(cacheRead: Int?, cacheCreated: Int?)
     case failed
     case other
 
@@ -32,7 +33,13 @@ nonisolated enum ClaudeStreamEvent {
         case "stream_event":
             self = Self.streamEvent(object["event"] as? [String: Any])
         case "result":
-            self = object["is_error"] as? Bool == true ? .failed : .finished
+            let usage = object["usage"] as? [String: Any]
+            self = object["is_error"] as? Bool == true
+                ? .failed
+                : .finished(
+                    cacheRead: usage?["cache_read_input_tokens"] as? Int,
+                    cacheCreated: usage?["cache_creation_input_tokens"] as? Int
+                )
         default:
             self = .other
         }
