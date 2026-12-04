@@ -67,14 +67,9 @@ nonisolated struct ClaudeStablePart {
 
     // Every tool, system block and turn in cache order, each as the API gets it.
     func elements(withMarks: Bool) -> [[String: Any]] {
-        let earlier = tools + blocks.map { block in
+        tools + blocks.map { block in
             block.role == nil ? Self.json(block, withMark: withMarks) : Self.message(block, withMark: withMarks)
         }
-        guard !newTurnFiles.isEmpty else { return earlier }
-        let opening = newTurnFiles.indices.map { index in
-            Self.text(newTurnFiles[index], withMark: withMarks && index == newTurnFiles.count - 1)
-        }
-        return earlier + [["role": "user", "content": opening]]
     }
 
     // The bytes of the elements in cache order, one after another. Keys are sorted, so the same element is the same
