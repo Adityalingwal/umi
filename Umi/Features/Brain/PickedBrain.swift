@@ -18,7 +18,7 @@ struct PickedBrain: Brain {
         logger.notice("Asking \(kind.title, privacy: .public)")
         switch kind {
         case .claude: return claude.answer(question)
-        case .codex: return codex.answer(question)
+        case .codex: return CodexWithClaudeBehind(codex: codex, claude: claude).answer(question)
         }
     }
 
@@ -26,7 +26,7 @@ struct PickedBrain: Brain {
         logger.notice("Asking \(kind.title, privacy: .public) for a 3D model")
         switch kind {
         case .claude: return claude.makeModel(request)
-        case .codex: return codex.makeModel(request)
+        case .codex: return CodexWithClaudeBehind(codex: codex, claude: claude).makeModel(request)
         }
     }
 }
