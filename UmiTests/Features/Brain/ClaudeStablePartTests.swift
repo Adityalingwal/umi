@@ -6,6 +6,14 @@ struct ClaudeStablePartTests {
     private let chatID = UUID()
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
     private let later = Date(timeIntervalSince1970: 1_800_000_000 + 27 * 3600 + 7 * 60)
+    private let files = GivenFiles()
+    private let board: Board
+
+    // Never the open chat, so the board draws out of sight and no window shows while the tests run.
+    init() {
+        let content = BoardContent()
+        board = Board(content: content, window: BoardWindow(content: content)) { _ in false }
+    }
 
     @Test func theRequestForTheNextQuestionStartsWithTheBytesOfTheStablePartBefore() async throws {
         let note = "Choosing a laptop."
@@ -26,6 +34,89 @@ struct ClaudeStablePartTests {
             #expect(body.isSortedKeyEncoded)
             body.expectMarks()
         }
+    }
+
+    @Test func aChatTheThirtyMinuteRuleStartedKeepsItsCarriedExchangesAtTheStartOfTheStablePart() async throws {
+        let folder = URL.temporaryDirectory.appending(path: "umi-stable-carried-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let conversation = Conversation(store: ChatStore(folder: folder))
+        await conversation.load()
+        let oldChat = conversation.currentChatID
+        askThreeOldQuestions(in: conversation)
+        conversation.spokenQuestionStarted(inChat: oldChat, at: .now.addingTimeInterval(ChatGap.usualLength + 60))
+        let (spoken, _) = conversation.addSpokenQuestion("New question 1?")
+        let chat = spoken.chatID
+        #expect(chat != oldChat)
+
+        var parts: [Data] = []
+        var place = spoken
+        for number in 1...5 {
+            parts.append(try await stablePart(of: place, in: conversation))
+            answer(place, "New answer \(number).", conversation)
+            place = conversation.addQuestion("New question \(number + 1)?", way: .typed, inChat: chat)
+        }
+
+        for (before, after) in zip(parts, parts.dropFirst()) {
+            #expect(after.starts(with: before))
+            #expect(after.count > before.count)
+        }
+        let afterFourth = try #require(String(data: parts[4], encoding: .utf8))
+        #expect(afterFourth.contains("Old question 1?") && afterFourth.contains("Old answer 3."))
+        #expect(afterFourth.contains("New answer 4."))
+    }
+
+    @Test func aRelaunchKeepsTheStablePartOfTheChatIncludingItsCarriedExchanges() async throws {
+        let folder = URL.temporaryDirectory.appending(path: "umi-stable-relaunch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let conversation = Conversation(store: ChatStore(folder: folder))
+        await conversation.load()
+        let oldChat = conversation.currentChatID
+        askThreeOldQuestions(in: conversation)
+        conversation.spokenQuestionStarted(inChat: oldChat, at: .now.addingTimeInterval(ChatGap.usualLength + 60))
+        let (spoken, _) = conversation.addSpokenQuestion("New question 1?")
+        answer(spoken, "New answer 1.", conversation)
+        let second = conversation.addQuestion("New question 2?", way: .typed, inChat: spoken.chatID)
+        let before = try await stablePart(of: second, in: conversation)
+        answer(second, "New answer 2.", conversation)
+        await conversation.saved()
+
+        let relaunched = Conversation(store: ChatStore(folder: folder))
+        await relaunched.load()
+        #expect(relaunched.currentChatID == spoken.chatID)
+        let third = relaunched.addQuestion("New question 3?", way: .typed)
+        let after = try await stablePart(of: third, in: relaunched)
+
+        #expect(after.starts(with: before))
+        #expect(after.count > before.count)
+        let text = try #require(String(data: after, encoding: .utf8))
+        #expect(text.contains("Old question 3?") && text.contains("New answer 2."))
+    }
+
+    private func askThreeOldQuestions(in conversation: Conversation) {
+        for number in 1...3 {
+            let question = conversation.addQuestion("Old question \(number)?", way: .typed)
+            answer(question, "Old answer \(number).", conversation)
+        }
+    }
+
+    private func answer(_ question: QuestionPlace, _ text: String, _ conversation: Conversation) {
+        conversation.writeAnswer(text, to: question)
+        conversation.endAnswer(to: question)
+    }
+
+    // The request for a question of a real chat: its exchanges come through QuestionContext, then the real builder.
+    private func stablePart(of place: QuestionPlace, in conversation: Conversation) async throws -> Data {
+        let context = await QuestionContext(
+            for: place, conversation: conversation, files: files, jobs: [], board: board
+        )
+        var question = BrainQuestion(
+            text: "What next?", chatID: place.chatID, memoryText: "Memory is off.", screenJPEG: Data([1, 2, 3]),
+            screenWidth: 100, screenHeight: 100, earlierExchanges: context.earlierExchanges,
+            previousChatExchanges: context.previousChatExchanges, boardBrief: nil, jobBrief: nil, modelBrief: nil,
+            userMark: nil, givenFiles: [], asksForChatName: false
+        )
+        question.askedAt = later
+        return try await sentBody(of: question).stablePart(withMarks: false)
     }
 
     private func sentBody(of question: BrainQuestion) async throws -> SentBody {
