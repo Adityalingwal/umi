@@ -26,6 +26,7 @@ struct ChatJobs {
             guard let id = workingID ?? told.first?.id else { return .noJobRunning }
             return await jobs.send(message, to: id)
         }
+        Self.logger.notice("The message names the job by its reference \(reference, privacy: .public)")
         guard let job = JobReference.job(reference, in: told) else {
             Self.logger.notice("The message names a job that is none of the chat's")
             return .noSuchJob
