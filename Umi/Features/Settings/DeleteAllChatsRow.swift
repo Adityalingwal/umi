@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Every chat goes, with a set-aside store; the jobs stay. It asks first.
+// Every chat goes, with a set-aside store and its jobs. It asks first.
 struct DeleteAllChatsRow: View {
     @Environment(UmiSettings.self) private var settings
     @State private var isAsking = false
@@ -22,7 +22,7 @@ struct DeleteAllChatsRow: View {
                 settings.deleteAllChatsCancelled()
             }
         } message: {
-            Text("Every chat, with its messages and pictures, is deleted from this Mac. Jobs stay. No undo.")
+            Text("Every chat, with its messages, pictures and jobs, is deleted from this Mac. No undo.")
         }
     }
 }

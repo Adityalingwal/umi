@@ -51,7 +51,7 @@ struct WindowColumn: View {
             Button("Delete", role: .destructive) { notch.delete(chat) }
             Button("Cancel", role: .cancel) { notch.cancelDelete() }
         } message: { _ in
-            Text("Its messages and pictures are deleted from this Mac. Its jobs stay. This cannot be undone.")
+            Text("Its messages, pictures and jobs are deleted from this Mac. This cannot be undone.")
         }
     }
 }

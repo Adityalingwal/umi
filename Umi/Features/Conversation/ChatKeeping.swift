@@ -22,7 +22,8 @@ extension Conversation {
         shelf.mark(chatID, { $0.restore($1) }, logging: "A chat was restored")
     }
 
-    // A running answer in it was stopped first, so nothing of it is written after. Its jobs keep their own folders.
+    // A running answer in it was stopped first, so nothing of it is written after. Its jobs are deleted after this, in
+    // the chat changes.
     func delete(_ chatID: UUID) {
         if chatID == currentChatID {
             startNewChat(replacingCurrent: true)
