@@ -3,17 +3,16 @@ import OSLog
 
 // The 30-minute rule. A spoken question goes to the chat current at key-down only while that chat was active within the
 // gap: a question asked in it, a file given to it, a job's end line landing in it, or the user opening or starting it.
-// After that it starts a new chat, which is told the previous chat's last exchanges from before it started, until it
-// has as many of its own. Nothing of it is saved; it holds for this run.
+// After that it starts a new chat, which carries the previous chat's last exchanges from before it started; the chat
+// keeps them (ChatShelf). The link to the chat before it holds for this run only.
 struct ChatGap {
     static let usualLength: TimeInterval = 30 * 60
     private static let carriedCount = 3
 
-    // The chat a new chat started after, and when. Until its first kept exchange the new chat is only tried, and the
-    // chat before it comes back if the user went nowhere else since (the navigation it was started at).
+    // The chat a new chat started after. Until its first kept exchange the new chat is only tried, and the chat before
+    // it comes back if the user went nowhere else since (the navigation it was started at).
     private struct Link {
         let previousChat: UUID
-        let startedAt: Date
         var triedAtNavigation: Int?
     }
 
@@ -63,7 +62,7 @@ struct ChatGap {
     }
 
     mutating func started(_ chatID: UUID, after previousChat: UUID, atNavigation navigation: Int) {
-        links[chatID] = Link(previousChat: previousChat, startedAt: .now, triedAtNavigation: navigation)
+        links[chatID] = Link(previousChat: previousChat, triedAtNavigation: navigation)
         #if DEBUG
         logger.notice("The new chat \(chatID, privacy: .public) started after \(previousChat, privacy: .public)")
         #endif
@@ -84,17 +83,9 @@ struct ChatGap {
         return link.previousChat
     }
 
-    // Read from the previous chat when asked for, so a chat no longer kept carries nothing; only what was asked there
-    // before the new chat started.
-    func carriedExchanges(
-        into chatID: UUID,
-        ownCount: Int,
-        messagesOf messages: (UUID) -> [ChatMessage]?
-    ) -> [Exchange] {
-        guard ownCount < Self.carriedCount, let link = links[chatID],
-              let previous = messages(link.previousChat) else { return [] }
-        let beforeStart = previous.prefix { !($0.author == .user && $0.time >= link.startedAt) }
-        return Array(Exchange.latest(in: Array(beforeStart)).suffix(Self.carriedCount))
+    // The last exchanges of the chat before, as they stand when the new chat starts.
+    static func carriedExchanges(from previousMessages: [ChatMessage]) -> [Exchange] {
+        Array(Exchange.all(in: previousMessages).suffix(carriedCount))
     }
 
     // The chat a chat the 30-minute rule started came after.

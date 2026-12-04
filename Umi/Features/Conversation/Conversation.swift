@@ -47,19 +47,6 @@ final class Conversation {
         shelf.summaries(alsoListing: currentChatID)
     }
 
-    // Only the chat's own exchanges, each with the time its question was asked.
-    func exchanges(inChat chatID: UUID) -> [Exchange] {
-        Exchange.latest(in: shelf.messages(of: chatID) ?? [])
-    }
-
-    // Only a chat the 30-minute rule started is told the last exchanges of the chat it started after, while it has
-    // fewer than that many of its own; nothing is carried from an archived chat.
-    func previousChatExchanges(forChat chatID: UUID) -> [Exchange] {
-        gap.carriedExchanges(into: chatID, ownCount: exchanges(inChat: chatID).count) { [shelf] in
-            shelf.marks(of: $0).isArchived ? nil : shelf.messages(of: $0)
-        }
-    }
-
     // Runs once, before any question is taken, so no save can replace a chat before it is read.
     func load() async {
         guard let current = await shelf.load() else {
@@ -289,11 +276,12 @@ final class Conversation {
         chatOpeningContinuation.yield()
     }
 
-    // The chat it started after gives it nothing but its last exchanges: no waiting file is taken along.
+    // The chat it started after gives it nothing but its last exchanges, copied now unless that chat is archived: no
+    // waiting file is taken along.
     private func startChat(after previousChat: UUID) -> UUID {
         navigations += 1
         let chatID = UUID()
-        shelf.start(chatID)
+        shelf.start(chatID, after: previousChat)
         gap.started(chatID, after: previousChat, atNavigation: navigations)
         makeCurrent(chatID)
         return chatID
@@ -388,6 +376,7 @@ extension Conversation {
     // Saved out of the new chat first: a message's id is kept in one chat's rows only.
     private func putBack(_ exchange: [ChatMessage], from chatID: UUID, into source: UUID?) {
         shelf.change(chatID) { $0.removeAll { message in exchange.contains { $0.id == message.id } } }
+        shelf.stopCarrying(into: chatID)
         save(chatID)
         gap.stopCarrying(into: chatID)
         guard let source else {

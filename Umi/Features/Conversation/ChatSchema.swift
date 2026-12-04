@@ -23,6 +23,7 @@ nonisolated enum ChatSchema {
         migrator.registerMigration("chatDrawings", migrate: createDrawings)
         migrator.registerMigration("chatModels", migrate: addModelKind)
         migrator.registerMigration("chatMemoryLines", migrate: createMemoryLines)
+        migrator.registerMigration("carriedExchanges", migrate: createCarriedExchanges)
         migrator.registerMigration(MemorySchema.migration, migrate: MemorySchema.create)
         migrator.registerMigration(MemorySchema.declinedMigration, migrate: MemorySchema.createDeclined)
         return migrator
@@ -122,6 +123,17 @@ nonisolated enum ChatSchema {
     private static func createMemoryLines(_ database: Database) throws {
         try createAttachmentTable("memoryLine", database: database) { table in
             table.column("text", .text).notNull()
+        }
+    }
+
+    // The last exchanges of the chat before, saved with a chat the 30-minute rule started; they are not messages.
+    private static func createCarriedExchanges(_ database: Database) throws {
+        try database.create(table: "carriedExchange") { table in
+            table.column("chatID", .text).notNull().indexed().references("chat", onDelete: .cascade)
+            table.column("position", .integer).notNull()
+            table.column("question", .text).notNull()
+            table.column("answer", .text).notNull()
+            table.column("askedAt", .datetime).notNull()
         }
     }
 

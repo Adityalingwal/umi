@@ -11,12 +11,14 @@ final class ChatShelf {
     private var unopened: [UUID: ChatSummary] = [:]
     private var names = ChatNames()
     private var marks = ChatMarkBook()
+    // What each chat carries from the chat before it, taken when the 30-minute rule started it and saved with it.
+    @ObservationIgnored private var carried: [UUID: [Exchange]] = [:]
     // Each deletion of one chat or of all counts, so what shows saved chats' words apart from the list can let them go.
     private(set) var deletionCount = 0
-    @ObservationIgnored private let store: ChatStore
+    @ObservationIgnored let store: ChatStore
     @ObservationIgnored private(set) var database: ChatDatabase?
     @ObservationIgnored private var saving: Task<Void, Never>?
-    @ObservationIgnored private let logger: Logger
+    @ObservationIgnored let logger: Logger
 
     init(store: ChatStore, logger: Logger) {
         self.store = store
@@ -51,6 +53,7 @@ final class ChatShelf {
         guard let current = opening.current else { return nil }
         unopened[current.id] = nil
         opened[current.id] = current.messages
+        carried[current.id] = current.carried
         return current
     }
 
@@ -62,11 +65,29 @@ final class ChatShelf {
         opened[chatID] = opened[chatID] ?? []
     }
 
+    // A chat the 30-minute rule starts copies the last exchanges of the chat before it now, unless that is archived.
+    func start(_ chatID: UUID, after previousChat: UUID) {
+        start(chatID)
+        guard !marks.marks(of: previousChat).isArchived else { return }
+        carried[chatID] = ChatGap.carriedExchanges(from: opened[previousChat] ?? [])
+    }
+
+    // Read from the chat itself, never from the chat it came after.
+    func carried(by chatID: UUID) -> [Exchange] {
+        carried[chatID] ?? []
+    }
+
+    // The chat keeps nothing of the chat before it; the next save removes what was saved.
+    func stopCarrying(into chatID: UUID) {
+        carried[chatID] = nil
+    }
+
     // An empty chat that was left is not listed and never was kept. True when it was put away.
     @discardableResult
     func putAwayIfEmpty(_ chatID: UUID) -> Bool {
         guard opened[chatID]?.isEmpty == true else { return false }
         opened[chatID] = nil
+        carried[chatID] = nil
         names.forget(chatID)
         marks.forget(chatID)
         return true
@@ -111,11 +132,12 @@ final class ChatShelf {
         if opened[chatID] != nil { return true }
         guard unopened[chatID] != nil, let database else { return false }
         do {
-            let messages = try await database.messages(ofChat: chatID)
+            let saved = try await database.savedChat(chatID)
             // Clear chat may have deleted it while it was read.
             guard unopened[chatID] != nil else { return opened[chatID] != nil }
             if opened[chatID] == nil {
-                opened[chatID] = messages
+                opened[chatID] = saved.messages
+                carried[chatID] = saved.carried
             }
             unopened[chatID] = nil
             return true
@@ -130,11 +152,11 @@ final class ChatShelf {
     func save(_ chatID: UUID) {
         let kept = (opened[chatID] ?? []).filter { !$0.isFailureLine }
         let written = kept.contains { $0.author == .umi } ? kept : []
-        let (name, chatMarks) = (names.name(of: chatID), marks.marks(of: chatID))
+        let (name, chatMarks, carrying) = (names.name(of: chatID), marks.marks(of: chatID), carried(by: chatID))
         guard let database else { return }
         afterEarlierSaves { [logger] in
             do {
-                try await database.write(written, name: name, marks: chatMarks, chat: chatID)
+                try await database.write(written, carried: carrying, name: name, marks: chatMarks, chat: chatID)
             } catch {
                 logger.error("The chat could not be saved: \(ChatStoreLog.code(of: error), privacy: .public)")
             }
@@ -159,6 +181,7 @@ final class ChatShelf {
     // Clear chat leaves no saved message on this Mac, and the new empty chat current.
     func deleteAll(makingCurrent chatID: UUID) {
         opened = [chatID: []]
+        carried.removeAll()
         unopened.removeAll()
         names.removeAll()
         marks.removeAll()
@@ -179,44 +202,6 @@ final class ChatShelf {
         }
     }
 
-    // A file as a question takes it, with an id of its own. A pasted picture is written to its chat's folder then.
-    func send(_ file: WaitingFile, inChat chatID: UUID) -> SentFile {
-        let fileID = UUID()
-        switch file.source {
-        case .file(let place):
-            return SentFile(id: fileID, name: file.name, place: place)
-        case .pastedPicture(let picture):
-            // With no database nothing is kept after this run, so the picture is not written.
-            let keptPicture = database == nil ? nil : keepPicture(picture, sentAs: fileID, inChat: chatID)
-            return SentFile(id: fileID, name: file.name, place: nil, keptPicture: keptPicture)
-        }
-    }
-
-    // The files a new chat takes along from an earlier chat, each with an id of its own. A kept picture is copied into
-    // the new chat's folder, in the line of saves and so before the new chat is first saved; with no database nothing
-    // was kept, so a pasted picture has no file to take.
-    func takeAlong(_ files: [SentFile], toChat chatID: UUID) -> [SentFile] {
-        files.compactMap { file in
-            let fileID = UUID()
-            if let place = file.place {
-                return SentFile(id: fileID, name: file.name, place: place)
-            }
-            guard let picture = file.keptPicture, database != nil else { return nil }
-            let fileExtension = URL(filePath: picture).pathExtension
-            let path = ChatStore.keptPicturePath(of: fileID, inChat: chatID, fileExtension: fileExtension)
-            afterEarlierSaves { [store, logger] in
-                do {
-                    try await store.copyKeptPicture(from: picture, to: path)
-                    logger.notice("A kept picture was taken along into the new chat's folder")
-                } catch {
-                    let code = ChatStoreLog.code(of: error)
-                    logger.error("A kept picture could not be taken along: \(code, privacy: .public)")
-                }
-            }
-            return SentFile(id: fileID, name: file.name, place: nil, keptPicture: path)
-        }
-    }
-
     // Not in the line of saves: a search never waits for the saves asked for, only for a write already running. Nil
     // when the store did not open, so no chat is kept to be found.
     func search(_ query: ChatSearchQuery) async throws -> ChatSearchResults? {
@@ -228,49 +213,11 @@ final class ChatShelf {
         FollowUpFiles.files(before: question.messageID, in: opened[question.chatID] ?? []).compactMap(source(of:))
     }
 
-    // Written before the question that takes it is saved, and in the same line as every save, so Clear chat always
-    // comes after it. Kept as it was pasted, a PNG or a TIFF.
-    private func keepPicture(_ picture: Data, sentAs fileID: UUID, inChat chatID: UUID) -> String {
-        let isPNG = picture.starts(with: [0x89, 0x50, 0x4E, 0x47])
-        let path = ChatStore.keptPicturePath(of: fileID, inChat: chatID, fileExtension: isPNG ? "png" : "tiff")
-        afterEarlierSaves { [store, logger] in
-            do {
-                try await store.keep(picture, at: path)
-                logger.notice("A pasted picture sent with a question was kept in its chat's folder")
-            } catch {
-                logger.error("A pasted picture could not be kept: \(ChatStoreLog.code(of: error), privacy: .public)")
-            }
-        }
-        return path
-    }
-
-    // The pictures of a question that got no answer: they wait again in memory only.
-    func removeKeptPictures(at paths: [String]) {
-        guard !paths.isEmpty else { return }
-        afterEarlierSaves { [store, logger] in
-            do {
-                try await store.removeKeptPictures(at: paths)
-                let count = paths.count
-                logger.notice("Kept pictures of a question with no answer were removed: \(count, privacy: .public)")
-            } catch {
-                logger.error("A kept picture could not be removed: \(ChatStoreLog.code(of: error), privacy: .public)")
-            }
-        }
-    }
-
-    // Nil for a picture pasted before pictures were kept.
-    private func source(of file: SentFile) -> SentFile.Source? {
-        if let place = file.place {
-            return .file(place)
-        }
-        return file.keptPicture.map { .keptPicture(store.place(ofKeptPicture: $0)) }
-    }
-
     func saved() async {
         await saving?.value
     }
 
-    private func afterEarlierSaves(_ work: @escaping () async -> Void) {
+    func afterEarlierSaves(_ work: @escaping () async -> Void) {
         let previous = saving
         saving = Task {
             await previous?.value
@@ -336,6 +283,7 @@ extension ChatShelf {
     func delete(_ chatID: UUID) {
         opened[chatID] = nil
         unopened[chatID] = nil
+        carried[chatID] = nil
         names.forget(chatID)
         marks.forget(chatID)
         deletionCount += 1
