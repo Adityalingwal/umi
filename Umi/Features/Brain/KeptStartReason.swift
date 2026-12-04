@@ -12,5 +12,6 @@ nonisolated enum KeptStartReason: String {
     case afterFailureOrCancel = "the last answer did not end as it should"
     case loginChanged = "the login changed"
     case threadGone = "Codex no longer had the kept thread"
+    case threadStalled = "Codex was silent after the question"
     case connectionEnded = "Codex's connection ended before the answer began"
 }

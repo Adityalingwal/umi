@@ -43,9 +43,20 @@ struct CodexTurn {
         let id = connection.nextRequestID()
         let line = try await makeLine(id)
         try Task.checkCancellation()
+        let threadID = thread.id
+        let watch = CodexStartWatch {
+            connection.giveUpWaiting(forReply: id, because: CodexThreadLost(reason: .threadStalled))
+            connection.stopListening(thread: threadID)
+        }
+        defer { watch.settle() }
         let started: [String: Any]
         do {
             started = try await connection.send(line, awaiting: id)
+        } catch let lost as CodexThreadLost {
+            logger.error("Codex gave no reply to the turn on thread \(thread.shortID, privacy: .public)")
+            throw lost
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             logger.notice("Codex did not start the turn on thread \(thread.shortID, privacy: .public)")
             throw CodexTurnNotStarted()
@@ -60,7 +71,7 @@ struct CodexTurn {
             throw BrainError.failed(.codex)
         }
         do {
-            try await follow(events, turnID: turnID, into: continuation)
+            try await follow(events, turnID: turnID, watch: watch, into: continuation)
         } catch is CancellationError {
             interrupt(turnID)
             throw CancellationError()
@@ -70,6 +81,7 @@ struct CodexTurn {
     private func follow(
         _ events: AsyncStream<CodexEvent>,
         turnID: String,
+        watch: CodexStartWatch,
         into continuation: AsyncThrowingStream<String, any Error>.Continuation
     ) async throws {
         var pieces = 0
@@ -77,8 +89,10 @@ struct CodexTurn {
         var items: [String: Int] = [:]
         var gap = LookupGap()
         var usage: (input: Int, cached: Int)?
-        for await event in events where event.concerns(turnID) {
+        for await event in events {
+            watch.settle()
             try Task.checkCancellation()
+            guard event.concerns(turnID) else { continue }
             switch event {
             case .text(_, let piece):
                 pieces += 1
@@ -102,9 +116,19 @@ struct CodexTurn {
             }
         }
         try Task.checkCancellation()
-        guard pieces == 0 else { throw BrainError.answerEndedEarly(.codex) }
+        throw endOfEvents(turnID: turnID, pieces: pieces, watch: watch)
+    }
+
+    // The events stopped without the turn's end: Umi gave up on a silent start, or the connection ended.
+    private func endOfEvents(turnID: String, pieces: Int, watch: CodexStartWatch) -> any Error {
+        if watch.hasFired {
+            logger.error("Codex gave no event for the turn on thread \(thread.shortID, privacy: .public)")
+            interrupt(turnID)
+            return CodexThreadLost(reason: .threadStalled)
+        }
+        guard pieces == 0 else { return BrainError.answerEndedEarly(.codex) }
         logger.error("Codex's connection ended before thread \(thread.shortID, privacy: .public) gave any text")
-        throw CodexThreadLost(reason: .connectionEnded)
+        return CodexThreadLost(reason: .connectionEnded)
     }
 
     // An error that Codex will retry changes nothing, unless it is the loss of the connection: then the turn stops.
