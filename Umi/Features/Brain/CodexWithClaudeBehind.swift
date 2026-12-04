@@ -34,7 +34,7 @@ struct CodexWithClaudeBehind: Brain {
                     continuation.yield(piece)
                 }
                 continuation.finish()
-            } catch is CancellationError {
+            } catch where Self.isCancel(error) {
                 continuation.finish(throwing: CancellationError())
             } catch where !hasGivenPiece {
                 let reason = Self.kind(of: error)
@@ -63,7 +63,7 @@ struct CodexWithClaudeBehind: Brain {
                 continuation.yield(piece)
             }
             continuation.finish()
-        } catch is CancellationError {
+        } catch where isCancel(error) {
             continuation.finish(throwing: CancellationError())
         } catch where !hasGivenPiece {
             let reason = kind(of: error)
@@ -72,6 +72,10 @@ struct CodexWithClaudeBehind: Brain {
         } catch {
             continuation.finish(throwing: error)
         }
+    }
+
+    private static func isCancel(_ error: any Error) -> Bool {
+        Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     private static func kind(of error: any Error) -> String {
