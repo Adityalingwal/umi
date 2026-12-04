@@ -22,6 +22,9 @@ nonisolated struct BrainQuestion: Sendable {
     // the exchange of the window (the carried ones first, then the chat's own) whose user turn holds it, or nil for
     // this question's own turn.
     var filesExchange: Int?
+    // Where the window of exchanges starts in the chat's whole sequence (BrainWindow.start): the Claude CLI's kept
+    // process goes on only while this stays as it was.
+    var windowStart = 0
     // Only for a spoken question: a typed one has no key-down at which the front window was noted.
     var frontDocument: FrontDocument?
     // Only while the question's chat has no name, neither from the brain nor from the user.
@@ -95,6 +98,19 @@ nonisolated struct BrainQuestion: Sendable {
     var contextTexts: [String] {
         [memoryText, previousChatExchangesText, chatNoteText, earlierExchangesText, boardBrief, jobBrief, modelBrief]
             .compactMap(\.self) + documentTexts
+    }
+
+    // How many exchanges the window holds, the carried ones and the chat's own.
+    var windowExchanges: Int {
+        previousChatExchanges.count + earlierExchanges.count
+    }
+
+    // Before the pictures, in this order, for a conversation that already holds the earlier exchanges: the memory, the
+    // note and the given files only when they changed (see KeptContext), the briefs and the front document each time.
+    func laterContextTexts(sending changes: KeptContext.Changes) -> [String] {
+        let first = [changes.memory ? memoryText : nil, changes.note ? chatNoteText : nil]
+        return first.compactMap(\.self) + [boardBrief, jobBrief, modelBrief].compactMap(\.self)
+            + (changes.files ? givenFileTexts : []) + [frontDocument?.documentText].compactMap(\.self)
     }
 
     var chatNoteText: String? {

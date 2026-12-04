@@ -35,6 +35,10 @@ final class ChosenBrain: Brain {
         codex.stop()
     }
 
+    func chatInUseChanged(to chatID: UUID) {
+        claude.chatInUseChanged(to: chatID)
+    }
+
     func answer(_ question: BrainQuestion) -> AsyncThrowingStream<String, any Error> {
         picked().answer(question)
     }

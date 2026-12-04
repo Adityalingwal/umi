@@ -297,6 +297,11 @@ extension Turn {
         files.forget()
     }
 
+    // A brain that keeps a conversation per chat lets go of the chat that is no longer in use.
+    func chatInUseChanged(to chatID: UUID) {
+        brain.brain.chatInUseChanged(to: chatID)
+    }
+
     // A click on a "Drew …" line stops whatever is being answered, as a new hold does, and says the drawing again with
     // the voice, step by step. Nothing is asked of the brain and nothing is written into the chat.
     func replay(drawing drawingID: UUID, inChat chatID: UUID, readsAloud: Bool) async {
