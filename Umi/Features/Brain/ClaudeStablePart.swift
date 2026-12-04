@@ -25,6 +25,8 @@ nonisolated struct ClaudeStablePart {
     let blocks: [Block]
     // The given files that came with the question itself: first in the new user turn, the last of them marked.
     let newTurnFiles: [String]
+    // How many given file texts the request holds, wherever they sit.
+    let fileTextCount: Int
 
     // Rules and memory are marked as the system's last blocks that change rarely; the last finished exchange is marked
     // so the next question reads the whole chat up to it. The note, when there is one, has no mark of its own.
@@ -50,6 +52,7 @@ nonisolated struct ClaudeStablePart {
         }
         self.blocks = blocks
         newTurnFiles = filesTurn == nil ? fileTexts : []
+        fileTextCount = blocks.reduce(newTurnFiles.count) { $0 + $1.files.count }
     }
 
     // The new turn starts with these.

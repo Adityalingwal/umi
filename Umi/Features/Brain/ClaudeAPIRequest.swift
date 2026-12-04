@@ -35,7 +35,7 @@ nonisolated struct ClaudeAPIRequest: Sendable {
         ]
         let cache = ClaudeCacheRequest(
             chatID: question.chatID, blocks: try stable.cacheBlocks(), marks: stable.marks,
-            fileTexts: question.givenFileTexts.count, filesAreInNewTurn: !stable.newTurnFiles.isEmpty
+            fileTexts: stable.fileTextCount, filesAreInNewTurn: !stable.newTurnFiles.isEmpty
         )
         return try ClaudeAPIRequest(
             body: body, url: url, key: key, content: content,
