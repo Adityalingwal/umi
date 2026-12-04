@@ -20,7 +20,6 @@ final class Jobs {
     @ObservationIgnored let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Umi", category: "Jobs")
     @ObservationIgnored let log = JobLog()
     @ObservationIgnored var isStarting = false
-    @ObservationIgnored var startedSinceLaunch: Set<UUID> = []
     // The process of the run that began last; a run's own task follows it until its output is over.
     @ObservationIgnored var process: JobProcess?
     @ObservationIgnored var runs: [UUID: Task<Void, Never>] = [:]
@@ -48,10 +47,10 @@ final class Jobs {
         all.first { $0.id == jobID }
     }
 
-    // A job started since Umi opened, and a saved job that keeps its conversation, so the brain can wake it; a saved
-    // job from before is never sent anywhere. Newest first.
+    // The jobs that keep their conversation, so the brain can wake them; a saved job from before is never sent
+    // anywhere. Newest first.
     var toldToQuestions: [Job] {
-        all.filter { startedSinceLaunch.contains($0.id) || $0.keepsConversation }
+        all.filter(\.keepsConversation)
     }
 
     // Runs once, before any question is taken, so the saved jobs are older than any job started after it. A job that
@@ -134,8 +133,8 @@ final class Jobs {
         var job = Job(id: id, name: request.name, task: task, startedAt: .now, chatID: chatID)
         job.copiedFileNames = prepared.copies.map(\.name)
         job.keepsConversation = true
+        job.isOfThisLaunch = true
         all.insert(job, at: 0)
-        startedSinceLaunch.insert(id)
         savedJobs.save(all[0])
         follow(lines, of: process, jobID: id)
         return .started(request)
@@ -280,7 +279,6 @@ final class Jobs {
 
     func drop(_ jobID: UUID) {
         all.removeAll { $0.id == jobID }
-        startedSinceLaunch.remove(jobID)
     }
 
     func update(_ jobID: UUID, _ change: (inout Job) -> Void) {

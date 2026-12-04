@@ -13,8 +13,10 @@ struct JobWakeTests {
         try Data().write(to: executable)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
 
-        let woken = UUID()
-        let other = UUID()
+        let woken = try #require(UUID(uuidString: "ABCD0000-0000-4000-8000-000000000001"))
+        let other = try #require(UUID(uuidString: "ABCD1111-0000-4000-8000-000000000002"))
+        let chat = UUID()
+        let jobs = [other, woken].map { Job(id: $0, name: "Plan", task: "Plan", startedAt: .now, chatID: chat) }
         let otherKept = jobsFolder.appending(path: other.uuidString)
             .appending(path: "\(other.uuidString.lowercased()).jsonl")
         try Self.write("other", to: otherKept)
@@ -28,7 +30,8 @@ struct JobWakeTests {
             jobsFolder: jobsFolder,
             claudeFolder: claudeFolder
         )
-        let launch = try await runner.wakeLaunch(jobID: woken)
+        let named = try #require(JobReference.job(JobReference.of(jobs[1], among: jobs), in: jobs))
+        let launch = try await runner.wakeLaunch(jobID: named.id)
 
         let wokenKept = jobsFolder.appending(path: woken.uuidString)
             .appending(path: "\(woken.uuidString.lowercased()).jsonl")

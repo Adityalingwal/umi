@@ -23,6 +23,8 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     var copiedFileNames: [String] = []
     // Made from #184 on, its conversation is kept, so it can be woken; an older job has none and works as it did.
     var keepsConversation = false
+    // Started or woken since Umi opened, so the brain may be told all of it; a saved job is told only by its outline.
+    var isOfThisLaunch = false
 
     var isWorking: Bool {
         state == .working
@@ -49,6 +51,7 @@ nonisolated struct Job: Identifiable, Equatable, Sendable {
     mutating func wake(saying words: String) {
         state = .working
         endedAt = nil
+        isOfThisLaunch = true
         steps = []
         messages.append(words)
     }
