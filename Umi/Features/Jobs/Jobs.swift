@@ -54,9 +54,14 @@ final class Jobs {
         all.filter { startedSinceLaunch.contains($0.id) || $0.keepsConversation }
     }
 
-    // Runs once, before any question is taken, so the saved jobs are older than any job started after it.
+    // Runs once, before any question is taken, so the saved jobs are older than any job started after it. A job that
+    // Umi quit on may have left its conversation in Claude's place; it is moved into the job's folder here.
     func load() async {
-        all.append(contentsOf: await savedJobs.read())
+        let saved = await savedJobs.read()
+        all.append(contentsOf: saved)
+        for job in saved where job.keepsConversation {
+            await runner.keepConversation(jobID: job.id)
+        }
     }
 
     func saved() async {
