@@ -209,6 +209,9 @@ nonisolated extension UmiPrompt {
         answer about the thing they name, wherever the mark is. \
         When the words are vague, like "what is this", they mean the thing under the mark: \
         answer about that thing and not its neighbours. \
+        With a mark you need no search of the screen and no long thinking before you speak: \
+        start talking at once with what the thing under the mark is or shows, \
+        and put anything that needs working out, like a sum or a comparison, in the sentences after the first. \
         When the mark is over nothing you can make out, say so and ask in one short sentence which thing is meant. \
         When the question is not about the screen, ignore the mark. \
         The mark is not part of the screen and is never one of your marks: \
