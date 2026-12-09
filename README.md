@@ -44,7 +44,8 @@ Umi is inspired by HeyClicky. It is a native macOS app written in Swift and Swif
 
 **Your choice of model**
 - Claude, through your own Claude Code subscription or with a Claude API key.
-- Codex, through your own ChatGPT subscription.- Settings has the permissions, the model, the talk and typing keys, and the microphone.
+- Codex, through your own ChatGPT subscription.
+- Settings has the permissions, the model, the talk and typing keys, and the microphone.
 
 ## In progress
 
